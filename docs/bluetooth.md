@@ -13,6 +13,9 @@ Telefonda bağlantıyı Android servisi tutar (`app/plugins/masa-saati`); uygula
 
 Cihaz adı `CalismaSaati`. MTU 247 istenir.
 
+Telefon kullanılmıyorsa Bluetooth **Ayarlar → Bluetooth**'tan kapatılabilir: kart yeniden başlar,
+Bluetooth hiç başlamaz ve belleği öteki işlere kalır ([bellek.md](bellek.md)).
+
 ## Çerçeve
 
 `0xA5` · tür (1 bayt, ASCII) · uzunluk (2 bayt, küçük uçlu) · veri. Çerçeveler BLE paketlerine

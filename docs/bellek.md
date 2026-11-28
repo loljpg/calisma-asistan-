@@ -41,6 +41,15 @@ Kendi yığını ya da büyük tamponu olan işler başlamadan önce bellek bek�
 | Bluetooth taraması | cihaz listesi | liste boyu | Tarama başlarken |
 | Kıyas testi (Infinity) | 4 × 5 KB bant + 2 × 3 KB işçi yığını (yetmezse 4 × 2,5 KB, sonra 2 × 2,5 KB; iki işçi hep önce, tek işçi en son) + test sürerken 3,5 KB glif önbelleği | 5 KB | Görüntü hesaplanırken ve test sürerken; boştayken hepsi geri verilir. Başlarken bulut akışı bırakılır, en iyi düzen sığana dek en çok 3 sn beklenir |
 
+## Bluetooth kapalıyken
+
+**Ayarlar → Bluetooth → Bluetooth** kapatılınca kart yeniden başlar ve Bluetooth hiç başlamaz:
+denetleyiciye açılışta ayrılan bölge (`esp_bt_controller_mem_release`) yığına katılır, NimBLE
+yığını ve 16 KB'lık gelen veri tamponu da ayrılmaz. Kaç KB açıldığı Sistem günlüğüne yazılır
+("bellek: Bluetooth kapalı: … KB geri alındı"). Kapalıyken telefon bağlanamaz, Bluetooth
+taraması (Ağ, Terminal, Lua) "Bluetooth kapalı" der. Telefon kullanmayan için önerilir: Piyasa'nın
+Wi-Fi'den şifreli bağlantısı ancak böyle rahat sığar. Geri açmak da yeniden başlatır.
+
 Ağır iş sayılmayanlar (kendi yığını yok, kısa ve küçük):
 
 | Ne | Bellek | Not |

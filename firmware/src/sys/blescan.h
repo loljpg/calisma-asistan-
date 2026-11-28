@@ -55,7 +55,7 @@ static bool bsStart(uint32_t ms, bool report) {
     return false;
   }
   if (!bleServer || !ble_hs_synced()) {
-    bsErr = "Bluetooth hazır değil";
+    bsErr = bleOff ? "Bluetooth kapalı (Ayarlar → Bluetooth)" : "Bluetooth hazır değil";
     return false;
   }
   if (!bsList) {
@@ -177,6 +177,10 @@ static void bsPoll() {
 }
 
 static void bsInfo(std::vector<String>& o) {
+  if (bleOff || !bleServer) {
+    o.push_back(bleOff ? "Bluetooth: kapalı (Ayarlar → Bluetooth)" : "Bluetooth: başlamadı");
+    return;
+  }
   if (bleLinked) blePush(o, "Telefon: bağlı · MTU %u", (unsigned)bleMtu);
   else o.push_back(bleHasToken ? "Telefon: eşleşmiş, bağlı değil" : "Telefon: eşleşme yok");
   uint8_t mac[6];

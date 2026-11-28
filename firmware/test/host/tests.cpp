@@ -2102,6 +2102,36 @@ static void testMarket() {
   appExit();
   CHECK(!mkIsOpen && mkItems.empty() && mkItems.capacity() == 0);
   mkSetFonlar("HVT");
+
+  group("Bluetooth'u kapatma (telefonsuz kullanım: bellek açılır)");
+  bool linked0 = bleLinked;
+  bleLinked = false;
+  openApp(AID_SETTINGS);
+  settingsOpenPage(SP_BT);
+  int r0 = g_restarts;
+  tap(160, HDR_H + 150);
+  CHECK(ov.kind == OV_DIALOG && ov.title == "Bluetooth kapatılsın mı?");
+  {
+    auto cb = ov.cb;
+    ov = Overlay();
+    cb(1);
+  }
+  CHECK(g_bleSetOff == 1 && g_restarts == r0 + 1);
+  bleOff = true;  // yeniden başladı
+  settingsOpenPage(SP_BT);
+  tap(60, HDR_H + 85);  // eşleşme kipi: kapalıyken çalışmaz
+  CHECK(!blePairUntil && ov.kind == OV_NONE && bleStatusText() == "Kapalı");
+  tap(160, HDR_H + 150);
+  CHECK(ov.kind == OV_DIALOG && ov.title == "Bluetooth açılsın mı?");
+  {
+    auto cb = ov.cb;
+    ov = Overlay();
+    cb(1);
+  }
+  CHECK(g_bleSetOff == 0 && g_restarts == r0 + 2);
+  bleOff = false;
+  bleLinked = linked0;
+  appExit();
 }
 
 static void testCards() {

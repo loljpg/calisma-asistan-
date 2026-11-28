@@ -25,6 +25,7 @@
 #include <NimBLEDevice.h>
 #include <esp_ota_ops.h>
 #include <esp_wifi.h>
+#include <esp_bt.h>
 #include <WebServer.h>
 #include <lwip/sockets.h>
 #include <sys/time.h>
@@ -276,7 +277,17 @@ void setup() {
   xTaskCreatePinnedToCore(netTaskEntry, "net", NET_STACK, nullptr, 1, &netH, 0);
   if (haveWifi) netBootRun(bootOtaCheck, "güncelleme denetimi");
   if (haveWifi && !rcSafe && !packOk && sdOk) netBootRun(assetsBoot, "varlık paketi");  // eksikse (sys/assets.h)
-  bleBegin();
+  // Bluetooth: kapatıldıysa (Ayarlar → Bluetooth) hiç başlamaz; denetleyiciye ayrılan bellek
+  // (açılışta Bluetooth için ayrılan bölge) yığına katılır. Geri almak yeniden başlatmayı ister.
+  bleOff = bleOffLoad();
+  if (bleOff) {
+    uint32_t before = ESP.getFreeHeap();
+    esp_err_t e = esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);
+    sysLog("bellek", e == ESP_OK ? "Bluetooth kapalı: " + String((ESP.getFreeHeap() - before) / 1024) + " KB geri alındı"
+                                 : "Bluetooth kapalı (bellek bırakılamadı: " + String((int)e) + ")");
+  } else {
+    bleBegin();
+  }
   netGo = true;  // ağ görevi asıl döngüsüne geçer
   lastInteract = millis();
   homeShow();

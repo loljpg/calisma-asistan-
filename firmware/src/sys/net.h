@@ -759,7 +759,9 @@ static void mkNetPump() {
   String body = httpsRequest("GET", String(MK_URL "?") + mkQuery(), "", code);
   if (body.startsWith("DXP\t")) return mkTake((const uint8_t*)body.c_str(), body.length(), MKV_WIFI);
   if (code == -1) mkRootsAlt = !mkRootsAlt;  // bağlantı ya da sertifika: sonraki denemede öteki kökler
-  mkFail(code == -2 ? "Bellek yetmedi (şifreli bağlantı açılamadı)" : code < 0 ? "Geçide bağlanılamadı" : "Geçit yanıtı: HTTP " + String(code));
+  mkFail(code == -2 ? (bleOff ? String("Bellek yetmedi (şifreli bağlantı açılamadı)")
+                              : String("Bellek yetmedi. Telefon kullanmıyorsan Ayarlar → Bluetooth'u kapat"))
+         : code < 0 ? String("Geçide bağlanılamadı") : "Geçit yanıtı: HTTP " + String(code));
 }
 
 // --- Kablosuz güncelleme (GitHub Releases: fw-vN etiketleri) ---

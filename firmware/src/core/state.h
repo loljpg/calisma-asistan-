@@ -46,6 +46,7 @@ static volatile bool fbFlushing = false;    // kuyruk şu an buluta gönderiliyo
 static int bleInflight = 0;                 // Bluetooth'tan gönderilip onayı beklenen olay sayısı
 static bool bleTimerPending = false;
 static uint32_t blePairUntil = 0;           // eşleşme kipi bitişi (millis)
+static bool bleOff = false;  // Ayarlar → Bluetooth kapalı: açılışta hiç başlamaz, denetleyicinin belleği bırakılır
 static bool bleHasToken = false;            // bir telefonla eşleşmiş mi
 
 // Yeniden başlama tanısı: RTC belleği yazılım sıfırlamalarında ve çökmelerde silinmez.

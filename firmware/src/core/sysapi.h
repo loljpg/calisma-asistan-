@@ -32,6 +32,7 @@ static void bleMediaKey(const char* cmd);
 static void blePairMode();
 static void bleForget();
 static String bleStatusText();
+static void bleSetOff(bool off);  // kaydeder; yeniden başlayınca geçerli (sys/ble.h)
 
 // --- Wi-Fi ---
 static void wifiScan();

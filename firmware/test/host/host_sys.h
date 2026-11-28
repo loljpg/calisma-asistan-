@@ -94,7 +94,7 @@ static void setPomodoro(bool on) { cfg.pomodoro = on; }
 static void bleMediaKey(const char* c) { printf("[medya %s]\n", c); }
 static void blePairMode() { blePairUntil = millis() + 120000; }
 static void bleForget() { bleHasToken = false; }
-static String bleStatusText() { return bleLinked ? "Bağlı" : (bleHasToken ? "Bekleniyor" : "Eşleşmedi"); }
+static String bleStatusText() { return bleOff ? "Kapalı" : bleLinked ? "Bağlı" : (bleHasToken ? "Bekleniyor" : "Eşleşmedi"); }
 static void wifiScan() {
   wifiNets.clear();
   const char* n[] = {"EvAgi_5G", "EvAgi", "TurkTelekom_ZT4K", "Kafe Misafir", "DIRECT-HP Yazıcı", "Komsu"};
@@ -116,7 +116,8 @@ static String wifiSsid() { return "EvAgi"; }
 static String wifiIp() { return "192.168.1.22"; }
 static int wifiRssi() { return -54; }
 static void sysRequestOta() {}
-static void sysRestart() {}
+static int g_restarts = 0;
+static void sysRestart() { g_restarts++; }
 static void sysSetBacklight(int) {}
 static int sysLight() { return g_ldr; }
 static int sysLightPct() { return 100 - g_ldr * 100 / 4095; }
@@ -285,6 +286,8 @@ static bool sysWake() { return false; }
 #include "core/touch.h"
 #include "os/calibrate.h"
 #include "sys/market.h"  // gerçek kod: SD sahte kökte, ağ yok
+static int g_bleSetOff = -1;
+static void bleSetOff(bool off) { g_bleSetOff = off; }
 
 // ---------------------------------------------------------------------------
 // Çıktı ve dokunma

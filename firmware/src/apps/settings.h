@@ -153,12 +153,18 @@ static void setDrawBt() {
   bool pairing = blePairUntil && (int32_t)(blePairUntil - millis()) > 0;
   drawIcon(I_PHONE, 12, HDR_H + 30, 24, bleLinked ? C_ACC : C_TEXT2, C_BG);
   text(bleStatusText(), 46, HDR_H + 27, F_MD, C_TEXT, C_BG);
-  String sub = bleLinked ? "Bildirimler, medya ve plan telefondan geliyor"
+  String sub = bleOff      ? "Bluetooth kapalı: telefon bağlanamaz"
+               : bleLinked ? "Bildirimler, medya ve plan telefondan geliyor"
                          : (pairing ? "Uygulamada \"Masa saatini bul\"a dokun" : "Telefondaki uygulamayla internetsiz bağlantı");
   text(fit(sub, F_XS, 262), 46, HDR_H + 49, F_XS, C_TEXT2, C_BG);
-  button(12, HDR_H + 72, 144, 32, pairing ? "Eşleşme açık" : "Eşleşme kipi", pairing ? B_ON : (bleLinked ? B_DISABLED : B_PRIMARY), I_BT);
-  button(164, HDR_H + 72, 144, 32, "Eşleşmeyi sil", bleHasToken ? B_NORMAL : B_DISABLED, I_TRASH);
-  text("Yakındaki cihazlar: Ağ uygulaması → Bluetooth", 12, HDR_H + 118, F_XS, C_TEXT3, C_BG);
+  button(12, HDR_H + 72, 144, 32, pairing ? "Eşleşme açık" : "Eşleşme kipi", pairing ? B_ON : (bleLinked || bleOff ? B_DISABLED : B_PRIMARY), I_BT);
+  button(164, HDR_H + 72, 144, 32, "Eşleşmeyi sil", bleHasToken && !bleOff ? B_NORMAL : B_DISABLED, I_TRASH);
+  text("Yakındaki cihazlar: Ağ uygulaması → Bluetooth", 12, HDR_H + 114, F_XS, C_TEXT3, C_BG);
+  // Bluetooth'un kendisi: kapalıysa açılışta hiç başlamaz, belleği öteki işlere kalır
+  hline(0, HDR_H + 134, SCR_W);
+  text("Bluetooth", 12, HDR_H + 144, F_MD, C_TEXT, C_BG);
+  text(fit(bleOff ? "Kapalı: belleği öteki işlere kaldı" : "Telefon kullanmıyorsan kapat, bellek açılır", F_XS, 252), 12, HDR_H + 166, F_XS, C_TEXT2, C_BG);
+  toggleSw(272, HDR_H + 146, !bleOff, C_BG);
 }
 
 // --- Ekran ---
@@ -461,6 +467,25 @@ static void setTap(int x, int y) {
       break;
     }
     case SP_BT:
+      if (y >= HDR_H + 134 && y < HDR_H + 190) {
+        if (!bleOff)
+          dialog("Bluetooth kapatılsın mı?",
+                 "Telefon bağlantısı ve Bluetooth taraması çalışmaz. Kart yeniden başlar; Bluetooth'un belleği Piyasa, Lua "
+                 "uygulamaları ve öteki işlere kalır.",
+                 {"Vazgeç", "Kapat"}, [](int c) {
+                   if (c != 1) return;
+                   bleSetOff(true);
+                   sysRestart();
+                 });
+        else
+          dialog("Bluetooth açılsın mı?", "Kart yeniden başlar.", {"Vazgeç", "Aç"}, [](int c) {
+            if (c != 1) return;
+            bleSetOff(false);
+            sysRestart();
+          });
+        break;
+      }
+      if (bleOff) break;
       if (y >= HDR_H + 72 && y < HDR_H + 108) {
         if (x < 160) {
           if (bleLinked) toast("Telefon zaten bağlı");

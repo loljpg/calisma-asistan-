@@ -40,6 +40,10 @@ TEFAS ─────────┘   gateway/piyasa                  └──
   Telefon 25 sn içinde yanıt vermezse bir kez daha sorulur; iki kez yanıt gelmezse (eski telefon
   uygulaması) Wi-Fi denenir.
 - **Telefon yoksa** ağ görevi Wi-Fi'den şifreli bağlantıyla sorar (`sys/net.h`, `mkNetPump`).
+  Bluetooth açıkken (telefon bağlı olmasa da) bellek buna çoğu zaman yetmez: ekranda "Bellek
+  yetmedi" yazar. Telefon kullanmıyorsan **Ayarlar → Bluetooth → Bluetooth** anahtarını kapat;
+  kart yeniden başlar, Bluetooth hiç başlamaz ve ona ayrılan bellek öteki işlere kalır
+  ([bellek.md](bellek.md)).
   Şifreli bağlantı ~40 KB ister: bulutun canlı akışı açıksa ve en büyük boş blok 40 KB'tan küçükse
   akış kapatılır, döngünün sonraki turunda kendiliğinden yeniden bağlanır. Kıyas testi, web sunucusu
   ya da ağ aracı belleği tutuyorsa sorulmaz. Sunucu sertifikası doğrulanır: `*.vercel.app` bugün

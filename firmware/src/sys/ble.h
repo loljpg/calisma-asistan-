@@ -217,7 +217,23 @@ static void bleForget() {
   if (bleConnected) bleDropAt = millis() + 200;
 }
 
+static bool bleOffLoad() {
+  Lock l;
+  prefs.begin("cs", true);
+  bool v = prefs.getBool("bleoff", false);
+  prefs.end();
+  return v;
+}
+static void bleSetOff(bool off) {
+  Lock l;
+  prefs.begin("cs", false);
+  prefs.putBool("bleoff", off);
+  prefs.end();
+  sysLog("bt", off ? "Bluetooth kapatıldı (yeniden başlayınca)" : "Bluetooth açıldı (yeniden başlayınca)");
+}
+
 static String bleStatusText() {
+  if (bleOff) return "Kapalı";
   if (bleLinked) return "Bağlı";
   if (blePairUntil && (int32_t)(blePairUntil - millis()) > 0) return "Eşleşme kipi";
   if (!bleHasToken) return "Eşleşmedi";

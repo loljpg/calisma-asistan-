@@ -612,6 +612,21 @@ int main(int argc, char** argv) {
     ov = Overlay();
     mkTab = 0;
     appExit();
+    // Bluetooth'u kapatma (telefonsuz kullanım)
+    openApp(AID_SETTINGS);
+    settingsOpenPage(SP_BT);
+    shot("p9-ayarlar-bluetooth");
+    bleOff = true; bool l0 = bleLinked; bleLinked = false;
+    settingsOpenPage(SP_BT);
+    shot("pa-ayarlar-bluetooth-kapali");
+    bleOff = false; bleLinked = l0;
+    sdRemoveTree("/daxen/piyasa.txt");
+    mkRam = ""; mkErr = "Bellek yetmedi. Telefon kullanmıyorsan Ayarlar → Bluetooth'u kapat"; mkGen++;
+    openApp(AID_MARKET);
+    shot("pb-piyasa-bellek");
+    mkErr = "";
+    appExit();
+    appExit();
   }
   if (want("kartlar")) {  // kart oyunları (apps/games/cardhub.h)
     openApp(AID_GAMES);
