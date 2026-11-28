@@ -41,8 +41,7 @@ jobs:
         run: |
           # Kartın indirdiği dosyanın yönlendirildiği sunucu (son fw sürümünden öğrenilir)
           last=$(curl -fsS "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/fw-v" | grep -o 'refs/tags/fw-v[0-9]*' | sed 's/.*fw-v//' | sort -n | tail -n 1)
-          # Piyasa geçidi (gateway/piyasa, Vercel): kart Wi-Fi'den aynı köklerle bağlanır
-          hosts="api.github.com github.com daxen-piyasa-sn-1cd0.vercel.app"
+          hosts="api.github.com github.com"
           if [ -n "$last" ]; then
             loc=$(curl -sSI "https://github.com/${GITHUB_REPOSITORY}/releases/download/fw-v$last/firmware-cyd.bin" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -n 1)
             dl=$(echo "$loc" | sed -E 's#^https?://([^/]+)/.*#\1#')
@@ -53,6 +52,10 @@ jobs:
           python3 firmware/tools/check_ota_chains.py $hosts
       - name: Firebase sunucularının zincirleri kartın Google kökleriyle doğrulanıyor mu
         run: python3 firmware/tools/check_ota_chains.py --ca firmware/certs/google-roots.pem identitytoolkit.googleapis.com securetoken.googleapis.com docs-examples.firebaseio.com
+      # Piyasa geçidi (gateway/piyasa, Vercel; *.vercel.app sertifikası Google Trust Services'ten):
+      # kart Wi-Fi'den bağlanırken Google kökleriyle doğrular, olmazsa güncellemenin kökleriyle dener
+      - name: Piyasa geçidinin zinciri kartın kökleriyle doğrulanıyor mu
+        run: python3 firmware/tools/check_ota_chains.py --ca firmware/certs/google-roots.pem daxen-piyasa-sn-1cd0.vercel.app
 
   build:
     needs: [test, sertifika]

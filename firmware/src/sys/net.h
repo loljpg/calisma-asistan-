@@ -13,8 +13,13 @@ static bool isGoogleHost(const String& url) {
   String host = url.substring(url.indexOf("//") + 2, e < 0 ? url.length() : e);
   return host.endsWith(".googleapis.com") || host.endsWith(".firebaseio.com") || host.endsWith(".firebasedatabase.app");
 }
+// Piyasa geçidi (*.vercel.app): sertifikası bugün Google Trust Services'ten (WR1 → GTS Root R1).
+// Vercel sağlayıcıyı değiştirirse (önceden Let's Encrypt'ti) bağlantı kurulamaz; o zaman sonraki
+// deneme güncellemenin kökleriyle (ISRG) yapılır (mkRootsAlt, sys/net.h mkNetPump).
+static bool mkRootsAlt = false;
+static bool isMarketHost(const String& url) { return url.startsWith(MK_URL); }
 static void tlsTrust(WiFiClientSecure& c, const String& url) {
-  if (isGoogleHost(url)) c.setCACert(GOOGLE_ROOTS);
+  if (isGoogleHost(url) || (isMarketHost(url) && !mkRootsAlt)) c.setCACert(GOOGLE_ROOTS);
   else c.setCACertBundle(OTA_ROOTS);
 }
 
@@ -752,8 +757,9 @@ static void mkNetPump() {
   }
   int code = 0;
   String body = httpsRequest("GET", String(MK_URL "?") + mkQuery(), "", code);
-  if (body.startsWith("DXP\t")) mkTake((const uint8_t*)body.c_str(), body.length(), MKV_WIFI);
-  else mkFail(code == -2 ? "Bellek yetmedi (şifreli bağlantı açılamadı)" : code < 0 ? "Geçide bağlanılamadı" : "Geçit yanıtı: HTTP " + String(code));
+  if (body.startsWith("DXP\t")) return mkTake((const uint8_t*)body.c_str(), body.length(), MKV_WIFI);
+  if (code == -1) mkRootsAlt = !mkRootsAlt;  // bağlantı ya da sertifika: sonraki denemede öteki kökler
+  mkFail(code == -2 ? "Bellek yetmedi (şifreli bağlantı açılamadı)" : code < 0 ? "Geçide bağlanılamadı" : "Geçit yanıtı: HTTP " + String(code));
 }
 
 // --- Kablosuz güncelleme (GitHub Releases: fw-vN etiketleri) ---

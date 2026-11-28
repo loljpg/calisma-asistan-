@@ -42,8 +42,10 @@ TEFAS ─────────┘   gateway/piyasa                  └──
 - **Telefon yoksa** ağ görevi Wi-Fi'den şifreli bağlantıyla sorar (`sys/net.h`, `mkNetPump`).
   Şifreli bağlantı ~40 KB ister: bulutun canlı akışı açıksa ve en büyük boş blok 40 KB'tan küçükse
   akış kapatılır, döngünün sonraki turunda kendiliğinden yeniden bağlanır. Kıyas testi, web sunucusu
-  ya da ağ aracı belleği tutuyorsa sorulmaz. Sunucu sertifikası güncellemenin kökleriyle
-  (ISRG Root X1/X2) doğrulanır; CI her derlemede geçidin gerçek zincirini aynı köklerle dener.
+  ya da ağ aracı belleği tutuyorsa sorulmaz. Sunucu sertifikası doğrulanır: `*.vercel.app` bugün
+  Google Trust Services'ten (WR1 → GTS Root R1), kart Firebase'deki Google kökleriyle doğrular;
+  bağlanamazsa sonraki denemede güncellemenin kökleriyle (ISRG, Vercel'in eski sağlayıcısı Let's
+  Encrypt) dener. CI her derlemede geçidin gerçek zincirini kartın kökleriyle dener.
 - **Ne zaman:** ekran açılınca hemen, açıkken 3 dakikada bir; ekran bu açılışta bir kez açıldıysa
   arka planda 30 dakikada bir de (hiç açılmadıysa kart hiç sormaz). Başarısız
   olursa ekran açıkken 30 sn, kapalıyken 2 dk sonra yeniden. Yenile düğmesi en sık 5 sn'de bir sorar.
