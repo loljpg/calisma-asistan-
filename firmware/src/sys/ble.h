@@ -190,6 +190,8 @@ static void bleOnLinked() {
   if (!bleLogged) sysLog("bt", "telefon bağlandı");
   bleLogged = true;
   bleInflight = 0;
+  mkAskAt = 0;
+  mkPhoneMiss = 0;  // yeni bağlantı: telefon uygulaması güncellenmiş olabilir
   bleSendStatus();
   dataDirty = true;
 }
@@ -199,6 +201,7 @@ static void bleOnUnlinked() {
   if (bleLogged) sysLog("bt", "telefon ayrıldı");
   bleLogged = false;
   bleInflight = 0;
+  mkAskAt = 0;
   media.on = false;
   if (accentOn) {
     accentOn = false;
@@ -253,8 +256,32 @@ static void bleImage(char type, const uint8_t* p, size_t len) {
   }
 }
 
+// Piyasa: kart sorar ('p'), telefon geçidin yanıtını olduğu gibi yollar ('P', sys/market.h)
+static void mkBlePump() {
+  uint32_t now = millis();
+  if (mkAskAt) {
+    if (now - mkAskAt < MK_PHONE_WAIT) return;
+    mkAskAt = 0;
+    if (mkPhoneMiss < 9) mkPhoneMiss++;
+    mkFail(mkPhoneMiss >= 2 ? "Telefon yanıt vermiyor (telefon uygulaması güncel mi?)" : "Telefon yanıt vermedi");
+    return;
+  }
+  if (mkPhoneMiss >= 2 || !mkDueNow()) return;  // iki kez yanıt gelmediyse Wi-Fi denenir (sys/net.h)
+  mkMarkTry();
+  JsonDocument d;
+  d["q"] = mkQuery();
+  mkAskAt = now ? now : 1;
+  bleSendJson('p', d);
+}
+
 static void bleHandle(char type, const std::vector<uint8_t>& p) {
   if (!bleLinked && type != 'H') return;
+  if (type == 'P') {  // düz metin (JSON değil)
+    mkAskAt = 0;
+    mkPhoneMiss = 0;
+    mkTake(p.data(), p.size(), MKV_PHONE);
+    return;
+  }
   JsonDocument d;
   if (deserializeJson(d, (const char*)p.data(), p.size())) return;
   switch (type) {
@@ -415,6 +442,7 @@ static void bleProcess() {
   }
   if (bleLinked) {
     bleFlushEvents();
+    mkBlePump();
     if (bleTimerPending) bleSendTimer();
     if (millis() - bleStatusAt > 60000) bleSendStatus();
   }

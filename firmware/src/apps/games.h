@@ -7,6 +7,7 @@
 #include "games/sudoku.h"
 #include "games/chess.h"
 #include "games/smac.h"
+#include "games/cardhub.h"  // 21, Pişti, Klondike
 
 struct GameDef {
   const App* app;
@@ -21,6 +22,7 @@ static const GameDef GAMES[] = {
     {&APP_MINES, "Mayınlardan kaç", ""},
     {&APP_SUDOKU, "Üç zorluk", ""},
     {&APP_CHESS, "DAXEN'e karşı", ""},
+    {&APP_KG_HUB, "21, Pişti, Klondike", ""},
 };
 static const int GAME_N = sizeof(GAMES) / sizeof(GAMES[0]);
 // İki sütunlu döşeme (en çok 8 oyun)

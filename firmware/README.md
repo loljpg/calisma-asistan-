@@ -45,8 +45,9 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Hesap Mak.** | Bilimsel hesap makinesi: işlem önceliği, parantez, trigonometri (derece/radyan), Ans |
 | **Saat** | Alarm (günler, erteleme), geri sayım, kronometre (turlar), dünya saatleri |
 | **Hava** | Şimdi, 24 saatlik grafik, 7 günlük tahmin, şehir arama (Open-Meteo) |
+| **Piyasa** | Döviz, altın (gram, ons, gümüş), borsa endeksleri (BIST 100/30, S&P 500, Nasdaq, DAX), kripto (BTC, ETH, SOL), TEFAS fonları (takip ettiklerin ve son 1 ay / 1 yılın en iyileri): fiyat, günlük değişim, gün içi eğri. Telefon bağlıysa telefondan, değilse Wi-Fi'den; geçit Vercel'de (`gateway/piyasa`). Ayrıntılar: [docs/piyasa.md](../docs/piyasa.md) |
 | **Yapılacaklar** | Basit yapılacaklar listesi |
-| **Oyunlar** | Smaç (sapanla potadan potaya: geri çek, bırak; Mükemmel ve Bant bonusları, kayan potalar), Blok Patlat, Yılan, 2048, Mayın Tarlası, Sudoku, Satranç (3 zorluk) |
+| **Oyunlar** | Smaç (sapanla potadan potaya: geri çek, bırak; Mükemmel ve Bant bonusları, kayan potalar), Blok Patlat, Yılan, 2048, Mayın Tarlası, Sudoku, Satranç (3 zorluk); Kart oyunları: 21 (blackjack, sanal çip; ikiye katlama), Pişti (DAXEN'e karşı, 101'e kadar; DAXEN gördüğü kartları sayar), Klondike (dokun-taşı, geri al, Bitir) |
 | **Fotoğraflar** | SD'deki JPEG ve BMP resimleri (`/daxen/foto`, `/DCIM`, `/Resimler`, `/Pictures`) |
 | **Okuyucu** | Metin kitapları, kaldığı sayfayı hatırlar (`/daxen/kitaplar`) |
 | **Çizim** | Vektör çizim: kalem (titreme sabitleyicili), çizgi, dikdörtgen, elips (boş/dolu), yazı, silgi, damlalık; 20 renk, 1-20 px; geri al/yinele; ayna, kılavuz (şekiller ızgaraya yaslanır), kağıt rengi; resim olarak kaydetme (`/daxen/foto/*.bmp`); küçük resimli liste (`/daxen/cizim`) |

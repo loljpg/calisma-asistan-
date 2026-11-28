@@ -16,7 +16,7 @@ Cihaz adı `CalismaSaati`. MTU 247 istenir.
 ## Çerçeve
 
 `0xA5` · tür (1 bayt, ASCII) · uzunluk (2 bayt, küçük uçlu) · veri. Çerçeveler BLE paketlerine
-bölünür, karşı taraf akışı birleştirir. Veri JSON'dur; `I` ve `A` görüntüdür:
+bölünür, karşı taraf akışı birleştirir. Veri JSON'dur; `P` düz metindir, `I` ve `A` görüntüdür:
 kimlik (4 bayt) · genişlik (2) · yükseklik (2) · küçük uçlu RGB565 pikseller. Simgelerde `0xF81F` saydamdır.
 
 ## Eşleşme
@@ -42,6 +42,7 @@ Telefon → masa saati
 | `M` | `{ on, enabled, app, title, artist, playing, pos, dur, vol, volMax, art, accent, dark }` | Çalan müzik; `accent` ve `dark` kapaktan çıkarılan renkler `[r,g,b]` |
 | `A` | görüntü 80×80 | Şarkı kapağı (`art` kimliği) |
 | `U` | `{}` | Eşleşme kaldırıldı |
+| `P` | düz metin | Piyasa geçidinin yanıtı olduğu gibi ([piyasa.md](piyasa.md)); hata olursa `ERR\t<neden>` |
 
 Masa saati → telefon
 
@@ -52,6 +53,7 @@ Masa saati → telefon
 | `T` | device/timer ile aynı | Kronometre masa saatinde değişti |
 | `K` | `{ cmd }` | Müzik komutu: `toggle`, `next`, `prev`, `volup`, `voldown` |
 | `S` | `{ fw, variant, heap, sd, queue, wifi }` | Durum (dakikada bir) |
+| `p` | `{ q }` | Piyasa verisi iste; `q` geçidin sorgusu (`fon=HVT,TTE`). Telefon geçitten alıp `P` ile yollar |
 
 ## Bulutla birlikte
 

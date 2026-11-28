@@ -284,6 +284,7 @@ static bool sysWake() { return false; }
 
 #include "core/touch.h"
 #include "os/calibrate.h"
+#include "sys/market.h"  // gerçek kod: SD sahte kökte, ağ yok
 
 // ---------------------------------------------------------------------------
 // Çıktı ve dokunma

@@ -1,6 +1,7 @@
 // DAXEN VANE arayüz önizlemesi (bilgisayarda): gerçek arayüz kodunu sahte ekranla derler,
 // her senaryonun ekranını out/ klasörüne yazar. Senaryo adı verilirse yalnız o çalışır.
 #include "host_sys.h"
+#include "market_sample.h"
 #include <map>
 
 int main(int argc, char** argv) {
@@ -583,6 +584,73 @@ int main(int argc, char** argv) {
     shot("k9-infinity-testler");
     ov = Overlay();
     bnCfg = BnCfg(); bnSave();
+    appExit();
+  }
+  if (want("piyasa")) {  // Piyasa (apps/market.h): geçidin gerçek bir yanıtıyla
+    sdRemoveTree("/daxen/piyasa.txt");
+    mkErr = "";
+    openApp(AID_MARKET);
+    shot("p0-piyasa-bos");
+    g_ms += 60000;
+    mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_PHONE);
+    mkDraw(true);
+    shot("p1-piyasa-doviz");
+    mkTab = 1; mkDraw(false);
+    shot("p2-piyasa-altin");
+    mkTab = 2; mkSel[MG_BORSA] = 0; mkDraw(false);
+    shot("p3-piyasa-borsa");
+    mkTab = 3; mkDraw(false);
+    shot("p4-piyasa-kripto");
+    mkTab = 4; mkFonView = 0; mkDraw(false);
+    shot("p5-piyasa-fonlarim");
+    mkFonView = 1; mkDraw(false);
+    shot("p6-piyasa-en-iyi-1a");
+    mkFonView = 2; mkSel[MG_TOP1Y] = 0; mkDraw(false);
+    shot("p7-piyasa-en-iyi-1y");
+    mkEditFonlar();
+    shot("p8-piyasa-fon-listesi");
+    ov = Overlay();
+    mkTab = 0;
+    appExit();
+  }
+  if (want("kartlar")) {  // kart oyunları (apps/games/cardhub.h)
+    openApp(AID_GAMES);
+    shot("q0-oyunlar");
+    appOpenChild(&APP_KG_HUB);
+    shot("q1-kart-oyunlari");
+    appOpenChild(&APP_BJ);
+    shot("q2-21-bahis");
+    auto C = [](int suit, int rank) { return (uint8_t)(suit * 13 + rank); };
+    bj.chips = 950; bj.bet = 50; bj.phase = BJ_PLAY; bj.np = bj.nd = 0;
+    bj.p[bj.np++] = C(1, 6); bj.p[bj.np++] = C(0, 3);
+    bj.d[bj.nd++] = C(3, 12); bj.d[bj.nd++] = C(2, 4);
+    bjDraw(false);
+    shot("q3-21-oyun");
+    bj.p[bj.np++] = C(2, 8);
+    bj.phase = BJ_DEALER; bjDealerStep(); bjDealerStep();
+    bjDraw(false);
+    shot("q4-21-sonuc");
+    appExit();
+    appOpenChild(&APP_PISTI);
+    ps.s[1].score = 34; ps.s[0].score = 41; ps.s[0].cards = 12; ps.s[0].pisti = 1; ps.s[1].cards = 8;
+    psDraw(false);
+    shot("q5-pisti");
+    tap(psHandX(1) + 10, PS_HY + 20);
+    step(1000);
+    shot("q6-pisti-daxen");
+    int guard = 0;
+    while (ps.phase == PS_PLAY && guard++ < 200) { if (ps.turn == 0) psPlay(0, 0); else psPlay(1, psAiPick()); }
+    psDraw(false);
+    shot("q7-pisti-el-sonu");
+    appExit();
+    kl = KlState();
+    appOpenChild(&APP_KLON);
+    shot("q8-klondike");
+    for (int i = 0; i < 40; i++) { int c = i % 9; if (c == 7) tap(klX(0) + 10, KL_TOP + 10); else if (c == 8) tap(klX(1) + 10, KL_TOP + 10); else if (kl.nc[c]) tap(klX(c) + 10, klCardY(c, kl.nc[c] - 1) + 5); }
+    klDraw(true);
+    shot("q9-klondike-oyun");
+    appExit();
+    appExit();
     appExit();
   }
   if (want("s6")) {

@@ -650,10 +650,63 @@ public final class BleLink {
                     deviceStatus = s;
                     changed();
                     break;
+                case 'p':
+                    fetchMarket(new JSONObject(s).optString("q", ""));
+                    break;
                 default:
                     break;
             }
         } catch (Exception ignored) {}
+    }
+
+    // ---------------------------------------------------------------- Piyasa
+
+    /**
+     * Masa saati piyasa verisi ister ('p', { q: "fon=HVT,TTE" }): telefon geçitten (gateway/piyasa,
+     * Vercel) alır ve yanıtı olduğu gibi 'P' ile yollar. Masa saati böylece şifreli bağlantı açmaz.
+     * Hata olursa "ERR\t<neden>" gider. Geçitte anahtar ya da hesap yoktur; yalnızca herkese açık fiyatlar.
+     */
+    private static final String MARKET_URL = "https://daxen-piyasa-sn-1cd0.vercel.app/api/piyasa";
+    private volatile boolean marketBusy = false;
+
+    private void fetchMarket(String q) {
+        if (marketBusy) return;
+        if (!q.matches("[A-Za-z0-9=,]{0,80}")) q = "";
+        marketBusy = true;
+        final String url = MARKET_URL + (q.isEmpty() ? "" : "?" + q);
+        new Thread(() -> {
+            byte[] body;
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(20000);
+                c.setRequestProperty("User-Agent", "daxen-vane-android");
+                int code = c.getResponseCode();
+                java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                if (in != null) {
+                    byte[] b = new byte[2048];
+                    int n;
+                    while ((n = in.read(b)) > 0 && bo.size() < 15000) bo.write(b, 0, n);
+                    in.close();
+                }
+                body = bo.toByteArray();
+                boolean dxp = body.length > 4 && body[0] == 'D' && body[1] == 'X' && body[2] == 'P';
+                if (!dxp || bo.size() >= 15000) body = Frames.utf8("ERR\tGeçit yanıtı: HTTP " + code);
+            } catch (java.net.UnknownHostException e) {
+                body = Frames.utf8("ERR\tTelefonda internet yok");
+            } catch (Exception e) {
+                body = Frames.utf8("ERR\tTelefon geçide ulaşamadı");
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final byte[] out = body;
+            h.post(() -> {
+                marketBusy = false;
+                send('P', out);
+            });
+        }, "piyasa").start();
     }
 
     private void onAuthed(JSONObject o) {

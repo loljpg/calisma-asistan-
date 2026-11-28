@@ -4,6 +4,7 @@
 #include "host_sys.h"
 #include "core/calib.h"
 #include "sys/ota_roots.h"
+#include "market_sample.h"
 
 #include <cmath>
 #include <cstdio>
@@ -855,7 +856,7 @@ static void testNet() {
   CHECK(at[AID_TRANSFER] == &APP_TRANSFER && at[AID_MEDIA] == &APP_MEDIA && at[AID_NOTIFS] == &APP_NOTIFS && at[AID_CALC] == &APP_CALC);
   CHECK(at[AID_CLOCK] == &APP_CLOCK && at[AID_WEATHER] == &APP_WEATHER && at[AID_TODO] == &APP_TODO && at[AID_GAMES] == &APP_GAMES);
   CHECK(at[AID_PHOTOS] == &APP_PHOTOS && at[AID_READER] == &APP_READER && at[AID_DRAW] == &APP_DRAW && at[AID_CARDS] == &APP_CARDS);
-  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && appTableCount() == 23);
+  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && at[AID_MARKET] == &APP_MARKET && appTableCount() == 24);
 
   group("terminal ağ komutları");
   ndConsented = false;
@@ -1966,6 +1967,338 @@ static void testBench() {
   CHECK(!B && bnSt == BS_IDLE && bnRep.empty() && !(netHold & HOLD_BENCH));
 }
 
+static void testMarket() {
+  group("Piyasa: ayrıştırma ve biçim");
+  static MkItem it[MK_MAX];
+  uint32_t stamp = 0;
+  int errs = -1;
+  int n = mkParse(MK_SAMPLE, strlen(MK_SAMPLE), it, MK_MAX, &stamp, &errs);
+  CHECK(n == 24 && stamp == 1795890901u && errs == 0);
+  CHECK(!strcmp(it[0].kod, "USDTRY") && it[0].group == MG_DOVIZ && !strcmp(it[0].fiyat, "50.745") && it[0].dec == 3);
+  CHECK((it[0].flags & MKF_DEG) && (it[0].flags & MKF_CLOSED) && (it[0].flags & MKF_LOHI) && it[0].nSpark == 32);
+  CHECK(it[0].spark[0] == mkSparkVal('o') && it[0].spark[31] == mkSparkVal('J') && it[0].t == 1795817341u);
+  CHECK_NEAR(it[0].lo, 50.727, 1e-3);
+  CHECK(it[4].group == MG_ALTIN && (it[4].flags & MKF_CALC) && !(it[4].flags & MKF_CLOSED) && it[4].nSpark == 15);
+  CHECK(!strcmp(it[7].ad, "BIST 100") && it[7].gec == 15 && !it[7].birim[0]);
+  CHECK(it[12].group == MG_KRIPTO && it[12].tl == 3017264u && it[12].deg < 0);
+  const MkItem& h = it[15];
+  CHECK(!strcmp(h.kod, "HVT") && h.group == MG_FONUM && !strcmp(h.sure, "1A") && h.rank == 1 && h.rankOf == 86);
+  CHECK((h.flags & MKF_R1A) && (h.flags & MKF_R1Y) && (h.flags & MKF_RYB) && h.risk == 1 && !strcmp(h.tur, "Para piyasası"));
+  CHECK_NEAR(h.r1y, 50.49, 1e-3);
+  CHECK(it[16].group == MG_TOP1A && !strcmp(it[16].per, "1A") && !it[16].fiyat[0] && it[16].nSpark == 0);
+  CHECK(it[19].group == MG_TOP1Y && !strcmp(it[19].per, "1Y") && it[19].risk == 7);
+  // bozuk girdi: başlık yanlış, bilinmeyen grup atlanır, uzun alanlar UTF-8 harf ortasından kesilmez
+  CHECK(mkParse("merhaba", 7, it, MK_MAX) == -1);
+  const char* odd = "DXP\t1\t5\nG\tyeni\tYeni\nI\tX\tx\nG\tdoviz\tD\nI\tA\tŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞŞ\t1.5\nE\tyahoo\tHTTP 429\n";
+  CHECK(mkParse(odd, strlen(odd), it, MK_MAX, &stamp, &errs) == 1 && errs == 1 && !strcmp(it[0].kod, "A"));
+  CHECK(strlen(it[0].ad) == 30 && (strlen(it[0].ad) % 2) == 0 && !(it[0].flags & MKF_DEG));
+  CHECK(mkParse(MK_SAMPLE, strlen(MK_SAMPLE), it, 3) == 3);
+  char b[32];
+  mkFmtStr("59459.34", b, sizeof b);
+  CHECK(!strcmp(b, "59.459,34"));
+  mkFmtStr("5.2313", b, sizeof b);
+  CHECK(!strcmp(b, "5,2313"));
+  mkFmtStr("-1234567.5", b, sizeof b);
+  CHECK(!strcmp(b, "-1.234.567,5"));
+  mkFmtStr("123", b, sizeof b);
+  CHECK(!strcmp(b, "123"));
+  mkFmtStr("1234", b, sizeof b);
+  CHECK(!strcmp(b, "1.234"));
+  mkFmtNum(3017264, 0, b, sizeof b);
+  CHECK(!strcmp(b, "3.017.264"));
+  mkFmtPct(2.18f, b, sizeof b);
+  CHECK(!strcmp(b, "+%2,18"));
+  mkFmtPct(-0.64f, b, sizeof b);
+  CHECK(!strcmp(b, "\xE2\x88\x92%0,64"));
+  mkFmtPct(0.001f, b, sizeof b);
+  CHECK(!strcmp(b, "%0,00"));
+  mkFmtPct(111.19f, b, sizeof b);
+  CHECK(!strcmp(b, "+%111,2"));
+
+  group("Piyasa: ne zaman sorulur, fon listesi");
+  CHECK(mkDue(1000, 0, 0, false, false));                       // hiç sorulmadı
+  CHECK(!mkDue(60000, 0, 1000, false, false) && mkDue(122000, 0, 1000, false, false));  // olmadıysa 2 dk sonra
+  CHECK(mkDue(32000, 0, 1000, true, false));                    // ekran açıkken 30 sn sonra
+  CHECK(!mkDue(1000 + 20 * 60000, 1000, 1000, false, false) && mkDue(1000 + 30 * 60000, 1000, 1000, false, false));
+  CHECK(!mkDue(1000 + 2 * 60000, 1000, 1000, true, false) && mkDue(1000 + 3 * 60000, 1000, 1000, true, false));
+  CHECK(mkDue(9000, 5000, 1000, true, true) && !mkDue(9000, 5000, 6000, true, true));  // yenile: en sık 5 sn
+  char fl[64];
+  mkFonNormalize("hvt, tte;HVT,x,ABCDEF,A1,b2,c3,d4,e5", fl, sizeof fl);
+  CHECK(!strcmp(fl, "HVT,TTE,A1,B2,C3") && mkFonCount(fl) == 5);
+  mkFonRemove(fl, "TTE", fl, sizeof fl);
+  CHECK(!strcmp(fl, "HVT,A1,B2,C3") && mkFonCount("") == 0);
+  CHECK(mkFonValid("HVT") && !mkFonValid("H") && !mkFonValid("hvt") && !mkFonValid("HVT-1"));
+
+  group("Piyasa: saklama ve ekran");
+  sdRemoveTree("/daxen/piyasa.txt");
+  MkStatus st0 = mkStatus();
+  mkTake((const uint8_t*)"ERR\tTelefonda internet yok", 26, MKV_PHONE);
+  CHECK(mkStatus().err == "Telefonda internet yok" && mkStatus().gen == st0.gen);
+  mkTake((const uint8_t*)"<html>", 6, MKV_WIFI);
+  CHECK(mkStatus().err.length() && mkStatus().gen == st0.gen);
+  g_ms += 1000;
+  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_PHONE);
+  MkStatus st = mkStatus();
+  CHECK(st.gen == st0.gen + 1 && !st.err.length() && st.via == MKV_PHONE && st.stamp == 1795890901u && SD.exists(MK_FILE));
+  {
+    std::vector<MkItem> v;
+    CHECK(mkLoad(v) == 24 && v[15].group == MG_FONUM);
+  }
+  // SD yoksa bellekte tutulur
+  sdOk = false;
+  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_WIFI);
+  {
+    std::vector<MkItem> v;
+    CHECK(mkLoad(v) == 24 && mkRam.length() == strlen(MK_SAMPLE));
+  }
+  sdOk = true;
+  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_PHONE);
+  CHECK(!mkRam.length());
+  // fon listesi kalıcı, değişince hemen sorulur
+  mkWant = false;
+  mkSetFonlar("hvt,tte");
+  CHECK(mkFonlar() == "HVT,TTE" && mkWant && mkQuery() == "fon=HVT,TTE");
+  mkFonCache = "";
+  CHECK(mkFonlar() == "HVT,TTE");
+  mkSetFonlar("HVT");
+  // ekran: açılınca istenir, sekmeler, seçim, kaydırma; kapanınca bellek bırakılır
+  mkWant = false;
+  openApp(AID_MARKET);
+  CHECK(mkIsOpen && mkWant && mkItems.size() == 24);
+  CHECK(mkCur() && !strcmp(mkCur()->kod, "USDTRY"));
+  tap(160, MK_LIST_Y + 24 + 12);  // ikinci satır
+  CHECK(!strcmp(mkCur()->kod, "EURTRY"));
+  tap(8 + 304 * 2 / 5 + 20, MK_TAB_Y + 10);  // Borsa
+  CHECK(mkTab == 2 && !strcmp(mkCur()->kod, "XU100"));
+  tap(160, MK_LIST_Y + 4 * 20 + 8);  // beşinci satır (beş kalem: 20 piksel)
+  CHECK(!strcmp(mkCur()->kod, "DAX"));
+  mkSwipe(SW_LEFT);
+  CHECK(mkTab == 3 && !strcmp(mkCur()->kod, "BTC"));
+  mkSwipe(SW_LEFT);
+  CHECK(mkTab == 4 && mkFonView == 0 && !strcmp(mkCur()->kod, "HVT"));
+  tap(160, MK_LIST_Y + 10);  // "En iyi: 1 ay" (üçte ikinci)
+  CHECK(mkFonView == 1 && !strcmp(mkCur()->kod, "SPR"));
+  tap(8 + 304 * 5 / 6, MK_LIST_Y + 10);
+  CHECK(mkFonView == 2 && !strcmp(mkCur()->kod, "AES"));
+  mkSwipe(SW_UP);  // beş fon, dört satır: kayar
+  CHECK(mkScroll == 1);
+  tap(160, MK_LIST_Y + 22 + 3 * MK_ROW_FON + 5);  // son görünen satır = beşinci fon
+  CHECK(!strcmp(mkCur()->kod, "BIH"));
+  tap(100, MK_HERO_Y + 30);  // kahraman: takibe al menüsü
+  CHECK(ov.kind == OV_MENU && ov.opts.size() == 1);
+  {
+    auto cb = ov.cb;
+    ov = Overlay();
+    cb(0);
+  }
+  CHECK(mkFonlar() == "HVT,BIH");
+  mkSwipe(SW_RIGHT);
+  mkSwipe(SW_RIGHT);
+  CHECK(mkTab == 2);
+  // yeni veri gelince ekran kendini yeniler
+  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_WIFI);
+  step(3000);  // önce balon kapanır
+  CHECK(mkShownGen == mkStatus().gen);
+  appExit();
+  CHECK(!mkIsOpen && mkItems.empty() && mkItems.capacity() == 0);
+  mkSetFonlar("HVT");
+}
+
+static void testCards() {
+  group("Kart oyunları: 21");
+  auto C = [](int suit, int rank) { return (uint8_t)(suit * 13 + rank); };
+  uint8_t h1[] = {C(0, 0), C(1, 12)};
+  bool soft = false;
+  CHECK(bjValue(h1, 2, &soft) == 21 && soft && bjNatural(h1, 2));
+  uint8_t h2[] = {C(0, 0), C(1, 0), C(2, 8)};
+  CHECK(bjValue(h2, 3, &soft) == 21 && soft && !bjNatural(h2, 3));
+  uint8_t h3[] = {C(0, 9), C(1, 8), C(2, 4)};
+  CHECK(bjValue(h3, 3, &soft) == 24 && !soft);
+  uint8_t h4[] = {C(0, 0), C(1, 5), C(2, 9)};
+  CHECK(bjValue(h4, 3, &soft) == 17 && !soft);  // As 1 sayılır
+  bj = BjState();
+  bj.chips = 1000, bj.bet = 50, bj.top = 52;
+  bjDeal();
+  CHECK(bj.np == 2 && bj.nd == 2 && (bj.phase == BJ_PLAY || bj.phase == BJ_DONE));
+  // elle kurulan eller: ödemeler
+  auto setHands = [&](std::initializer_list<uint8_t> p, std::initializer_list<uint8_t> d) {
+    bj.np = bj.nd = 0;
+    for (uint8_t c : p) bj.p[bj.np++] = c;
+    for (uint8_t c : d) bj.d[bj.nd++] = c;
+    bj.doubled = false;
+  };
+  bj.chips = 950, bj.bet = 50, bj.phase = BJ_PLAY;
+  setHands({C(0, 9), C(1, 8)}, {C(2, 9), C(3, 6)});  // 19'a 17
+  bjStand();
+  CHECK(bj.phase == BJ_DEALER);
+  CHECK(bjDealerStep() && bj.phase == BJ_DONE && bj.result == BJR_WIN && bj.chips == 1050);  // 17'de durdu
+  bj.chips = 950, bj.phase = BJ_PLAY;
+  setHands({C(0, 9), C(1, 7)}, {C(2, 9), C(3, 7)});  // 18'e 18
+  bjStand();
+  bjDealerStep();
+  CHECK(bj.result == BJR_PUSH && bj.chips == 1000);
+  bj.chips = 950, bj.phase = BJ_PLAY;
+  setHands({C(0, 9), C(1, 9)}, {C(2, 0), C(3, 5)});  // yumuşak 17'de de durur: 20'ye 17
+  bjStand();
+  bjDealerStep();
+  CHECK(bj.nd == 2 && bj.result == BJR_WIN);
+  // ikiye katlama: bahis iki kat, tek kart, kazanınca iki katı
+  bj.chips = 950, bj.phase = BJ_PLAY;
+  setHands({C(0, 4), C(1, 5)}, {C(2, 9), C(3, 7)});
+  kgDeck(bj.deck);
+  bj.top = 9;  // sıradaki kart: maça 10
+  CHECK(bjCanDouble());
+  bjDouble();
+  CHECK(bj.doubled && bj.np == 3 && bj.chips == 900 && bj.phase == BJ_DEALER);
+  bjDealerStep();
+  CHECK(bj.result == BJR_WIN && bj.chips == 1100);
+  // 21'i geçince kaybeder; çip bitince kasa yeniden verir
+  bj.chips = 0, bj.bet = 10, bj.phase = BJ_PLAY;
+  setHands({C(0, 9), C(1, 9)}, {C(2, 9), C(3, 7)});
+  bj.top = 12;  // maça papaz
+  bjHit();
+  CHECK(bj.phase == BJ_DONE && bj.result == BJR_LOSE && bj.chips == 0);
+  bjNewRound();
+  CHECK(bj.chips == BJ_START && bj.refill && bj.phase == BJ_BET && kgGet("bj_cip") == BJ_START);
+  // ekran: oyun listesi → kart oyunları → 21
+  openApp(AID_GAMES);
+  appOpenChild(&APP_KG_HUB);
+  tap(160, KG_Y + 20);
+  CHECK(curApp == &APP_BJ && bj.phase == BJ_BET);
+  uint32_t before = bj.chips;
+  tap(250, BJ_BAR + 20);  // Dağıt
+  CHECK(bj.np == 2 && (bj.phase == BJ_DONE || bj.chips == before - bj.bet));  // blackjack çıkarsa el hemen biter
+  while (bj.phase == BJ_PLAY) tap(150, BJ_BAR + 20);  // Dur
+  for (int i = 0; i < 20 && bj.phase == BJ_DEALER; i++) step(500);
+  CHECK(bj.phase == BJ_DONE);
+  // yarım elden çıkınca bahis geri
+  tap(250, BJ_BAR + 20);
+  tap(250, BJ_BAR + 20);
+  if (bj.phase == BJ_PLAY) {
+    uint32_t c = bj.chips + bj.bet;
+    appExit();
+    CHECK(bj.chips == c && kgGet("bj_cip") == c);
+  } else {
+    appExit();
+  }
+  CHECK(curApp == &APP_KG_HUB);
+
+  group("Kart oyunları: Pişti");
+  CHECK(psCardPts(C(2, 9)) == 3 && psCardPts(C(3, 1)) == 2 && psCardPts(C(1, 0)) == 1 && psCardPts(C(0, 10)) == 1 && psCardPts(C(0, 9)) == 0);
+  ps = PsState();
+  ps.top = 52;
+  ps.s[0].nh = 2, ps.s[0].hand[0] = C(1, 4), ps.s[0].hand[1] = C(0, 10);
+  ps.s[1].nh = 2, ps.s[1].hand[0] = C(2, 10), ps.s[1].hand[1] = C(3, 2);
+  ps.np = 1, ps.pile[0] = C(0, 4), ps.hidden = 0;
+  psPlay(0, 0);  // beşliye beşli: pişti
+  CHECK(ps.np == 0 && ps.s[0].pisti == 1 && ps.s[0].pts == 10 && ps.s[0].cards == 2 && ps.last == 0 && ps.turn == 1);
+  psPlay(1, 1);  // DAXEN üçlü atar (boş yere)
+  CHECK(ps.np == 1 && ps.s[1].cards == 0);
+  psPlay(0, 0);  // vale ile tek kartı alır: pişti değil
+  CHECK(ps.np == 0 && ps.s[0].pisti == 1 && ps.s[0].cards == 4 && ps.s[0].pts == 11);
+  ps.np = 1, ps.pile[0] = C(1, 10);
+  psPlay(1, 0);  // valeye vale: çift pişti; eller bitti, deste yok: el sonu
+  CHECK(ps.s[1].pisti == 1 && ps.s[1].pts == 20 + 2 && ps.phase != PS_PLAY);
+  CHECK(ps.major[0] && ps.hand[0] == 11 + 3 && ps.hand[1] == 22);
+  // DAXEN alabildiğini alır, valeyi boşa harcamaz
+  ps = PsState();
+  ps.top = 52;
+  ps.np = 3, ps.pile[0] = C(0, 2), ps.pile[1] = C(1, 3), ps.pile[2] = C(2, 6);
+  ps.s[1].nh = 3, ps.s[1].hand[0] = C(3, 10), ps.s[1].hand[1] = C(0, 6), ps.s[1].hand[2] = C(1, 8);
+  CHECK(psAiPick() == 1);
+  ps.np = 4, ps.pile[3] = C(0, 3);
+  CHECK(psAiPick() == 0);  // dört kartlık yığını valeyle alır
+  ps.np = 3;
+  ps.pile[2] = C(2, 5);
+  CHECK(psAiPick() == 1 || psAiPick() == 2);  // eşleyemiyor: valeyi saklar, değersiz kartı atar
+  // bütün bir el: 52 kart dağılır, kart puanları 13 eder
+  for (int g = 0; g < 30; g++) {
+    ps = PsState();
+    psNewGame();
+    int guard = 0;
+    while (ps.phase == PS_PLAY && guard++ < 200) {
+      if (ps.turn == 0) psPlay(0, rnd(ps.s[0].nh));
+      else psPlay(1, psAiPick());
+    }
+    int cardPts = ps.s[0].pts + ps.s[1].pts - 10 * (ps.s[0].pisti + ps.s[1].pisti);
+    bool okCards = ps.s[0].cards + ps.s[1].cards == 52;
+    if (!(ps.phase != PS_PLAY && okCards && cardPts >= 13 && cardPts <= 13 + 10 * (ps.s[0].pisti + ps.s[1].pisti))) {
+      CHECK(false);
+      break;
+    }
+  }
+  CHECK(ps.phase != PS_PLAY);
+  // ekran: el sonu → sonraki el
+  appOpenChild(&APP_PISTI);
+  CHECK(curApp == &APP_PISTI && ps.phase == PS_PLAY && ps.s[0].nh == 4 && ps.np == 4 && ps.hidden == 3);
+  tap(psHandX(0) + 10, PS_HY + 20);
+  CHECK(ps.s[0].nh == 3 && ps.turn == 1);
+  step(1200);
+  CHECK(ps.turn == 0 && ps.s[1].nh == 3);
+  appExit();
+
+  group("Kart oyunları: Klondike");
+  klDeal();
+  int total = kl.ns;
+  for (int c = 0; c < 7; c++) {
+    CHECK(kl.nc[c] == c + 1 && kl.down[c] == c);
+    total += kl.nc[c];
+  }
+  CHECK(total == 52 && kl.ns == 24 && kl.moves == 0);
+  kl = KlState();
+  kl.nc[0] = 1, kl.col[0][0] = C(1, 7);  // kupa 8
+  kl.nc[1] = 1, kl.col[1][0] = C(0, 6);  // maça 7
+  kl.nc[2] = 1, kl.col[2][0] = C(2, 6);  // karo 7
+  CHECK(klFits(C(0, 6), 0) && !klFits(C(2, 6), 0) && klFits(C(3, 12), 3) && !klFits(C(3, 11), 3));
+  CHECK(klMoveFromCol(1, 0) && kl.nc[0] == 2 && kl.nc[1] == 0 && kl.moves == 1);
+  CHECK(!klMoveFromCol(2, 0));  // kırmızı yediliye yer yok (boş sütun yalnızca papaz)
+  CHECK(klUndo.size() == 1);
+  kl = klUndo.back();
+  klUndo.pop_back();
+  CHECK(kl.nc[1] == 1 && kl.moves == 0);
+  // temel: as önce
+  kl = KlState();
+  kl.nw = 1, kl.waste[0] = C(3, 0);
+  CHECK(klMoveWaste() && kl.found[3] == 1 && kl.nw == 0);
+  // deste: aç, bitince geri
+  kl = KlState();
+  kl.ns = 2, kl.stock[0] = C(0, 3), kl.stock[1] = C(0, 4);
+  klStock();
+  klStock();
+  CHECK(kl.ns == 0 && kl.nw == 2 && kl.waste[1] == C(0, 3));
+  klStock();
+  CHECK(kl.ns == 2 && kl.nw == 0 && kl.stock[1] == C(0, 4));  // sıra korunur
+  // bitir: hepsi açıkken kalanlar temele, kazanınca istatistik
+  kl = KlState();
+  for (int s = 0; s < 4; s++) kl.found[s] = 11;
+  for (int s = 0; s < 4; s++) kl.nc[s] = 2, kl.col[s][0] = C(s, 12), kl.col[s][1] = C(s, 11);
+  CHECK(klCanFinish());
+  uint32_t wins = kgGet("kl_kaz");
+  int guard = 0;
+  while (klFinishStep() && guard++ < 20) {
+  }
+  CHECK(kl.won && kgGet("kl_kaz") == wins + 1);
+  // dokunarak oynanabilir: açılışta dağıtır, karta dokununca taşınır ya da "yer yok" der
+  kl = KlState();
+  appOpenChild(&APP_KLON);
+  CHECK(kl.ns == 24 && klUndo.capacity() >= (size_t)KL_UNDO);
+  for (int i = 0; i < 60 && !kl.won; i++) {
+    int c = i % 9;
+    if (c == 7) tap(klX(0) + 10, KL_TOP + 10);
+    else if (c == 8) tap(klX(1) + 10, KL_TOP + 10);
+    else if (kl.nc[c]) tap(klX(c) + 10, klCardY(c, kl.nc[c] - 1) + 5);
+  }
+  int cnt = kl.ns + kl.nw;
+  for (int s = 0; s < 4; s++) cnt += kl.found[s];
+  for (int c = 0; c < 7; c++) cnt += kl.nc[c];
+  CHECK(cnt == 52 && kl.moves > 0);
+  tap(hdrActX(1) + 10, 10);  // geri al
+  CHECK(kl.moves >= 0);
+  appExit();
+  CHECK(klUndo.capacity() == 0);
+  appExit();
+}
+
 int main() {
   setupState();
   testCalib();
@@ -1990,6 +2323,8 @@ int main() {
   testShot();
   testSmac();
   testBench();
+  testMarket();
+  testCards();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);  // her kullanım begin()/end() içinde
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

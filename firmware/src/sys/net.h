@@ -739,6 +739,23 @@ static void fetchWeather() {
   dataDirty = true;
 }
 
+// --- Piyasa (sys/market.h): telefon Bluetooth'la bağlı değilse Wi-Fi'den sorulur ---
+// Şifreli bağlantı ~40 KB ister: bulutun canlı akışı açıksa ve bellek yetmiyorsa akış kapatılır,
+// döngünün sonraki turunda kendiliğinden yeniden bağlanır. Ağır bir iş belleği tutuyorsa sorulmaz.
+static void mkNetPump() {
+  if (netHold || (bleLinked && mkPhoneMiss < 2) || (bleHasToken && millis() < NET_BLE_GRACE_MS) || !mkDueNow()) return;
+  mkMarkTry();
+  netPhase = "piyasa";
+  if (live.c && ESP.getMaxAllocHeap() < 40000) {
+    liveClose();
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+  int code = 0;
+  String body = httpsRequest("GET", String(MK_URL "?") + mkQuery(), "", code);
+  if (body.startsWith("DXP\t")) mkTake((const uint8_t*)body.c_str(), body.length(), MKV_WIFI);
+  else mkFail(code == -2 ? "Bellek yetmedi (şifreli bağlantı açılamadı)" : code < 0 ? "Geçide bağlanılamadı" : "Geçit yanıtı: HTTP " + String(code));
+}
+
 // --- Kablosuz güncelleme (GitHub Releases: fw-vN etiketleri) ---
 static void setOtaMsg(const String& m) {
   Lock l;
@@ -1055,6 +1072,7 @@ static void netTask(void*) {
       }
       nextWeather = now + (ok ? WEATHER_EVERY_MS : 30000UL);
     }
+    mkNetPump();
     if (bleLinked) {
       // Plan, kronometre ve olaylar Bluetooth'tan gidip gelir; bulut akışı bellek için kapatılır.
       if (live.c) liveClose();

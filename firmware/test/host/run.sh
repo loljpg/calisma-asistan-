@@ -24,7 +24,7 @@ BUILD="$HERE/build/$MODE"
 OUT="$HERE/out"
 mkdir -p "$BUILD/lua" "$OUT"
 DEFS="-DHOST=1 -DFW_BUILD=999 -DFW_VARIANT_ST7789=1"
-CXXF="-std=gnu++17 $OPT $DEFS -Wall -Wno-unused-function -Wno-unused-variable -Wno-sign-compare -Wno-unused-but-set-variable"
+CXXF="-std=gnu++17 -fno-exceptions $OPT $DEFS -Wall -Wno-unused-function -Wno-unused-variable -Wno-sign-compare -Wno-unused-but-set-variable"
 
 stamp() { [ "$1" -nt "$2" ]; }  # $1 hedef $2 kaynaktan yeni mi
 

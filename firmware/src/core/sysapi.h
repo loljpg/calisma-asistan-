@@ -64,6 +64,21 @@ struct GeoHit {
   float lat = 0, lon = 0;
 };
 static bool weatherSearch(const String& q, std::vector<GeoHit>& out);  // Open-Meteo şehir arama (engelleyici)
+// --- Piyasa (sys/market.h; geçit ve biçim: docs/piyasa.md) ---
+#include "marketcalc.h"
+enum MkVia : uint8_t { MKV_NONE, MKV_PHONE, MKV_WIFI };
+struct MkStatus {
+  uint32_t okAt = 0, stamp = 0, gen = 0;  // son başarılı (millis), verinin hazırlandığı an (unix sn), sürüm
+  uint8_t via = MKV_NONE;
+  bool busy = false;  // telefona soruldu, yanıt bekleniyor
+  String err;         // son denemenin hatası (başarılıysa boş)
+};
+static void mkOpen(bool on);  // Piyasa ekranı açıldı / kapandı (açıkken daha sık sorulur)
+static void mkRefresh();      // hemen sor
+static MkStatus mkStatus();
+static int mkLoad(std::vector<MkItem>& out);  // son yanıtı okur (SD ya da bellek)
+static String mkFonlar();                     // takip edilen fonlar: "HVT,TTE"
+static void mkSetFonlar(const String& s);
 static void accountSet(const String& db, const String& key, const String& mail, const String& pass);
 
 // --- Web sunucusu (dosya aktarımı ve hesap sayfası) ---

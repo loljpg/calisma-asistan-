@@ -29,6 +29,7 @@
 #include "apps/calc.h"
 #include "apps/clock.h"
 #include "apps/weather.h"
+#include "apps/market.h"  // döviz, altın, borsa, kripto, TEFAS fonları
 #include "apps/notes.h"
 #include "apps/photos.h"
 #include "apps/reader.h"

@@ -41,6 +41,14 @@ Kendi yığını ya da büyük tamponu olan işler başlamadan önce bellek bek�
 | Bluetooth taraması | cihaz listesi | liste boyu | Tarama başlarken |
 | Kıyas testi (Infinity) | 4 × 5 KB bant + 2 × 3 KB işçi yığını (yetmezse 4 × 2,5 KB, sonra 2 × 2,5 KB; iki işçi hep önce, tek işçi en son) + test sürerken 3,5 KB glif önbelleği | 5 KB | Görüntü hesaplanırken ve test sürerken; boştayken hepsi geri verilir. Başlarken bulut akışı bırakılır, en iyi düzen sığana dek en çok 3 sn beklenir |
 
+Ağır iş sayılmayanlar (kendi yığını yok, kısa ve küçük):
+
+| Ne | Bellek | Not |
+| --- | --- | --- |
+| Piyasa ekranı | ~5 KB (ayrıştırılmış kalemler) + okurken ~4 KB metin | Yalnızca ekran açıkken; kapanınca bırakılır. Son yanıt SD'de |
+| Piyasa, Wi-Fi'den sorma | şifreli bağlantı ~40 KB, birkaç saniye | Telefon bağlıyken hiç açılmaz (telefon sorar). Bellek yetmiyorsa bulutun canlı akışı kapatılır; ağır bir iş varsa sorulmaz ([piyasa.md](piyasa.md)) |
+| Kart oyunları | Klondike'ın geri alma kaydı ~2,5 KB | Oyun açıkken |
+
 Kurallar:
 
 1. İş ancak **gereksinim + 18 KB taban + 2 KB pay** boşsa ve en büyük boş blok işin yığınını

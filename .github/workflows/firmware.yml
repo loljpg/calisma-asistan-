@@ -5,6 +5,7 @@ on:
     branches: [main, "dev/**"]
     paths:
       - "firmware/**"
+      - "gateway/**"
       - ".github/workflows/firmware.yml"
   workflow_dispatch:
 
@@ -21,6 +22,9 @@ jobs:
         run: python3 firmware/tools/make_assets.py --check
       - name: Birim testleri ve bütün ekran senaryoları
         run: firmware/test/host/run.sh test
+      - name: Piyasa geçidi testleri (gateway/piyasa)
+        working-directory: gateway/piyasa
+        run: npm test
 
   sertifika:
     name: Güncelleme sunucularının sertifikaları
@@ -37,7 +41,8 @@ jobs:
         run: |
           # Kartın indirdiği dosyanın yönlendirildiği sunucu (son fw sürümünden öğrenilir)
           last=$(curl -fsS "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/fw-v" | grep -o 'refs/tags/fw-v[0-9]*' | sed 's/.*fw-v//' | sort -n | tail -n 1)
-          hosts="api.github.com github.com"
+          # Piyasa geçidi (gateway/piyasa, Vercel): kart Wi-Fi'den aynı köklerle bağlanır
+          hosts="api.github.com github.com daxen-piyasa-sn-1cd0.vercel.app"
           if [ -n "$last" ]; then
             loc=$(curl -sSI "https://github.com/${GITHUB_REPOSITORY}/releases/download/fw-v$last/firmware-cyd.bin" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}' | head -n 1)
             dl=$(echo "$loc" | sed -E 's#^https?://([^/]+)/.*#\1#')
@@ -83,13 +88,6 @@ jobs:
           [ -n "$MAP" ] || MAP=$(find .pio/build/cyd -name '*.map' | head -n 1)
           echo "döküm: $MAP"
           python3 tools/size_report.py "$MAP" --top 45
-
-      - name: "Ölçüm: istisnalar kapalı"
-        working-directory: firmware
-        continue-on-error: true
-        env:
-          PLATFORMIO_BUILD_FLAGS: -DFW_BUILD=${{ github.run_number }}
-        run: pio run -e olcum 2>&1 | grep -E "Flash:|RAM:|error" | head -20
 
       - name: Dosyaları hazırla
         working-directory: firmware

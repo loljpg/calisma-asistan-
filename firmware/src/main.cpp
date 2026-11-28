@@ -53,6 +53,7 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/ota_roots.h"
 #include "sys/google_roots.h"
 #include "sys/assets.h"  // varlık paketini indirme
+#include "sys/market.h"  // piyasa verisi (telefondan ya da Wi-Fi'den)
 #include "sys/net.h"
 #include "sys/sdupdate.h"
 #include "sys/events.h"
