@@ -75,6 +75,17 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: -DFW_BUILD=${{ github.run_number }}
         run: pio run -e cyd -e cyd_st7789
 
+      - name: Flaş payı (kaynağa göre)
+        working-directory: firmware
+        run: python3 tools/size_report.py cyd.map --top 45
+
+      - name: "Ölçüm: istisnalar kapalı"
+        working-directory: firmware
+        continue-on-error: true
+        env:
+          PLATFORMIO_BUILD_FLAGS: -DFW_BUILD=${{ github.run_number }}
+        run: pio run -e olcum 2>&1 | grep -E "Flash:|RAM:|error" | head -20
+
       - name: Dosyaları hazırla
         working-directory: firmware
         run: |
