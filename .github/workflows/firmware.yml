@@ -77,7 +77,12 @@ jobs:
 
       - name: Flaş payı (kaynağa göre)
         working-directory: firmware
-        run: python3 tools/size_report.py cyd.map --top 45
+        continue-on-error: true
+        run: |
+          MAP=$(find . -name 'cyd.map' -not -path './node_modules/*' | head -n 1)
+          [ -n "$MAP" ] || MAP=$(find .pio/build/cyd -name '*.map' | head -n 1)
+          echo "döküm: $MAP"
+          python3 tools/size_report.py "$MAP" --top 45
 
       - name: "Ölçüm: istisnalar kapalı"
         working-directory: firmware
