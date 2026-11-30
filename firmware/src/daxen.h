@@ -4,6 +4,7 @@
 #include "core/types.h"
 #include "core/state.h"
 #include "core/util.h"
+#include "core/fwmark.h"  // yazılım dosyalarındaki sürüm işareti
 #include "core/sysapi.h"
 #include "core/migrate.h"
 #include "core/log.h"
@@ -18,30 +19,52 @@
 #include "os/kernel.h"
 #include "os/shell.h"
 #include "os/authui.h"
+#include "os/session.h"  // oturumlar (Araçlar / Müzik): kalıcı seçim, açılıştaki seçim ekranı
+#ifdef DX_MUSIC
+#include "music/player.h"  // müzik oturumunun çaları (kulaklık, MP3); arayüzü apps/player.h
+#endif
 
+// Müzik oturumunun yazılımı (DX_MUSIC, music/music_main.cpp) Wi-Fi'li ve telefonlu uygulamaları içermez;
+// onların yerine "Araçlar" ekranı açılır (apps/session.h). Ayrıntı: docs/oturumlar.md.
 #include "apps/yks.h"
 #include "apps/settings.h"
+#ifndef DX_MUSIC
 #include "apps/phone.h"
+#endif
 #include "apps/files.h"
 #include "apps/games.h"
+#ifndef DX_MUSIC
 #include "apps/transfer.h"
+#endif
 #include "apps/todo.h"
 #include "apps/calc.h"
 #include "apps/clock.h"
+#ifndef DX_MUSIC
 #include "apps/weather.h"
 #include "apps/market.h"  // döviz, altın, borsa, kripto, TEFAS fonları
+#endif
 #include "apps/notes.h"
 #include "apps/photos.h"
 #include "apps/reader.h"
 #include "apps/draw.h"
 #include "apps/cards.h"
 #include "apps/light.h"
+#ifndef DX_MUSIC
 #include "apps/lua.h"
 #include "apps/store.h"  // isteğe bağlı Lua uygulamaları (varlık paketinden)
+#endif
 #include "apps/taskman.h"
+#ifndef DX_MUSIC
 #include "apps/terminal.h"
 #include "apps/network.h"
 #include "apps/bench.h"  // CYD Infinity Engine: işlemci, ekran ve bellek kıyası
+#else
+#include "apps/player.h"  // SD'den Bluetooth kulaklığa müzik
+#endif
+#include "apps/session.h"  // öteki oturuma geçiş (Araçlar ↔ Müzik, docs/oturumlar.md)
+#ifdef DX_MUSIC
+#include "music/away.h"  // müzik oturumunda olmayan uygulamaların yerine geçenler
+#endif
 
 #include "os/membudget.h"  // ağır işlerin bellek bütçesi (uygulamaların durumunu okur)
 #include "os/home.h"

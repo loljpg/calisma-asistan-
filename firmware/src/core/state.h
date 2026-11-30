@@ -46,6 +46,7 @@ static volatile bool fbFlushing = false;    // kuyruk şu an buluta gönderiliyo
 static int bleInflight = 0;                 // Bluetooth'tan gönderilip onayı beklenen olay sayısı
 static bool bleTimerPending = false;
 static uint32_t blePairUntil = 0;           // eşleşme kipi bitişi (millis)
+static bool wifiOff = false;  // Ayarlar → Wi-Fi kapalı: açılışta bağlanmaz, sürücünün belleği bırakılır (sys/local.h)
 static bool bleOff = false;  // Ayarlar → Bluetooth kapalı: açılışta hiç başlamaz, denetleyicinin belleği bırakılır
 static bool bleHasToken = false;            // bir telefonla eşleşmiş mi
 

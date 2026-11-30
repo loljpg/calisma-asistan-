@@ -99,6 +99,8 @@ static void diagAdoptSystemTasks() {
       {"tiT", "tcp/ip", CONFIG_LWIP_TCPIP_TASK_STACK_SIZE, "TCP/IP yığını (lwIP)"},
       {"nimble_host", "bt-host", 0, "Bluetooth yığını (NimBLE)"},
       {"btController", "bt-denetleyici", 0, "Bluetooth denetleyicisi"},
+      {"BTU_TASK", "bt-yığın", 0, "Bluetooth yığını (Bluedroid, müzik oturumu)"},
+      {"BTC_TASK", "bt-ses", 0, "Bluetooth ses bağlantısı (A2DP, müzik oturumu)"},
   };
   for (auto& k : known) {
     TaskHandle_t h = xTaskGetHandle(k.task);

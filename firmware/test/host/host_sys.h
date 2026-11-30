@@ -286,8 +286,19 @@ static bool sysWake() { return false; }
 #include "core/touch.h"
 #include "os/calibrate.h"
 #include "sys/market.h"  // gerçek kod: SD sahte kökte, ağ yok
+static int g_wifiSetOff = -1;
+static void wifiSetOff(bool off) { g_wifiSetOff = off; }
 static int g_bleSetOff = -1;
 static void bleSetOff(bool off) { g_bleSetOff = off; }
+// Oturum geçişi (gerçeği: sys/session.h, music/music_main.cpp): istek yazılır, "yeniden başlar"
+static int g_ssSwitch = -1;
+static void ssSwitchTo(uint8_t s) {
+  ssSetOnce(s);
+  g_ssSwitch = s;
+  sysRestart();
+}
+static String g_ssInfo = "Müzik yazılımı hazır";
+static String ssOtherInfo() { return g_ssInfo; }
 
 // ---------------------------------------------------------------------------
 // Çıktı ve dokunma

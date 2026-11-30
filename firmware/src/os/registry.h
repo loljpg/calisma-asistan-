@@ -2,11 +2,21 @@
 // Uygulama listesi (AppId sırasıyla aynı) ve dosya açma yönlendirmesi.
 #include "home.h"
 
+#ifndef DX_MUSIC
 static const App* const APP_TABLE[AID_COUNT] = {
     &APP_YKS,   &APP_NOTES,  &APP_FILES,  &APP_SETTINGS, &APP_TERMINAL, &APP_NETWORK, &APP_SYSINFO, &APP_TASKS, &APP_TRANSFER,
     &APP_MEDIA, &APP_NOTIFS, &APP_CALC,   &APP_CLOCK,    &APP_WEATHER,  &APP_TODO,    &APP_GAMES,   &APP_PHOTOS, &APP_READER,
-    &APP_DRAW,  &APP_CARDS,  &APP_LIGHT,  &APP_STORE,    &APP_BENCH,   &APP_MARKET,
+    &APP_DRAW,  &APP_CARDS,  &APP_LIGHT,  &APP_STORE,    &APP_BENCH,   &APP_MARKET, &APP_SESSION,
 };
+#else
+// Müzik oturumu: Medya'nın yerinde çalar; Wi-Fi'li ve telefonlu uygulamaların yerinde "Araçlar" ekranı
+// (oraya geçişi önerir). Kimlikler aynı kalır: ayarlar ve kısayollar iki oturumda da geçerli.
+static const App* const APP_TABLE[AID_COUNT] = {
+    &APP_YKS,    &APP_NOTES,   &APP_FILES, &APP_SETTINGS, &APP_SESSION, &APP_SESSION, &APP_SYSINFO, &APP_TASKS,  &APP_SESSION,
+    &APP_PLAYER, &APP_SESSION, &APP_CALC,  &APP_CLOCK,    &APP_SESSION, &APP_TODO,    &APP_GAMES,   &APP_PHOTOS, &APP_READER,
+    &APP_DRAW,   &APP_CARDS,   &APP_LIGHT, &APP_SESSION,  &APP_SESSION, &APP_SESSION, &APP_SESSION,
+};
+#endif
 static const App* const* appTable() { return APP_TABLE; }
 static int appTableCount() { return AID_COUNT; }
 

@@ -16,12 +16,21 @@ struct SetRow {
   uint8_t icon;
   const char* title;
 };
-static const SetRow SET_MAIN[] = {{I_WIFI, "Wi-Fi"},       {I_BT, "Bluetooth"},      {I_DISPLAY, "Ekran"}, {I_CLOUD, "Bulut hesabı"},
+// Müzik oturumunda ilk iki satır kulaklık ve oturum; Wi-Fi ve telefon Araçlar oturumunda (docs/oturumlar.md)
+static const SetRow SET_MAIN[] = {{DX_SEL(I_HEADPHONES, I_WIFI), DX_SEL("Kulaklık", "Wi-Fi")},
+                                  {DX_SEL(I_TERMINAL, I_BT), DX_SEL("Oturum", "Bluetooth")},
+                                  {I_DISPLAY, "Ekran"},
+                                  {I_CLOUD, "Bulut hesabı"},
                                   {I_SD, "Depolama"},      {I_UPDATE, "Güncelleme"}, {I_CHIP, "Sistem"},  {I_LOCK, "Güvenlik"}};
 
 static String setMainValue(int i) {
+#ifdef DX_MUSIC
+  if (i == 0) return plBtConnected() ? plTarget : plTarget.length() ? String("Bağlanıyor") : String("Seçilmedi");
+  if (i == 1) return String("Müzik");
+  if (i == 3) return hasCreds() ? String("Araçlar oturumunda") : String("Girilmedi");
+#endif
   switch (i) {
-    case 0: return wifiConnected() ? wifiSsid() : String("Bağlı değil");
+    case 0: return wifiOff ? String("Kapalı") : wifiConnected() ? wifiSsid() : String("Bağlı değil");
     case 1: return bleStatusText();
     case 2: return String(cfg.bright * 100 / 255) + "%";
     case 3: {
@@ -105,8 +114,39 @@ static void setDrawWifiList() {
 }
 
 static void setDrawWifi() {
+  if (wifiOff) {  // kapalı: liste yerine açma düğmesi
+    fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+    drawIcon(I_WIFI_OFF, 12, HDR_H + 9, 24, C_TEXT3, C_BG);
+    text("Wi-Fi kapalı", 46, HDR_H + 4, F_MD, C_TEXT, C_BG);
+    text("Belleği öteki işlere kaldı", 46, HDR_H + 26, F_XS, C_TEXT2, C_BG);
+    auto ls = wrapText("Kapalıyken bulut, hava durumu, Piyasa (Wi-Fi'den), güncelleme denetimi ve müzik oturumunun ilk indirmesi "
+                       "çalışmaz. Kayıtlı ağlar silinmez.",
+                       F_SM, 296, 4);
+    for (size_t i = 0; i < ls.size(); i++) text(ls[i], 12, HDR_H + 56 + i * 19, F_SM, C_TEXT2, C_BG);
+    button(12, 198, 296, 36, "Wi-Fi'yi aç", B_PRIMARY, I_WIFI);
+    return;
+  }
   setDrawWifiStatus();
   setDrawWifiList();
+}
+
+// Güç simgesi: Wi-Fi'yi kapat / aç (kart yeniden başlar)
+static void setWifiPowerAsk() {
+  if (!wifiOff)
+    dialog("Wi-Fi kapatılsın mı?",
+           "Bulut, hava durumu, Piyasa ve güncelleme denetimi Wi-Fi açılana kadar durur. Kart yeniden başlar; Wi-Fi'nin "
+           "belleği öteki işlere kalır.",
+           {"Vazgeç", "Kapat"}, [](int c) {
+             if (c != 1) return;
+             wifiSetOff(true);
+             sysRestart();
+           });
+  else
+    dialog("Wi-Fi açılsın mı?", "Kart yeniden başlar ve kayıtlı ağa bağlanır.", {"Vazgeç", "Aç"}, [](int c) {
+      if (c != 1) return;
+      wifiSetOff(false);
+      sysRestart();
+    });
 }
 
 static void setWifiAskPass(const String& ssid) {
@@ -272,7 +312,9 @@ static void setDrawUpdate() {
     Lock l;
     m = otaMsg;
   }
-  if (!m.length()) m = "Kart her açılışta ve gece 04:00'te kendiliğinden denetler.";
+  if (!m.length())
+    m = DX_SEL("Güncellemeler Araçlar oturumunda denetlenir; müzik yazılımı onunla birlikte güncellenir.",
+               "Kart her açılışta ve gece 04:00'te kendiliğinden denetler.");
   auto ls = wrapText(m, F_SM, 296, 3);
   for (size_t i = 0; i < ls.size(); i++) text(ls[i], 12, HDR_H + 58 + i * 19, F_SM, C_TEXT2, C_BG);
   auto info = wrapText("SD kartın köküne firmware-" FW_VARIANT ".bin koyarsan açılışta oradan yüklenir.", F_XS, 296, 3);
@@ -416,7 +458,8 @@ static void setDrawPage() {
 static void setDraw(bool full) {
   if (full) {
     header(SET_TITLES[setPage]);
-    if (setPage == SP_WIFI) headerAction(0, I_REFRESH, wifiScanBusy);
+    if (setPage == SP_WIFI && !wifiOff) headerAction(0, I_REFRESH, wifiScanBusy);
+    if (setPage == SP_WIFI) headerAction(wifiOff ? 0 : 1, I_POWER, !wifiOff);
   }
   setDrawPage();
 }
@@ -430,7 +473,10 @@ static void setGo(uint8_t p) {
 
 static void setTap(int x, int y) {
   if (y < HDR_H) {
-    if (setPage == SP_WIFI && headerHit(x, y) == 0) {
+    int h = setPage == SP_WIFI ? headerHit(x, y) : -2;
+    if (h == (wifiOff ? 0 : 1)) {
+      setWifiPowerAsk();
+    } else if (h == 0 && !wifiOff) {
       wifiScan();
       headerAction(0, I_REFRESH, true);
       setDrawWifiStatus();
@@ -441,10 +487,21 @@ static void setTap(int x, int y) {
     case SP_MAIN: {
       int i = (y - HDR_H) / SET_ROW;
       const uint8_t pages[] = {SP_WIFI, SP_BT, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY};
+#ifdef DX_MUSIC
+      if (i == 0) return playerOpenBt();
+      if (i == 1) return ssAppOpen();
+      if (i == 3)
+        return alertBox("Bulut hesabı", "Bulut bağlantısı Araçlar oturumunda. Çalışma kayıtların SD kartta bekler; Araçlar'a "
+                                         "geçince gönderilir.");
+#endif
       if (i >= 0 && i < 8) setGo(pages[i]);
       break;
     }
     case SP_WIFI: {
+      if (wifiOff) {
+        if (y >= 194) setWifiPowerAsk();
+        return;
+      }
       if (y < WIFI_LIST_Y) {
         if (wifiConnected())
           menu(wifiSsid(), {"Bağlantıyı kes", "Vazgeç"}, [](int c) {

@@ -1,0 +1,78 @@
+# DAXEN VANE · oturumlar (Araçlar ve Müzik)
+
+Kart iki ayrı yazılımla çalışabilir. Açılışta hangisini istediğin sorulur; 5 sn dokunmazsan son
+kullandığın açılır. Bluetooth kulaklık (klasik Bluetooth, A2DP) ile Wi-Fi'li araçlar aynı yazılıma ve
+aynı belleğe sığmadığı için ikiye ayrıldı: her oturum yalnızca kendi işine gerekeni yükler.
+
+| | Araçlar | Müzik |
+| --- | --- | --- |
+| Yazılım | `src/main.cpp` | `src/music/music_main.cpp` (`DX_MUSIC`) |
+| Ortak | YKS (plan, kronometre, soru sayacı, odak), oyunlar, Notlar, Yapılacaklar, Saat, Hesap makinesi, Dosyalar, Fotoğraflar, Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Görevler, Ayarlar | aynı uygulamalar, aynı kod |
+| Yalnızca burada | Wi-Fi, bulut, telefon (BLE), hava durumu, Piyasa, Ağ ve Bluetooth taraması, Terminal, Infinity testleri, Lua uygulamaları ve Mağaza, dosya aktarımı, güncelleme | **Müzik**: SD karttaki MP3'ler Bluetooth kulaklığa |
+| Bluetooth | BLE (telefon), kapatılabilir | klasik Bluetooth, yalnızca kulaklık |
+| Wi-Fi | var, kapatılabilir (Ayarlar → Wi-Fi, güç simgesi) | yok |
+
+Ortak olan her şey aynı yerde durur: ayarlar (NVS), SD karttaki notlar ve kayıtlar, YKS planının son
+hali, kronometre. Müzik oturumunda tutulan çalışma kayıtları SD karttaki kuyrukta bekler; Araçlar'a
+geçince buluta gider. Saat Araçlar'dan sürer (yeniden başlatmada korunur).
+
+## Geçiş
+
+- **Açılışta:** "Hangi oturum?" ekranı. Seçim ekranı istenmiyorsa her iki oturumdaki
+  *Müzik* / *Araçlar* ekranında *Açılışta oturumu sor* kapatılır; o zaman hep son kullanılan açılır.
+- **Çalışırken:** Araçlar'da Uygulamalar → **Müzik**, Müzik'te Uygulamalar → **Araçlar** (Ayarlar →
+  Oturum da aynı ekranı açar). Geçiş kartı yeniden başlatır (birkaç saniye).
+- Müzik oturumunda Wi-Fi'li bir uygulamanın yerine (ör. ana ekrandan hava durumu) "Araçlar" ekranı
+  açılır.
+
+## Müzik yazılımı nerede durur
+
+Müzik yazılımı, kartın boştaki güncelleme yuvasında çalışır (bölüm tablosu değişmedi:
+`min_spiffs.csv`, iki 1,9 MB'lık yuva). Araçlar onu şu sırayla hazırlar (`src/sys/session.h`):
+
+1. Yuvada bu sürümün müzik yazılımı varsa (özeti NVS'de, `oturum` alanı) doğrudan oradan açılır.
+2. Yoksa SD karttaki kopyası (`/daxen/sys/oturum-muzik-<model>.bin`, sürümü aynıysa) yuvaya yazılır
+   (~15 sn).
+3. O da yoksa bu sürümün GitHub sayfasından indirilir (`oturum-muzik-<model>.bin`, ~1,5 MB, Wi-Fi
+   gerekir; güncellemeyle aynı yol ve sertifika kökleri), sonra SD'ye de kopyalanır: bir dahaki
+   sefere internet gerekmez.
+
+Araçlar kendini güncelleyince boştaki yuva yeni Araçlar'la dolar; müzik yazılımı ilk geçişte yeni
+sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyanın doğru yazılım olduğu içindeki
+`DXMU:<model>:<sürüm>;` işaretinden anlaşılır (`src/core/fwmark.h`).
+
+## Güvenlik ağı
+
+- Müzik yazılımı kendini hiç "sağlam" işaretlemez: çökerse ya da elektrik kesilirse kart bir önceki
+  yazılıma, yani Araçlar'a döner. Elektrik gidip gelirse seçim ekranı yine Müzik'i önerir.
+- Müzik oturumu çökerek kapandıysa seçim ekranı bunu yazar ve Araçlar'ı önerir.
+- Araçlar müziğe geçmeden önce kendini sağlam işaretler; müzikten dönülünce de beklemeden yeniden
+  işaretler.
+- Müzik açılamazsa (indirilemedi, SD'deki dosya bozuk) sebep gösterilir ve Araçlar açılır; bir
+  sonraki açılışta varsayılan Araçlar'dır.
+- Bir kerelik istek (NVS `oturum/gec`): geçişi yapan yazılım yazar, açılan okuyup siler ve sormaz.
+  Müzik yazılımı böyle bir istek olmadan başlarsa o da seçim ekranını gösterir.
+
+## Müzik
+
+- **Şarkılar:** SD kartta `Muzik` (ya da `Müzik`, `Music`, `MP3`) klasörü ve üç kat alt klasörü; hiçbiri
+  yoksa kökten iki kat. Ada göre sıralı, en çok 600 şarkı. Başlık ve sanatçı ID3 etiketinden (Türkçe
+  eski kodlama dahil); etiket yoksa dosya adından ("Sanatçı - Şarkı.mp3").
+- **Kulaklık:** Müzik → kulaklık simgesi (ya da Ayarlar → Kulaklık). Kulaklığı eşleşme kipine al,
+  listeden seç. Seçilen kulaklık sonraki açılışlarda kendiliğinden bağlanır; *Unut* bırakır.
+  Telefona bağlıysa önce telefondan ayır.
+- **Çalma:** çal/duraklat, önceki/sonraki, karışık, tekrar (liste / tek şarkı), ses düzeyi.
+  Kulaklığın tuşları da çalışır (çal/duraklat, sonraki, önceki, ses). Kulaklık koparsa çalma durur,
+  bağlanınca sürer. Uygulamadan çıkınca da çalar: ana ekranın sağ üstünde çalan şarkı görünür.
+- Kaldığın yer (şarkı ve konumu), ses düzeyi, karışık/tekrar ve kulaklık NVS'de (`muzik` alanı)
+  saklanır; elektrik kesilirse en çok 30 sn'lik konum kaybolur.
+- Kartın hoparlörü (SPEAK) kullanılmaz.
+
+## Sınırlar
+
+- Müzik oturumunda Wi-Fi, bulut, telefon bildirimleri, hava durumu ve Piyasa yoktur.
+- Müzik oturumunda kartın saati Araçlar'dan gelir. Kart elektriksiz kaldıktan sonra Araçlar saati
+  Wi-Fi'den alır (en çok 10 sn bekler), sonra müziğe geçer; Wi-Fi yoksa müzik oturumu saatsiz açılır.
+- Müzik yazılımı ayrı güncellenmez; Araçlar'la aynı sürümdür.
+- Bu düzen bilgisayardaki testlerle ve iki yazılımın derlenmesiyle denetlendi. Kartta (gerçek kulaklık,
+  yuvalar arası geçiş, indirme) henüz denenmedi.

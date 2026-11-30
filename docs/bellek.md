@@ -50,6 +50,29 @@ yığını ve 16 KB'lık gelen veri tamponu da ayrılmaz. Kaç KB açıldığı 
 taraması (Ağ, Terminal, Lua) "Bluetooth kapalı" der. Telefon kullanmayan için önerilir: Piyasa'nın
 Wi-Fi'den şifreli bağlantısı ancak böyle rahat sığar. Geri açmak da yeniden başlatır.
 
+## Wi-Fi kapalıyken
+
+**Ayarlar → Wi-Fi → güç simgesi** ile kapatılınca kart yeniden başlar; Wi-Fi sürücüsü bir kez kurulur
+(TCP/IP yığını hazır olsun diye) ve hemen durdurulur, belleği bırakılır ("wifi: Wi-Fi kapalı: … KB geri
+alındı"). Ağ görevi boşta bekler: bulut, hava durumu, Piyasa (Wi-Fi'den), güncelleme denetimi ve müzik
+oturumunun ilk indirmesi çalışmaz. Kayıtlı ağlar silinmez; geri açmak da yeniden başlatır.
+
+## Müzik oturumu
+
+Müzik oturumu ayrı bir yazılımdır ([oturumlar.md](oturumlar.md)): Wi-Fi, NimBLE, web sunucusu ve Lua
+yoktur; klasik Bluetooth (Bluedroid, A2DP) ile MP3 çözücü vardır. Yerel derlemede (ST7789, 30.11.2026)
+yazılım 1.506.181 B (yuvanın %76'sı), durağan değişkenler 55 KB.
+
+| Ne | Boy | Not |
+| --- | --- | --- |
+| Ses arabelleği | 32 KB (yetmezse 16 KB) | ~186 ms; ilk çalışta ayrılır |
+| MP3 çözücü | ~25 KB + 8 KB yığın | Çözücü görevi arayüzden önce gelir (öncelik 4) |
+| Şarkı listesi | en çok 40 KB (600 şarkı) | Yollar tek parça bellekte |
+| Bluetooth (Bluedroid, A2DP) | yığından | Açılışta başlar; kulaklık aranır ya da kayıtlıysa bağlanır |
+
+Açılışta boş bellek ve en büyük blok günlüğe yazılır ("bellek: çalar hazır: …"). Kartta henüz
+ölçülmedi.
+
 Ağır iş sayılmayanlar (kendi yığını yok, kısa ve küçük):
 
 | Ne | Bellek | Not |

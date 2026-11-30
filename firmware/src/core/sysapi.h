@@ -35,6 +35,7 @@ static String bleStatusText();
 static void bleSetOff(bool off);  // kaydeder; yeniden başlayınca geçerli (sys/ble.h)
 
 // --- Wi-Fi ---
+static void wifiSetOff(bool off);  // kaydeder; yeniden başlayınca geçerli (sys/local.h)
 static void wifiScan();
 static void wifiConnect(const String& ssid, const String& pass);
 static void wifiForget(const String& ssid);

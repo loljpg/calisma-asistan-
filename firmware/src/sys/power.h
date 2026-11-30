@@ -70,7 +70,7 @@ static void updateLeds() {
   else if (pomoBreak) setLed(0, 0, blinkSlow ? 50 : 0);
   else if (swRunning) setLed(0, 35, 0);
   else if (upcomingSoon) setLed(0, 0, blinkSlow ? 40 : 0);
-  else if (!ok && hasCreds() && ms > 90000 && !bleLinked) setLed(25, 0, 0);
+  else if (!ok && hasCreds() && ms > 90000 && !bleLinked && !DX_SEL(true, false)) setLed(25, 0, 0);  // müzik oturumunda bulut yok
   else setLed(0, 0, 0);
 }
 

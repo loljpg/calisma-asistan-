@@ -16,7 +16,11 @@ static void sysMenuOpen();
 // Ana ekran
 // ============================================================================
 static const int DOCK_Y = 192, NOW_Y = 134, NOW_H = 52;
+#ifndef DX_MUSIC
 static const uint8_t DOCK[] = {AID_YKS, AID_NOTES, AID_SETTINGS};
+#else
+static const uint8_t DOCK[] = {AID_MEDIA, AID_YKS, AID_GAMES};  // Müzik oturumu: çalar, YKS, oyunlar
+#endif
 static const int DOCK_N = sizeof(DOCK), DOCK_SW = 240 / DOCK_N;  // uygulama yuvaları 0–240, sağda Uygulamalar
 static bool homeNotifIcons = false;
 
@@ -26,9 +30,14 @@ static void homeDrawStatus() {
   String d = localNow(t) ? String(GUN_ADI[t.tm_wday]) + ", " + String(t.tm_mday) + " " + AY_ADI[t.tm_mon] : String("Saat ayarlanıyor…");
   text(d, 12, 13, F_SM, C_TEXT2, C_BG, ML_DATUM);
   int x = SCR_W - 10;
+#ifndef DX_MUSIC
   bool wifi = wifiConnected();
   x -= 16;
   drawIcon(wifi ? I_WIFI : I_WIFI_OFF, x, 4, 16, wifi ? C_TEXT2 : C_TEXT3, C_BG);
+#else
+  x -= 16;
+  drawIcon(I_HEADPHONES, x, 4, 16, plBtConnected() ? C_ACC : C_TEXT3, C_BG);
+#endif
   bool pairing = blePairUntil && (int32_t)(blePairUntil - millis()) > 0;
   if (bleLinked || pairing || bleHasToken) {
     x -= 20;
@@ -48,6 +57,20 @@ static void homeDrawClock() {
   bigText(clockStr(), 8, 28, 206, 50, C_TEXT, C_BG, TL_DATUM);
 }
 
+#ifdef DX_MUSIC
+// Müzik oturumu: hava yerine çalan şarkı (dokununca Müzik)
+static void homeDrawWeather() {
+  fillBg(214, 26, 106, 70);
+  bool c = plBtConnected();
+  drawIcon(plPlaying ? I_PLAY : I_HEADPHONES, 218, 32, 24, plPlaying ? C_ACC : c ? C_TEXT2 : C_TEXT3, C_BG);
+  if (plCur >= 0) {
+    auto ls = wrapText(plTitle, F_XS, 96, 2);
+    for (size_t i = 0; i < ls.size(); i++) text(ls[i], 310, 34 + i * 15, F_XS, C_TEXT, C_BG, TR_DATUM);
+  }
+  text(fit(c ? (plTarget.length() ? plTarget : String("Kulaklık")) : String("Kulaklık yok"), F_XS, 96), 310, 79, F_XS, C_TEXT3, C_BG,
+       TR_DATUM);
+}
+#else
 static void homeDrawWeather() {
   fillBg(214, 26, 106, 70);
   Weather w;
@@ -65,6 +88,7 @@ static void homeDrawWeather() {
   }
   text(fit(cfg.wCity, F_XS, 96), 310, 79, F_XS, C_TEXT3, C_BG, TR_DATUM);
 }
+#endif
 
 static void homeDrawInfo() {
   fillBg(0, 80, 212, 20);
@@ -121,7 +145,7 @@ static void homeTap(int x, int y) {
     return;
   }
   if (y < 100) {
-    if (x >= 214) openApp(AID_WEATHER);
+    if (x >= 214) openApp(DX_SEL(AID_MEDIA, AID_WEATHER));
     else if (x < 210) openApp(AID_CLOCK);
     return;
   }
@@ -150,7 +174,17 @@ static void homeTap(int x, int y) {
 static int lnPage = 0;
 static const int LN_COLS = 4, LN_ROWS = 3, LN_PER = LN_COLS * LN_ROWS, LN_CW = 80, LN_CH = 69;
 
-static int lnCount() { return appTableCount() + luaAppCount(); }
+#ifndef DX_MUSIC
+static int lnAppN() { return appTableCount(); }
+static const App* lnApp(int i) { return appTable()[i]; }
+#else
+// Müzik oturumunun başlatıcısı: yalnızca bu oturumda çalışanlar (yerlerine "Araçlar" konanlar bir kez)
+static const uint8_t LN_IDS[] = {AID_MEDIA, AID_YKS,     AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK,   AID_CALC,     AID_FILES,
+                                 AID_PHOTOS, AID_READER, AID_DRAW,  AID_CARDS, AID_LIGHT, AID_TASKS, AID_SETTINGS, AID_SESSION};
+static int lnAppN() { return sizeof LN_IDS; }
+static const App* lnApp(int i) { return appTable()[LN_IDS[i]]; }
+#endif
+static int lnCount() { return lnAppN() + luaAppCount(); }
 static int lnPages() { return std::max(1, (lnCount() + LN_PER - 1) / LN_PER); }
 
 static void lnDrawCell(int k, bool pressed = false) {
@@ -161,12 +195,12 @@ static void lnDrawCell(int k, bool pressed = false) {
   if (idx >= lnCount()) return;
   uint8_t icon;
   String label;
-  if (idx < appTableCount()) {
-    icon = appTable()[idx]->icon;
-    label = appTable()[idx]->label;
+  if (idx < lnAppN()) {
+    icon = lnApp(idx)->icon;
+    label = lnApp(idx)->label;
   } else {
-    icon = luaAppIcon(idx - appTableCount());
-    label = luaAppLabel(idx - appTableCount());
+    icon = luaAppIcon(idx - lnAppN());
+    label = luaAppLabel(idx - lnAppN());
   }
   panel(cx + 22, cy + 6, 36, 36, pressed ? C_ACCBG : C_SURF, pressed ? C_ACC : C_LINE);
   drawIcon(icon, cx + 28, cy + 12, 24, C_TEXT, pressed ? C_ACCBG : C_SURF);
@@ -213,15 +247,15 @@ static void launcherTap(int x, int y) {
   int idx = lnPage * LN_PER + k;
   if (idx >= lnCount()) return;
   lnDrawCell(k, true);
-  if (idx < appTableCount()) appOpen(appTable()[idx]);
-  else luaAppOpen(idx - appTableCount());
+  if (idx < lnAppN()) appOpen(lnApp(idx));
+  else luaAppOpen(idx - lnAppN());
 }
 
 // Lua uygulamasına uzun basış: aç, bilgi ve günlük (Terminal'de), kaldır
 static bool launcherHold(int x, int y) {
   if (y < HDR_H) return false;
   int k = constrain(x / LN_CW, 0, LN_COLS - 1) + constrain((y - HDR_H) / LN_CH, 0, LN_ROWS - 1) * LN_COLS;
-  int i = lnPage * LN_PER + k - appTableCount();
+  int i = lnPage * LN_PER + k - lnAppN();
   if (i < 0 || i >= luaAppCount()) return false;
   String name = luaAppLabel(i);
   menu(name, {"Aç", "Bilgi ve günlük", "Kaldır"}, [i, name](int c) {
@@ -518,7 +552,11 @@ static void shellBoot(int stage) {
     settingsOpenPage(0);
   } else {
     appFromHome = true;
+#ifndef DX_MUSIC
     settingsOpenPage(1);
+#else
+    playerOpenBt();  // müzik oturumunda Wi-Fi yok: kulaklık seçimi
+#endif
   }
 }
 

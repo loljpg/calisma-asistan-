@@ -10,6 +10,13 @@ Tasarım: "Obsidian Silver". Siyah zemin, grafit paneller, gümüş yazılar, te
 mavisi. Yazılar Inter, simgeler çizgi tabanlı ve vektörel. Ayarlar → Ekran → *Kapak rengini vurgu
 yap* açıksa telefonda çalan şarkının kapağı vurgu rengini belirler.
 
+## Oturumlar
+
+Kart açılışta iki oturumdan birini sorar (5 sn dokunmazsan son kullandığın açılır):
+**Araçlar** (bu belgedeki her şey: Wi-Fi, bulut, telefon, Piyasa, testler, Lua) ve **Müzik**
+(SD karttaki şarkılar Bluetooth kulaklığa; YKS, oyunlar ve ortak uygulamalar da orada, Wi-Fi yok).
+İkisi aynı ayarları, notları ve kronometreyi paylaşır. Ayrıntılar: [docs/oturumlar.md](../docs/oturumlar.md).
+
 ## Ana ekran
 
 Üstte tarih ve sistem alanı: bildirim sayısı, Bluetooth, Wi-Fi ve arka planda süren işler
@@ -39,7 +46,7 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **YKS** | Plan (dokun: tamamlandı, basılı tut: başlat / ertele), Sayaç (Pomodoro ve odak modu dahil, telefondaki sayaçla ortak), Soru (günlük çözülen soru, derse göre, hedef, son 14 gün), Özet (Çalışma serisi → son 12 haftanın ısı haritası) |
 | **Notlar** | Klavyeyle metin notu ve parmakla el yazısı notu (`/daxen/notlar`) |
 | **Dosyalar** | SD kart: aç, yeniden adlandır, kopyala, kes, yapıştır, sil, klasör oluştur |
-| **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ), Bluetooth (eşleşme; telefon kullanılmıyorsa tamamen kapatılabilir, belleği açılır), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı), Bulut hesabı, Depolama, Güncelleme, Sistem |
+| **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Bluetooth (eşleşme; telefon kullanılmıyorsa tamamen kapatılabilir, belleği açılır), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı), Bulut hesabı, Depolama, Güncelleme, Sistem |
 | **Medya** | Telefonda çalan şarkıyı gösterir ve yönetir (kart ses çalmaz) |
 | **Bildirimler** | Telefondan gelen bildirimler |
 | **Hesap Mak.** | Bilimsel hesap makinesi: işlem önceliği, parantez, trigonometri (derece/radyan), Ans |
@@ -104,10 +111,13 @@ kayıttaki kronometre oturumlarından hesaplanır (telefonda tutulan süreler da
 
 ## Ses
 
-Kart ses çalmaz. SD karttan müzik çalma (ayrı müzik yazılımı, Bluetooth kulaklık ve hoparlör)
-kaldırıldı. SD karttaki şarkılara dokunulmaz; SD'de kalan eski müzik modülü dosyası
-(`/daxen/sys/muzik-*.bin`) için bir kez "silinsin mi?" diye sorulur. `SPEAK` soketindeki
-yükseltecin girişi (GPIO26) açılışta LOW tutulur, takılı bir hoparlör vızıldamaz.
+Müzik, **Müzik oturumunda** Bluetooth kulaklıktan çalar (SD karttaki MP3'ler; kulaklık seçimi,
+kitaplık, karışık/tekrar, kulaklık tuşları). İlk geçişte kart müzik yazılımını bu sürümün sayfasından
+indirir ve SD'ye saklar. Ayrıntılar: [docs/oturumlar.md](../docs/oturumlar.md).
+
+Kartın hoparlörü kullanılmaz: `SPEAK` soketindeki yükseltecin girişi (GPIO26) açılışta LOW tutulur,
+takılı bir hoparlör vızıldamaz. Eski müzik modülünün SD'de kalan dosyası (`/daxen/sys/muzik-*.bin`)
+artık kullanılmaz; bir kez "silinsin mi?" diye sorulur.
 
 ## İlk yükleme (telefondan, OTG ile)
 

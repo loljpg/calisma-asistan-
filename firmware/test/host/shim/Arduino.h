@@ -26,6 +26,11 @@ inline SemaphoreHandle_t xSemaphoreCreateRecursiveMutex() { return (void*)1; }
 inline int xSemaphoreTakeRecursive(SemaphoreHandle_t, uint32_t) { return 1; }
 inline int xSemaphoreGiveRecursive(SemaphoreHandle_t) { return 1; }
 inline void vTaskDelay(uint32_t) {}
+inline SemaphoreHandle_t xSemaphoreCreateMutex() { return (void*)1; }
+inline int xSemaphoreTake(SemaphoreHandle_t, uint32_t) { return 1; }
+inline int xSemaphoreGive(SemaphoreHandle_t) { return 1; }
+// Görev açılmaz (önizlemede çalar görevleri yok; durum doğrudan ayarlanır)
+inline int xTaskCreatePinnedToCore(void (*)(void*), const char*, uint32_t, void*, int, TaskHandle_t*, int) { return 1; }
 typedef int BaseType_t;
 #define pdTRUE 1
 #define pdFALSE 0

@@ -10,47 +10,17 @@
 // yüklenir; işlenen dosyanın adı değiştirilir ki her açılışta tekrar denenmesin:
 //   .yuklendi  yüklendi        .eski  aynı ya da eski sürüm (işaretsiz eski dosyalar da)
 //   .bad       başka model ya da uygulama dosyası değil (ör. ilk-kurulum dosyası)
-static bool sdFindMarker(File& f, String& variant, int& build) {
-  static const char pat[] = "CSFW:";
+// pat: 5 harfli işaret başı ("CSFW:" bu yazılım, "DXMU:" müzik oturumunun yazılımı; core/fwmark.h)
+static bool sdFindMarker(File& f, String& variant, int& build, const char* pat = "CSFW:") {
+  FwMark mk(pat);
   uint8_t buf[512];
-  int m = 0;
-  bool collecting = false;
-  String body;
   size_t r;
-  while ((r = f.read(buf, sizeof buf)) > 0) {
-    for (size_t i = 0; i < r; i++) {
-      char ch = (char)buf[i];
-      if (collecting) {
-        if (ch == ';') {
-          int c = body.lastIndexOf(':');
-          if (c > 0 && c < (int)body.length() - 1) {
-            variant = body.substring(0, c);
-            build = body.substring(c + 1).toInt();
-            bool digits = true;
-            for (size_t k = c + 1; k < body.length(); k++)
-              if (!isdigit((unsigned char)body[k])) digits = false;
-            if (digits) return true;
-          }
-          collecting = false;
-        } else if ((isalnum((unsigned char)ch) || ch == '_' || ch == ':') && body.length() < 40) {
-          body += ch;
-          continue;
-        } else {
-          collecting = false;
-        }
-        m = 0;
-      }
-      if (ch == pat[m]) {
-        if (++m == 5) {
-          collecting = true;
-          body = "";
-          m = 0;
-        }
-      } else {
-        m = ch == pat[0] ? 1 : 0;
-      }
+  while ((r = f.read(buf, sizeof buf)) > 0)
+    if (mk.feed(buf, r)) {
+      variant = mk.variant;
+      build = mk.build;
+      return true;
     }
-  }
   return false;
 }
 

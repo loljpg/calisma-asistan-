@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # DAXEN VANE · bilgisayarda test ve önizleme (kart gerekmez; gerçek yazılım kodu sahte ekranla derlenir)
 #
-#   ./run.sh test      birim testleri + bütün ekran senaryoları + müzik yazılımı,
+#   ./run.sh test      birim testleri + bütün ekran senaryoları + müzik oturumunun yazılımı (DX_MUSIC),
 #                      AddressSanitizer ve UndefinedBehaviorSanitizer açık (bellek ve tanımsız davranış hataları)
 #   ./run.sh preview   ekran görüntüleri: out/*.png (Python 3 ve Pillow gerekir)
 #   ./run.sh preview s5   yalnızca bir senaryo
@@ -44,6 +44,8 @@ INC="-I$HERE -I$HERE/shim -I$SRC -I$SRC/core -I$LUA"
 echo "derleniyor ($MODE)…"
 $CXX $CXXF $INC "$HERE/preview.cpp" $COMMON $LUAOBJ -o "$BUILD/preview"
 [ "$MODE" = test ] && $CXX $CXXF $INC "$HERE/tests.cpp" $COMMON $LUAOBJ -o "$BUILD/tests"
+# Müzik oturumu: aynı arayüz DX_MUSIC ile (Wi-Fi'li uygulamalar yok, çalar var); kulaklık ve MP3 çözücü taklit
+$CXX $CXXF -DDX_MUSIC=1 -I"$HERE/mshim" $INC "$HERE/music_host.cpp" $COMMON -o "$BUILD/music"
 
 # --- geçici SD kart: örnek klasör ve dosyalar ---
 SD="$(mktemp -d "${TMPDIR:-/tmp}/daxen-sd.XXXXXX")"
@@ -65,10 +67,13 @@ if [ "$MODE" = test ]; then
   "$BUILD/tests"
   echo "ekran senaryoları…"
   "$BUILD/preview" >/dev/null
+  echo "müzik oturumu…"
+  "$BUILD/music" | grep -v "^·"
   rm -f "$OUT"/*.ppm
   echo "hepsi geçti"
 else
   "$BUILD/preview" $ONLY >/dev/null
+  [ -z "$ONLY" ] && "$BUILD/music" >/dev/null
   python3 "$HERE/topng.py" "$OUT"
   echo "görüntüler: $OUT"
 fi

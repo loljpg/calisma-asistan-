@@ -5,6 +5,7 @@
 // ============================================================================
 // Sistem hizmetleri (arayüzün çağırdıkları)
 // ============================================================================
+#ifndef DX_MUSIC  // müzik oturumunda Wi-Fi yok; yeniden başlatma da başka (music/msys.h)
 static void wifiScan() {
   if (!wifiScanBusy) wifiScanReq = true;
 }
@@ -63,6 +64,7 @@ static void sysRestart() {
   esp_ota_mark_app_valid_cancel_rollback();
   ESP.restart();
 }
+#endif
 
 static uint32_t sysHeapFree() { return ESP.getFreeHeap(); }
 static uint32_t sysHeapMin() { return ESP.getMinFreeHeap(); }
@@ -99,13 +101,14 @@ static void splashLogo() {
   DRAW_LOGO(LOGO_L, (SCR_W - LOGO_L_W) / 2, 74);
 }
 
-// Logonun altında ince yükleme çizgisi ve kısa durum yazısı
+// Logonun altında ince yükleme çizgisi ve kısa durum yazısı. Araya başka ekran girerse (oturum seçimi)
+// uiSplashDrawn = false: logo yeniden çizilir.
+static bool uiSplashDrawn = false;
 static void uiSplash(const String& msg) {
-  static bool drawn = false;
   static uint8_t stepN = 0;
-  if (!drawn) {
+  if (!uiSplashDrawn) {
     splashLogo();
-    drawn = true;
+    uiSplashDrawn = true;
   }
   stepN++;
   tft.fillRect(110, 168, 100, 2, C_LINE);

@@ -72,11 +72,19 @@ static void sysMenuDraw() {
   drawIcon(I_UP, 296, 6, 16, C_TEXT3, C_BG);
   hline(0, 28, SCR_W);
 
+#ifndef DX_MUSIC
   bool w = wifiConnected();
-  smTile(0, w ? I_WIFI : I_WIFI_OFF, "Wi-Fi", w ? wifiSsid() : String("bağlı değil"), w);
+  smTile(0, w ? I_WIFI : I_WIFI_OFF, "Wi-Fi", w ? wifiSsid() : wifiOff ? String("kapalı") : String("bağlı değil"), w);
   smTile(1, I_BT, "Telefon", bleLinked ? "bağlı" : bleHasToken ? "eşleşmiş" : "eşleşme yok", bleLinked);
   smTile(2, I_SD, "SD kart", sdOk ? "takılı" : "yok", sdOk);
   smTile(3, I_CLOUD, "Bulut", cloudOk ? (netLiveOpen() ? "canlı" : "bağlı") : netHold ? "duraklatıldı" : "bağlı değil", cloudOk);
+#else  // müzik oturumu: Wi-Fi ve telefon yerine kulaklık ve oturum
+  bool c = plBtConnected();
+  smTile(0, I_HEADPHONES, "Kulaklık", c ? plTarget : plTarget.length() ? String("bağlanıyor") : String("seçilmedi"), c);
+  smTile(1, I_TERMINAL, "Oturum", "Müzik", true);
+  smTile(2, I_SD, "SD kart", sdOk ? "takılı" : "yok", sdOk);
+  smTile(3, I_CLOUD, "Bulut", "Araçlar'da", false);
+#endif
 
   drawIcon(I_SUN, 8, SM_BRI_Y + 4, 16, C_TEXT3, C_BG);
   slider(36, SM_BRI_Y, 276, (cfg.bright - 16) * 100 / (255 - 16), C_BG);
@@ -139,6 +147,10 @@ static void sysMenuTap(int x, int y) {
   if (y >= SM_TILE_Y && y < SM_TILE_Y + 52) {
     static const uint8_t PAGE[] = {1, 2, 5, 4};  // Ayarlar: Wi-Fi, Bluetooth, Depolama, Bulut hesabı
     appFromHome = shScreen == SH_HOME;
+#ifdef DX_MUSIC
+    if (col == 0) return playerOpenBt();
+    if (col != 2) return appOpen(&APP_SESSION);
+#endif
     settingsOpenPage(PAGE[col]);
   } else if (y >= SM_APP_Y + 8 && y < SM_APP_Y + 52 && deskRecent[col]) {
     appOpen(deskRecent[col]);

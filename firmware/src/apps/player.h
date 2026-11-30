@@ -1,0 +1,245 @@
+#pragma once
+// Müzik (yalnızca müzik oturumu, DX_MUSIC): çalan şarkı, kitaplık, kulaklık seçimi. Çalma arka planda
+// sürer: uygulamadan çıkınca da çalar (ana ekranda sağ üstte görünür). Çalar: music/player.h.
+#include "../music/player.h"
+
+enum PlScreen : uint8_t { PS_NOW, PS_LIB, PS_BT };
+static uint8_t plaScr = PS_NOW;
+static int plaFirst = 0;
+static uint32_t plaSeenGen = 0, plaSeenBt = 0;
+static const int PLA_ROW = 32, PLA_ROWS = 6;
+static const int PLA_BT_Y = HDR_H + 98, PLA_BT_ROW = 26, PLA_BT_ROWS = 5;
+
+static String plaBtLine() {
+  if (plBtConnected()) return plTarget.length() ? plTarget : String("Kulaklık bağlı");
+  return plTarget.length() ? "Bağlanıyor: " + plTarget : String("Kulaklık seçilmedi · dokun");
+}
+
+// --- Çalan ---
+static void plaDrawInfo() {
+  fillBg(0, HDR_H, SCR_W, 88);
+  panel(12, HDR_H + 8, 72, 72, C_SURF, C_LINE);
+  drawIcon(I_NOTE, 28, HDR_H + 24, 40, plPlaying ? C_ACC : C_TEXT3, C_SURF);
+  if (plCur < 0) {
+    text(plCount() ? "Bir şarkı seç" : "SD kartta şarkı yok", 96, HDR_H + 12, F_MD, C_TEXT, C_BG);
+    text(plCount() ? String(plCount()) + " şarkı · listeye dokun" : String("MP3'leri Muzik klasörüne koy"), 96, HDR_H + 36, F_SM,
+         C_TEXT2, C_BG);
+  } else {
+    auto ts = wrapText(plTitle, F_MD, 212, 2);
+    int y = HDR_H + 8;
+    for (auto& l : ts) {
+      text(l, 96, y, F_MD, C_TEXT, C_BG);
+      y += 22;
+    }
+    String sub = plArtist.length() ? plArtist : plFolder;
+    if (sub.length()) text(fit(sub, F_SM, 212), 96, y + 2, F_SM, C_TEXT2, C_BG);
+  }
+  bool c = plBtConnected();
+  String bl = plErr.length() ? plErr : plaBtLine();
+  text(fit(bl, F_XS, 212), 96, HDR_H + 68, F_XS, plErr.length() || !c ? C_ACC : C_TEXT3, C_BG);
+}
+
+static void plaDrawProgress() {
+  fillBg(12, 120, 296, 24);
+  uint32_t p = plPosMs(), d = plDurMs;
+  progress(12, 122, 296, 2, d ? (int)((uint64_t)std::min(p, d) * 100 / d) : 0, C_ACC);
+  text(fmtMs(p), 12, 130, F_XS, C_TEXT2, C_BG);
+  if (d) text(fmtMs(d), 308, 130, F_XS, C_TEXT2, C_BG, TR_DATUM);
+}
+
+static void plaDrawControls() {
+  fillBg(0, 148, SCR_W, 46);
+  iconButton(12, 152, 36, I_SHUFFLE, plShuffle ? B_ON : B_NORMAL);
+  iconButton(74, 150, 40, I_PREV);
+  panel(124, 148, 72, 44, C_ACCBG, C_ACC);
+  drawIcon(plWant ? I_PAUSE : I_PLAY, 148, 158, 24, C_TEXT, C_ACCBG);
+  iconButton(206, 150, 40, I_NEXT);
+  iconButton(272, 152, 36, I_REPEAT, plRepeat ? B_ON : B_NORMAL);
+  if (plRepeat == 2) text("1", 302, 154, F_XS, C_ACC, C_ACCBG, TR_DATUM);
+}
+
+static void plaDrawVolume() {
+  fillBg(0, 198, SCR_W, 42);
+  drawIcon(plVol ? I_VOLUME : I_SPEAKER_OFF, 12, 207, 20, C_TEXT2, C_BG);
+  iconButton(40, 202, 30, I_MINUS);
+  progress(80, 216, 156, 2, plVol, C_TEXT);
+  text(String(plVol), 268, 210, F_XS, C_TEXT3, C_BG, TR_DATUM);
+  iconButton(278, 202, 30, I_PLUS);
+}
+
+static void plaDrawNow(bool full) {
+  if (full) {
+    header("Müzik");
+    headerAction(0, I_HEADPHONES, plBtConnected());
+    headerAction(1, I_LIST);
+    fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+  }
+  plaDrawInfo();
+  plaDrawProgress();
+  plaDrawControls();
+  plaDrawVolume();
+}
+
+// --- Kitaplık ---
+static void plaDrawLib(bool full) {
+  if (full) header("Kitaplık · " + String(plCount()) + (plCapped ? "+" : "") + " şarkı");
+  if (!plCount()) {
+    fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+    emptyState(HDR_H, SCR_H - HDR_H, I_NOTE, "SD kartta şarkı yok", "MP3 dosyalarını SD karttaki Muzik klasörüne koy.");
+    return;
+  }
+  int n = plCount();
+  plaFirst = constrain(plaFirst, 0, std::max(0, n - PLA_ROWS));
+  for (int r = 0; r < PLA_ROWS + 1; r++) {
+    int i = plaFirst + r, y = HDR_H + r * PLA_ROW;
+    int h = std::min(PLA_ROW, SCR_H - y);
+    fillBg(0, y, SCR_W, h);
+    if (r >= PLA_ROWS || i >= n) continue;
+    bool on = i == plCur;
+    if (on) tft.fillRect(0, y + 6, 3, PLA_ROW - 12, C_ACC);
+    drawIcon(I_NOTE, 12, y + 7, 18, on ? C_ACC : C_TEXT3, C_BG);
+    text(fit(plTrackName(i), F_SM, 220), 40, y + 9, F_SM, on ? C_TEXT : C_TEXT2, C_BG);
+    text(fit(plFolderOf(i), F_XS, 60), 308, y + 11, F_XS, C_TEXT3, C_BG, TR_DATUM);
+    hline(40, y + PLA_ROW - 1, 268);
+  }
+  scrollBar(HDR_H, PLA_ROW * PLA_ROWS, plaFirst, PLA_ROWS, n);
+}
+
+// --- Kulaklık ---
+static void plaDrawBt(bool full) {
+  if (full) header("Kulaklık");
+  fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+  bool c = plBtConnected();
+  drawIcon(I_HEADPHONES, 12, HDR_H + 12, 24, c ? C_ACC : C_TEXT3, C_BG);
+  text(fit(c ? (plTarget.length() ? plTarget : String("Bağlı")) : (plTarget.length() ? "Bağlanıyor: " + plTarget : String("Bağlı değil")),
+           F_MD, 262),
+       46, HDR_H + 8, F_MD, C_TEXT, C_BG);
+  text(c ? "Bağlı · ses buradan gidiyor" : "Kulaklığı eşleşme kipine al, listeden seç", 46, HDR_H + 30, F_XS, C_TEXT2, C_BG);
+  auto ls = wrapText("Telefona bağlıysa önce telefondan ayır. Seçtiğin kulaklık sonraki açılışlarda kendiliğinden bağlanır.", F_XS, 296, 2);
+  for (size_t i = 0; i < ls.size(); i++) text(ls[i], 12, HDR_H + 50 + i * 14, F_XS, C_TEXT3, C_BG);
+  sectionLabel(PLA_BT_Y - 20, "Bulunan cihazlar");
+  if (plTarget.length()) text("Unut", 308, PLA_BT_Y - 20, F_XS, C_ACC, C_BG, TR_DATUM);
+  std::vector<PlDev> list = plBtList();
+  for (int i = 0; i < (int)list.size() && i < PLA_BT_ROWS; i++) {
+    int y = PLA_BT_Y + i * PLA_BT_ROW;
+    bool on = list[i].name == plTarget;
+    drawIcon(I_HEADPHONES, 14, y + 5, 16, on ? C_ACC : C_TEXT2, C_BG);
+    text(fit(list[i].name, F_SM, 200), 40, y + PLA_BT_ROW / 2, F_SM, C_TEXT, C_BG, ML_DATUM);
+    text(on ? (c ? "Bağlı" : "Seçili") : String(list[i].rssi) + " dBm", 308, y + PLA_BT_ROW / 2, F_XS, on ? C_ACC : C_TEXT3, C_BG,
+         MR_DATUM);
+    hline(40, y + PLA_BT_ROW - 1, 268);
+  }
+  if (list.empty()) text("Aranıyor…", 160, PLA_BT_Y + 40, F_SM, C_TEXT3, C_BG, MC_DATUM);
+}
+
+static void plaDraw(bool full) {
+  plaSeenGen = plGen;
+  plaSeenBt = plBtGen;
+  if (plaScr == PS_NOW) plaDrawNow(full);
+  else if (plaScr == PS_LIB) plaDrawLib(full);
+  else plaDrawBt(full);
+}
+
+static void plaGo(uint8_t s) {
+  plaScr = s;
+  plaDraw(true);
+}
+
+static void plaTap(int x, int y) {
+  if (y < HDR_H) {
+    int h = headerHit(x, y);
+    if (plaScr == PS_NOW && h == 0) plaGo(PS_BT);
+    else if (plaScr == PS_NOW && h == 1) {
+      if (plCur >= 0) plaFirst = std::max(0, plCur - 2);
+      plaGo(PS_LIB);
+    }
+    return;
+  }
+  if (plaScr == PS_NOW) {
+    if (y >= 146 && y < 196) {
+      if (x < 60) plShuffle = !plShuffle;
+      else if (x < 120) plSkip(-1);
+      else if (x < 200) plToggle();
+      else if (x < 260) plSkip(1);
+      else plRepeat = (plRepeat + 1) % 3;
+      plSave();
+      plaDrawControls();
+    } else if (y >= 198) {
+      if (x < 76) plSetVol(plVol - 5);
+      else if (x >= 270) plSetVol(plVol + 5);
+      else plSetVol((x - 80) * 100 / 156);
+      plaDrawVolume();
+    } else if (y < 120 && plCur < 0 && plCount()) {
+      plaGo(PS_LIB);
+    } else if (y >= HDR_H + 60 && y < HDR_H + 84 && !plBtConnected()) {
+      plaGo(PS_BT);
+    }
+  } else if (plaScr == PS_LIB) {
+    int r = (y - HDR_H) / PLA_ROW, i = plaFirst + r;
+    if (r < PLA_ROWS && i < plCount()) {
+      plPlay(i);
+      plaGo(PS_NOW);
+    }
+  } else {
+    if (y >= PLA_BT_Y - 24 && y < PLA_BT_Y - 2 && x >= 250 && plTarget.length()) {
+      dialog("Kulaklık unutulsun mu?", plTarget + " bir daha kendiliğinden bağlanmaz.", {"Vazgeç", "Unut"}, [](int c) {
+        if (c == 1) plBtForget();
+      });
+      return;
+    }
+    int i = (y - PLA_BT_Y) / PLA_BT_ROW;
+    std::vector<PlDev> list = plBtList();  // ekrandaki sırayla aynı
+    if (y >= PLA_BT_Y && i >= 0 && i < (int)list.size() && i < PLA_BT_ROWS) {
+      plBtPick(list[i].name);
+      plaDrawBt(false);
+    }
+  }
+}
+
+static void plaSwipe(int dir) {
+  if (plaScr == PS_LIB && (dir == SW_UP || dir == SW_DOWN)) {
+    plaFirst = constrain(plaFirst + (dir == SW_UP ? PLA_ROWS - 1 : -(PLA_ROWS - 1)), 0, std::max(0, plCount() - PLA_ROWS));
+    plaDrawLib(false);
+  } else if (plaScr == PS_NOW && dir == SW_LEFT) {
+    plSkip(1);
+  } else if (plaScr == PS_NOW && dir == SW_RIGHT) {
+    plSkip(-1);
+  }
+}
+
+static void plaTick() {
+  if (plaSeenBt != plBtGen) {
+    plaSeenBt = plBtGen;
+    if (plaScr == PS_BT) plaDrawBt(false);
+    else if (plaScr == PS_NOW) {
+      headerAction(0, I_HEADPHONES, plBtConnected());
+      plaDrawInfo();
+    }
+  }
+  if (plaSeenGen != plGen) {
+    plaSeenGen = plGen;
+    if (plaScr == PS_NOW) plaDrawNow(false);
+  }
+  static uint32_t lastProg = 0;
+  if (plaScr == PS_NOW && plPlaying && millis() - lastProg > 1000) {
+    lastProg = millis();
+    plaDrawProgress();
+  }
+}
+
+static bool plaBack() {
+  if (plaScr == PS_NOW) return false;
+  plaGo(PS_NOW);
+  return true;
+}
+
+static void plaOpen() { plaScr = PS_NOW; }
+static void plaClose() { plSave(); }
+
+static const App APP_PLAYER = {"Müzik", "Müzik", I_HEADPHONES, plaOpen, plaDraw, plaTap, nullptr, plaSwipe, nullptr, plaTick, plaBack, plaClose};
+
+// Ayarlar'dan ya da ana ekrandan doğrudan kulaklık ekranı
+static void playerOpenBt() {
+  appOpen(&APP_PLAYER);
+  plaGo(PS_BT);
+}

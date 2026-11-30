@@ -290,7 +290,8 @@ static void fOpen() {
   }
 }
 
-// Müzik yazılımı kaldırıldı: SD'de kalan eski modül dosyası kendiliğinden silinmez, bir kez sorulur.
+// fw-v39–v66'nın müzik modülü artık kullanılmıyor (Müzik oturumu kendi dosyasını indirir:
+// oturum-muzik-<model>.bin, sys/session.h). SD'de kalan eski dosya kendiliğinden silinmez, bir kez sorulur.
 #define OLD_MUSIC_FILE "/daxen/sys/muzik-" FW_VARIANT ".bin"
 static void fOfferOldMusicModule() {
   if (!sdOk || !SD.exists(OLD_MUSIC_FILE)) return;
@@ -306,7 +307,8 @@ static void fOfferOldMusicModule() {
   File f = SD.open(OLD_MUSIC_FILE, FILE_READ);
   uint64_t size = f ? f.size() : 0;
   if (f) f.close();
-  dialog("Eski müzik modülü", "Müzik kaldırıldı. Modül dosyası SD kartta " + fmtBytes(size) + " yer kaplıyor. Silinsin mi?",
+  dialog("Eski müzik modülü", "Eski müzik modülü artık kullanılmıyor (Müzik oturumu yenisini kendisi indirir). SD kartta " +
+                                    fmtBytes(size) + " yer kaplıyor. Silinsin mi?",
          {"Kalsın", "Sil"}, [](int c) {
            if (c != 1) return;
            toast(SD.remove(OLD_MUSIC_FILE) ? "Eski müzik modülü silindi" : "Silinemedi");

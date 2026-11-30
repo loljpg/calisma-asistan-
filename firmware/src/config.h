@@ -16,6 +16,15 @@
 
 #define GITHUB_REPO "loljpg/calisma-asistan-"
 
+// ---------- Oturum ----------
+// DX_MUSIC: müzik oturumunun yazılımı (music/music_main.cpp, docs/oturumlar.md). DX_SEL(m, a): müzik
+// oturumunda m, Araçlar'da a.
+#ifdef DX_MUSIC
+#define DX_SEL(m, a) (m)
+#else
+#define DX_SEL(m, a) (a)
+#endif
+
 // ---------- Hava durumu (Sakarya) ----------
 #define WEATHER_CITY "Sakarya"
 #define WEATHER_LAT "40.78"

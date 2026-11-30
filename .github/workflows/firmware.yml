@@ -77,11 +77,11 @@ jobs:
       - name: PlatformIO kur
         run: pip install --upgrade platformio "esptool<5"
 
-      - name: Derle (ILI9341 ve ST7789)
+      - name: Derle (ILI9341 ve ST7789; Araçlar ve Müzik oturumu)
         working-directory: firmware
         env:
           PLATFORMIO_BUILD_FLAGS: -DFW_BUILD=${{ github.run_number }}
-        run: pio run -e cyd -e cyd_st7789
+        run: pio run -e cyd -e cyd_st7789 -e muzik_cyd -e muzik_cyd_st7789
 
       - name: Flaş payı (kaynağa göre)
         working-directory: firmware
@@ -91,6 +91,8 @@ jobs:
           [ -n "$MAP" ] || MAP=$(find .pio/build/cyd -name '*.map' | head -n 1)
           echo "döküm: $MAP"
           python3 tools/size_report.py "$MAP" --top 45
+          MMAP=$(find . -name 'muzik_cyd.map' -not -path './node_modules/*' | head -n 1)
+          [ -n "$MMAP" ] && { echo "--- müzik oturumu ($MMAP)"; python3 tools/size_report.py "$MMAP" --top 30; }
 
       - name: Dosyaları hazırla
         working-directory: firmware
@@ -105,6 +107,14 @@ jobs:
               --flash_mode dio --flash_freq 40m --flash_size 4MB \
               0x1000 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" \
               0xe000 "$BOOT_APP0" 0x10000 "$B/firmware.bin"
+            # Müzik oturumu: Araçlar bu dosyayı ilk geçişte indirir (src/sys/session.h); yuvaya sığmalı
+            M=.pio/build/muzik_$env/firmware.bin
+            SLOT=1966080
+            SZ=$(stat -c %s "$M")
+            echo "müzik oturumu ($env): $SZ / $SLOT B"
+            [ "$SZ" -le "$SLOT" ] || { echo "müzik oturumu yuvaya sığmıyor"; exit 1; }
+            grep -aq "DXMU:$env:${{ github.run_number }};" "$M" || { echo "müzik oturumunda sürüm işareti yok"; exit 1; }
+            cp "$M" "../dist/oturum-muzik-$env.bin"
           done
           # Yazı tipleri, logo ve Lua dosyaları: kart SD'ye bu sürümün sayfasından indirir (sys/assets.h)
           python3 tools/make_assets.py --check
@@ -127,6 +137,9 @@ jobs:
 
             Sonraki sürümler kart Wi-Fi'ye bağlıyken kendiliğinden yüklenir
             (`firmware-*.bin` dosyaları bunun içindir, elle yüklemene gerek yok).
+
+            `oturum-muzik-*.bin`: Müzik oturumu (Bluetooth kulaklıkla SD'den müzik). Açılışta "Müzik"
+            seçilince kart bunu kendisi indirir ve SD karta da saklar; elle yüklemene gerek yok.
 
             `varlik.bin`: yazı tipleri, logo ve Lua dosyaları. Kart bunu SD karta (`/daxen/sys/`) kendisi
             indirir; SD kart takılı olmalı.

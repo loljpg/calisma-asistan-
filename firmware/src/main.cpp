@@ -55,6 +55,7 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/google_roots.h"
 #include "sys/assets.h"  // varlık paketini indirme
 #include "sys/market.h"  // piyasa verisi (telefondan ya da Wi-Fi'den)
+#include "sys/local.h"   // ağsız ortak işler (iki oturumda da)
 #include "sys/net.h"
 #include "sys/sdupdate.h"
 #include "sys/events.h"
@@ -65,6 +66,7 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/netdiag.h"
 #include "sys/power.h"
 #include "sys/services.h"
+#include "sys/session.h"  // oturumlar: Müzik oturumunun yazılımını hazırlar ve açar
 
 // ============================================================================
 // Başlangıç ve döngü
@@ -259,7 +261,8 @@ void setup() {
   }
   if (calib) runCalibration();
 
-  uiSplash("Wi-Fi'ye bağlanıyor…");
+  wifiOff = wifiOffLoad();
+  uiSplash(wifiOff ? "Wi-Fi kapalı" : "Wi-Fi'ye bağlanıyor…");
   WiFi.mode(WIFI_STA);
   // Bluetooth açıkken Wi-Fi güç tasarrufu kipinde kalmalı (ikisi aynı anteni paylaşıyor).
   wifiImportStored();
@@ -269,13 +272,38 @@ void setup() {
     haveWifi = !wifiKnown.empty();
   }
   if (rcSafe) haveWifi = false;  // güvenli başlatma: bu açılışta Wi-Fi yok
+  // Wi-Fi kapalı (Ayarlar → Wi-Fi): sürücü bir kez kurulur (TCP/IP yığını hazır olsun), sonra durdurulur;
+  // belleği bırakılır. Ağ görevi boşta bekler (sys/net.h), saat ve güncelleme denetimi de olmaz.
+  if (wifiOff) {
+    haveWifi = false;
+    uint32_t before = ESP.getFreeHeap();
+    WiFi.mode(WIFI_OFF);
+    sysLog("wifi", "Wi-Fi kapalı: " + String(((int32_t)ESP.getFreeHeap() - (int32_t)before) / 1024) + " KB geri alındı");
+  }
+  // Oturum (docs/oturumlar.md, sys/session.h): Müzik seçildiyse yazılımı yuvada ya da SD'de hazırsa oraya
+  // geçilir (saat bilinmiyorsa önce Wi-Fi'den saat alınır); değilse güncelleme denetiminden sonra indirilir.
+  // Kurtarma kipinden sonra sorulmaz.
+  if (!recovery) {
+    ssBoot(haveWifi);
+    uiSplashDrawn = false;
+    uiSplash("Wi-Fi'ye bağlanıyor…");
+  }
   if (haveWifi) {
     WiFi.begin();  // son bağlanılan ağ; olmazsa ağ görevi kayıtlı ağlardan görüneni seçer
   }
   configTzTime("<+03>-3", "pool.ntp.org", "time.google.com", "time.cloudflare.com");
   TaskHandle_t netH = nullptr;
   xTaskCreatePinnedToCore(netTaskEntry, "net", NET_STACK, nullptr, 1, &netH, 0);
+  ssWaitClockThenLaunch();  // müzik istendi, saat bilinmiyordu: Wi-Fi'den saat, sonra müzik (dönmez)
   if (haveWifi) netBootRun(bootOtaCheck, "güncelleme denetimi");
+  if (ssWantDl) {  // müzik oturumu istendi, yazılımı bu sürümün sayfasından
+    if (haveWifi) netBootRun(ssDownloadJob, "müzik oturumu indirme");
+    else ssErr = wifiOff ? "Müzik yazılımını indirmek için Wi-Fi'yi aç (Ayarlar → Wi-Fi)" : "Müzik yazılımını indirmek için Wi-Fi gerekli";
+    if (ssDlOk) ssBootSlot(esp_ota_get_next_update_partition(nullptr));
+    ssGiveUp();
+    uiSplashDrawn = false;
+    uiSplash("Araçlar açılıyor…");
+  }
   if (haveWifi && !rcSafe && !packOk && sdOk) netBootRun(assetsBoot, "varlık paketi");  // eksikse (sys/assets.h)
   // Bluetooth: kapatıldıysa (Ayarlar → Bluetooth) hiç başlamaz; denetleyiciye ayrılan bellek
   // (açılışta Bluetooth için ayrılan bölge) yığına katılır. Geri almak yeniden başlatmayı ister.
@@ -292,7 +320,8 @@ void setup() {
   lastInteract = millis();
   homeShow();
   if (cfg.lockOn && authHasPin()) lockActive = true;  // ekran kilidi: açılışta kilitli
-  if (!haveWifi && !bleHasToken) settingsOpenPage(SP_WIFI);  // ilk kurulum: önce Wi-Fi
+  if (ssErr.length()) alertBox("Müzik oturumu açılamadı", ssErr + ". Araçlar oturumu açıldı.");
+  else if (!haveWifi && !bleHasToken && !wifiOff) settingsOpenPage(SP_WIFI);  // ilk kurulum: önce Wi-Fi
   else fOfferOldMusicModule();  // SD'de kalan eski müzik modülü bir kez sorulur
 
   // Çekirdek: zamanlayıcı kesmesi ve servisler (kayıt sırası öncelik sırasıdır)

@@ -856,7 +856,7 @@ static void testNet() {
   CHECK(at[AID_TRANSFER] == &APP_TRANSFER && at[AID_MEDIA] == &APP_MEDIA && at[AID_NOTIFS] == &APP_NOTIFS && at[AID_CALC] == &APP_CALC);
   CHECK(at[AID_CLOCK] == &APP_CLOCK && at[AID_WEATHER] == &APP_WEATHER && at[AID_TODO] == &APP_TODO && at[AID_GAMES] == &APP_GAMES);
   CHECK(at[AID_PHOTOS] == &APP_PHOTOS && at[AID_READER] == &APP_READER && at[AID_DRAW] == &APP_DRAW && at[AID_CARDS] == &APP_CARDS);
-  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && at[AID_MARKET] == &APP_MARKET && appTableCount() == 24);
+  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && at[AID_MARKET] == &APP_MARKET && at[AID_SESSION] == &APP_SESSION && appTableCount() == 25);
 
   group("terminal ağ komutları");
   ndConsented = false;
@@ -1967,6 +1967,88 @@ static void testBench() {
   CHECK(!B && bnSt == BS_IDLE && bnRep.empty() && !(netHold & HOLD_BENCH));
 }
 
+
+// ---------------------------------------------------------------------------
+// Oturumlar (os/session.h, apps/session.h; cihaz tarafı sys/session.h ve music/)
+// ---------------------------------------------------------------------------
+static void testSession() {
+  group("Oturumlar: yazılım işareti");
+  {
+    FwMark a("CSFW:");
+    const char* p1 = "xx\xe9" "CSF";
+    const char* p2 = "W:cyd_st7789:87;yy";
+    CHECK(!a.feed((const uint8_t*)p1, strlen(p1)));
+    CHECK(a.feed((const uint8_t*)p2, strlen(p2)) && a.variant == "cyd_st7789" && a.build == 87);  // sınırda bölünmüş
+    FwMark m("DXMU:");
+    const char* q = "CSFW:cyd:90; DXMU:cyd:abc; DXMU:cyd:91;";
+    CHECK(m.feed((const uint8_t*)q, strlen(q)) && m.variant == "cyd" && m.build == 91);  // sayısız sürüm atlanır
+    FwMark n("DXMU:");
+    const char* r = "DXMU:cyd:91 CSFW:cyd:90;";
+    CHECK(!n.feed((const uint8_t*)r, strlen(r)));  // ';' olmadan kesilen işaret sayılmaz
+  }
+  group("Oturumlar: seçim ve geçiş");
+  ssPut("son", SS_TOOLS);
+  ssSetAsk(false);
+  CHECK(ssBootPick() == SS_TOOLS && ssOnceUsed < 0);  // sorulmaz: son oturum
+  ssSetOnce(SS_MUSIC);
+  CHECK(ssBootPick() == SS_MUSIC && ssOnceUsed == SS_MUSIC && ssLast() == SS_MUSIC);  // bir kerelik istek
+  CHECK(ssTakeOnce() == -1);                                                          // okununca silindi
+  ssSetAsk(true);
+  uint32_t t0 = g_ms;
+  CHECK(ssBootPick() == SS_MUSIC && g_ms - t0 >= SS_ASK_MS);  // dokunulmadı: süre dolunca son oturum
+  shot("29-oturum-secimi");
+  ssBootNote = "Müzik oturumu beklenmedik şekilde kapandı";
+  CHECK(ssBootPick(SS_TOOLS, true) == SS_TOOLS && ssLast() == SS_TOOLS);  // çöktü: Araçlar önerilir
+  shot("29b-oturum-secimi-cokme");
+  ssBootNote = "";
+  ssSetAsk(false);
+  CHECK(ssBootPick(SS_TOOLS, true) == SS_TOOLS && g_ms - t0 >= 2 * SS_ASK_MS);  // sor kapalı olsa da sorulur
+  ssSetAsk(true);
+  // Araçlar'daki "Müzik" ekranı: açılışta sor anahtarı, geçiş onayı
+  openApp(AID_SESSION);
+  shot("28-muzik-oturumu");
+  CHECK(curApp == &APP_SESSION && !strcmp(APP_SESSION.label, "Müzik"));
+  tap(160, HDR_H + 140);
+  CHECK(!ssAsk());
+  tap(160, HDR_H + 140);
+  CHECK(ssAsk());
+  int r0 = g_restarts;
+  g_ssSwitch = -1;
+  tap(160, 214);
+  CHECK(ov.kind == OV_DIALOG);
+  auto cb = ov.cb;
+  ov = Overlay();
+  cb(0);  // vazgeç
+  CHECK(g_ssSwitch == -1 && g_restarts == r0);
+  tap(160, 214);
+  cb = ov.cb;
+  ov = Overlay();
+  cb(1);
+  CHECK(g_ssSwitch == SS_MUSIC && g_restarts == r0 + 1 && ssTakeOnce() == SS_MUSIC);
+  homeShow();
+
+  group("Wi-Fi'yi kapatma");
+  settingsOpenPage(SP_WIFI);
+  int r1 = g_restarts;
+  tap(hdrActX(1) + 14, 14);  // güç simgesi
+  CHECK(ov.kind == OV_DIALOG);
+  cb = ov.cb;
+  ov = Overlay();
+  cb(1);
+  CHECK(g_wifiSetOff == 1 && g_restarts == r1 + 1);
+  wifiOff = true;  // yeniden başlamış say
+  settingsOpenPage(SP_WIFI);
+  shot("27-wifi-kapali");
+  CHECK(setMainValue(0) == "Kapalı");
+  tap(160, 214);
+  cb = ov.cb;
+  ov = Overlay();
+  cb(1);
+  CHECK(g_wifiSetOff == 0 && g_restarts == r1 + 2);
+  wifiOff = false;
+  homeShow();
+}
+
 static void testMarket() {
   group("Piyasa: ayrıştırma ve biçim");
   static MkItem it[MK_MAX];
@@ -2355,6 +2437,7 @@ int main() {
   testBench();
   testMarket();
   testCards();
+  testSession();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);  // her kullanım begin()/end() içinde
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);
