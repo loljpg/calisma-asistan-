@@ -163,7 +163,7 @@ struct GlyphSlot {
   uint16_t key;  // (yazı tipi << 11 | glif) + 1; 0: boş
   uint16_t len;
 };
-static const int GC_SETS = 256;
+static const int GC_SETS = DX_SEL(128, 256);  // dizin: müzik oturumunda 2 KB, Araçlar'da 4 KB
 static const uint32_t GC_POOL = DX_SEL(8, 16) * 1024;
 static GlyphSlot* gcTab = nullptr;
 static uint8_t* gcPool = nullptr;
@@ -190,6 +190,19 @@ static bool gcInit() {
 static void gcClear() {
   if (gcTab) memset(gcTab, 0, GC_SETS * 2 * sizeof(GlyphSlot));
   gcTotal = 0;
+}
+static uint32_t gcBytes() { return gcTab ? GC_SETS * 2 * sizeof(GlyphSlot) + gcCap : 0; }
+// Önbelleği bırakır (müzik oturumunda çalara yer açmak için); harfler bundan sonra SD'den okunur.
+static uint32_t gcRelease() {
+  PackLock l;
+  uint32_t b = gcBytes();
+  free(gcPool);
+  free(gcTab);
+  gcPool = nullptr;
+  gcTab = nullptr;
+  gcCap = gcTotal = 0;
+  gcTried = true;  // yeniden ayrılmaz
+  return b;
 }
 // Glifin [boy, üst kayma, satırlar] verisi: önbellekten ya da SD'den okunup önbelleğe konarak.
 // nullptr: önbellek yok ya da glif çok büyük (çağıran SD'den parça parça okur).

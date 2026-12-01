@@ -66,7 +66,16 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   Kulaklığın tuşları da çalışır (çal/duraklat, sonraki, önceki, ses). Kulaklık koparsa çalma durur,
   bağlanınca sürer. Uygulamadan çıkınca da çalar: ana ekranın sağ üstünde çalan şarkı görünür.
 - Kaldığın yer (şarkı ve konumu), ses düzeyi, karışık/tekrar ve kulaklık NVS'de (`muzik` alanı)
-  saklanır; elektrik kesilirse en çok 30 sn'lik konum kaybolur.
+  saklanır; elektrik kesilirse en çok 30 sn'lik konum kaybolur. Açılışta kaldığın şarkının yalnızca
+  adı ve konumu yüklenir; çaların belleği kulaklık bağlıyken ilk çalışta ayrılır
+  ([bellek.md](bellek.md#müzik-oturumu)). Kulaklık bağlı değilken çala basılırsa bağlanınca başlar.
+- **Bellek yetmezse** çalmaz, nedenini Müzik ekranında söyler ("Bellek yetmedi: …"); çökmez.
+- **Çözülemeyen dosya** (MP3 değil ya da bozuk; 64 KB okunup ses çıkmazsa) atlanır, adı ekranda
+  kalır; üst üste üç sorunlu dosyada çalma durur ("Şarkılar okunamıyor").
+- **Açılış koruması:** müzik oturumu art arda iki kez yarıda kaldıysa (çökme, elektrik kesilmesi;
+  60 sn dolmadan) sonraki açılışta kayıtlı kulaklığa kendiliğinden bağlanılmaz ve son şarkı
+  yüklenmez. Ekranda "Önceki açılış yarıda kaldı: kulaklığı listeden seç" yazar; kulaklık listeden
+  seçilince bağlanır. 60 sn sorunsuz çalışınca ya da Araçlar'a düzgün geçince sayaç sıfırlanır.
 - Kartın hoparlörü (SPEAK) kullanılmaz.
 
 ## Sınırlar
@@ -75,5 +84,7 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
 - Müzik oturumunda kartın saati Araçlar'dan gelir. Kart elektriksiz kaldıktan sonra Araçlar saati
   Wi-Fi'den alır (en çok 10 sn bekler), sonra müziğe geçer; Wi-Fi yoksa müzik oturumu saatsiz açılır.
 - Müzik yazılımı ayrı güncellenmez; Araçlar'la aynı sürümdür.
-- Bu düzen bilgisayardaki testlerle ve iki yazılımın derlenmesiyle denetlendi. Kartta (gerçek kulaklık,
-  yuvalar arası geçiş, indirme) henüz denenmedi.
+- fw-v89 kartta denendi: müzik oturumu bir kez açıldı, kulaklık bağlandı, sonra dokunmatik yanıt
+  vermez oldu. Son şarkı kaydedildikten sonra her açılışta Bluetooth başlarken çöktü (bellek). Bellek
+  sırası ve çaların sınırları buna göre yeniden yazıldı ([bellek.md](bellek.md#müzik-oturumu)); yeni
+  sürüm bilgisayardaki testlerle ve derlemeyle denetlendi, kartta henüz denenmedi.

@@ -10,9 +10,16 @@ class MP3DecoderHelix {
  public:
   MP3DataCallback cb;
   int begins = 0;
+  size_t maxPcm = 0;
+  bool active = false, failBegin = false;
   explicit MP3DecoderHelix(MP3DataCallback c) : cb(c) {}
-  void begin() { begins++; }
-  void end() {}
+  bool begin() {
+    begins++;
+    active = !failBegin;
+    return active;
+  }
+  void end() { active = false; }
+  void setMaxPCMSize(size_t n) { maxPcm = n; }
   size_t write(const void*, size_t n) { return n; }
 };
 }  // namespace libhelix

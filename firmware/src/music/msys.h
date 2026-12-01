@@ -43,6 +43,7 @@ static void sysRestart() {
   sysLog("açılış", "kullanıcı yeniden başlattı");
   ssSetOnce(SS_MUSIC);
   plSave();
+  plGuardOk();
   delay(400);
   ESP.restart();
 }

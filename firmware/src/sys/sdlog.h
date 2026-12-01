@@ -17,7 +17,8 @@ static int sdQueueCount = 0;
 static SPIClass sdSPI(VSPI);
 
 // Aynı anda açık dosya sınırı 5: biri varlık paketi (sürekli açık, ui/font.h), dördü günlük, yükleme,
-// Lua ve uygulamalar için (her yuva yaklaşık 550 bayt bellek ayırır).
+// Lua ve uygulamalar için. Yuvalar SD bağlanırken ayrılır ve hep durur: her biri ~4,1 KB (FAT'ın
+// dosya başına 4 KB sektör tamponu; ESP-IDF 4.4, kitaplıktan hesaplandı), hepsi ~27 KB. Dosya açmak ayrıca bellek istemez.
 // Hız: SD yuvası VSPI'nin kendi bacaklarında (kısa yol): 20 MHz (80/4) denenir, olmazsa 10, sonra 4 MHz.
 // Eski müzik modülü aynı kartta 25 MHz'te çalışıyordu.
 static bool sdBegin() {

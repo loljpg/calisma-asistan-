@@ -30,8 +30,17 @@ inline SemaphoreHandle_t xSemaphoreCreateMutex() { return (void*)1; }
 inline int xSemaphoreTake(SemaphoreHandle_t, uint32_t) { return 1; }
 inline int xSemaphoreGive(SemaphoreHandle_t) { return 1; }
 // Görev açılmaz (önizlemede çalar görevleri yok; durum doğrudan ayarlanır)
-inline int xTaskCreatePinnedToCore(void (*)(void*), const char*, uint32_t, void*, int, TaskHandle_t*, int) { return 1; }
+inline int xTaskCreatePinnedToCore(void (*)(void*), const char*, uint32_t, void*, int, TaskHandle_t* h, int) {
+  static char dummy;
+  if (h) *h = &dummy;
+  return 1;
+}
 typedef int BaseType_t;
+// Kritik bölüm (önizlemede tek görev)
+typedef int portMUX_TYPE;
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define portENTER_CRITICAL(m) ((void)(m))
+#define portEXIT_CRITICAL(m) ((void)(m))
 #define pdTRUE 1
 #define pdFALSE 0
 #define pdPASS 1

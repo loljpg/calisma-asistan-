@@ -114,7 +114,10 @@ static void plaDrawBt(bool full) {
   text(fit(c ? (plTarget.length() ? plTarget : String("Bağlı")) : (plTarget.length() ? "Bağlanıyor: " + plTarget : String("Bağlı değil")),
            F_MD, 262),
        46, HDR_H + 8, F_MD, C_TEXT, C_BG);
-  text(c ? "Bağlı · ses buradan gidiyor" : "Kulaklığı eşleşme kipine al, listeden seç", 46, HDR_H + 30, F_XS, C_TEXT2, C_BG);
+  text(c        ? "Bağlı · ses buradan gidiyor"
+       : plSafe ? "Bu açılışta kendiliğinden bağlanmıyor: listeden seç"
+                : "Kulaklığı eşleşme kipine al, listeden seç",
+       46, HDR_H + 30, F_XS, plSafe && !c ? C_ACC : C_TEXT2, C_BG);
   auto ls = wrapText("Telefona bağlıysa önce telefondan ayır. Seçtiğin kulaklık sonraki açılışlarda kendiliğinden bağlanır.", F_XS, 296, 2);
   for (size_t i = 0; i < ls.size(); i++) text(ls[i], 12, HDR_H + 50 + i * 14, F_XS, C_TEXT3, C_BG);
   sectionLabel(PLA_BT_Y - 20, "Bulunan cihazlar");

@@ -20,8 +20,9 @@ karşılaştırılır; her 1 KB düşüşte günlüğe yazılır (`/daxen/sys/gu
 | Ağ görevi | 12 KB yığın | Şifreli bağlantı el sıkışması burada (açılıştaki güncelleme denetimi dahil; ölçülen 6,4 KB) |
 | Ara bellek (büyük rakamlar, kedi) | 6,9 KB | 4 bit, 16 renkli palet; 16 bit olsaydı 27,5 KB |
 | Yazı tiplerinin karakter dizinleri | yaklaşık 4 KB | İlk kullanımda |
-| Glif önbelleği | 16 KB + 4 KB dizin (müzik oturumunda 8 KB) | Harf görüntüleri SD'den bir kez okunur, sonra buradan; dolunca en eskilerin üstüne yazılır (`ui/font.h`) |
+| Glif önbelleği | 16 KB + 4 KB dizin (müzik oturumunda 8 + 2 KB) | Harf görüntüleri SD'den bir kez okunur, sonra buradan; dolunca en eskilerin üstüne yazılır (`ui/font.h`) |
 | Günlük halkası | 2 KB | Son satırlar, SD yokken de |
+| SD kart (FAT) | ~27 KB | 5 açık dosya yuvası × 4,1 KB (FAT'ın dosya başına 4 KB sektör tamponu) + birim; SD bağlanırken ayrılır, dosya açmak ayrıca bellek istemez (ESP-IDF 4.4 başlıklarından ve derlenmiş kitaplıktan hesaplandı) |
 
 Yazı tipleri, logo ve Lua dosyaları yazılıma gömülü değildir; SD karttaki varlık paketinden
 (`/daxen/sys/varlik.bin`) okunur. Paket yoksa ya da eskiyse kart onu çalıştığı sürümün GitHub
@@ -61,15 +62,32 @@ Müzik oturumu ayrı bir yazılımdır ([oturumlar.md](oturumlar.md)): Wi-Fi, we
 yoktur; klasik Bluetooth (Bluedroid, A2DP) ile MP3 çözücü vardır. Yerel derlemede (ST7789, 01.12.2026)
 yazılım ~1,51 MB (yuvanın %77'si), durağan değişkenler 55 KB.
 
+fw-v89'da kart müzik oturumunda Bluetooth başlarken çöküyordu (günlükte "çökme: görev BTU_TASK, …
+neden 29": Bluedroid bellek alamayınca boş göstericiye yazdı). Son çalınan şarkı kayıtlıyken çaların
+~70 KB'ı Bluetooth'tan önce ayrılıyordu. Başka bir projede ölçülen (esp32.com forumu): A2DP kaynağının başlaması ~86 KB,
+kulaklığın bağlanması ~12 KB daha. Bu yüzden sıra:
+
+1. Geçici işler (YKS planı, şarkı taraması) yapılır, belleği bırakılır.
+2. Bluetooth en çok boş bellekle başlar. Denetleyici yalnız klasik kipte açılır; BLE'ye ayrılan
+   denetleyici belleği yığına döner (Arduino ikili kipte açardı).
+3. Çalar belleği **kulaklık bağlıyken ilk çalışta** ayrılır, bırakılmaz. Bağlanmadan ayrılmaz:
+   bağlanırken Bluetooth'a yer kalsın.
+
 | Ne | Boy | Not |
 | --- | --- | --- |
-| Ses arabelleği | 32 KB (yetmezse 16 KB) | ~186 ms; ilk çalışta ayrılır |
-| MP3 çözücü | ~25 KB + 8 KB yığın | Çözücü görevi arayüzden önce gelir (öncelik 4) |
-| Şarkı listesi | en çok 40 KB (600 şarkı) | Yollar tek parça bellekte |
-| Bluetooth (Bluedroid, A2DP) | yığından | Açılışta başlar; kulaklık aranır ya da kayıtlıysa bağlanır |
+| MP3 çözücü | ~31 KB (Helix ~24 KB, çerçeve 2 KB, PCM 4,5 KB) + 5 KB yığın | Çözücü görevi arayüzden önce gelir (öncelik 4); her 1 KB'tan sonra arayüze sıra verir |
+| Ses arabelleği | 16 KB (~93 ms), yetmezse 12 ya da 8 KB | Kalan belleğe göre |
+| Şarkı listesi | SD'deki dizinde (`/daxen/sys/muzik-liste.bin`), bellekte şarkı başına 4 bayt; 1 KB'a kadarsa yollar bellekte | Önce yollar hep bellekteydi: 600 şarkı ~40 KB |
+| Glif önbelleği | 8 KB + 2 KB dizin | Çalara yer yoksa bırakılır (harfler SD'den okunur) |
+| Bluetooth (Bluedroid, A2DP) | yığından | Önce başlar; kayıtlıysa kulaklığa bağlanır, değilse yakındakiler aranır |
 
-Açılışta boş bellek ve en büyük blok günlüğe yazılır ("bellek: çalar hazır: …"). Kartta henüz
-ölçülmedi.
+Çalar en az **31 + 5 + 1 + 8 KB + 18 KB taban** (~63 KB) boş bellek ister. Yetmezse önce glif önbelleği,
+o da yetmezse büyük rakamların ara belleği bırakılır (bırakınca da yetmeyecekse hiçbirine
+dokunulmaz). Yine yetmezse çalmaz, ekranda ve günlükte söyler ("Bellek yetmedi: çalar ~N KB istiyor,
+M KB boş"). Çökmez. 18 KB taban çalarken Bluetooth'un anlık ayırmalarına kalır.
+
+Günlüğe yazılanlar: "bellek: Bluetooth başladı: …", "müzik: kulaklık bağlandı: …", "bellek: çalar
+hazır: arabellek … KB, … KB boş". Bu değerler kartta henüz ölçülmedi.
 
 Ağır iş sayılmayanlar (kendi yığını yok, kısa ve küçük):
 

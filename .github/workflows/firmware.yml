@@ -121,6 +121,15 @@ jobs:
           python3 tools/make_assets.py --out ../dist/varlik.bin
           ls -la ../dist
 
+      # Çökme izleri (günlükteki "çökme: görev …, PC …, iz: …") bu dosyalarla kaynağa çevrilir:
+      # xtensa-esp32-elf-addr2line -pfiaC -e firmware.elf <PC> <iz…>
+      - name: ELF dosyalarını sakla (çökme çözümü)
+        uses: actions/upload-artifact@v4
+        with:
+          name: elf-fw-v${{ github.run_number }}
+          path: firmware/.pio/build/*/firmware.elf
+          retention-days: 90
+
       - name: Yayınla
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2

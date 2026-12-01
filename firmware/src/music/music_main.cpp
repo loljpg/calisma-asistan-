@@ -49,6 +49,7 @@ static void ssSwitchTo(uint8_t s) {
   if (s != SS_TOOLS) return;
   plWant = false;
   plSave();
+  plGuardOk();  // düzgün çıkış (açılış koruması sayacı sıfırlanır)
   ssSetOnce(SS_TOOLS);
   sysLog("oturum", "Araçlar oturumuna geçiliyor");
   uiSplashDrawn = false;
@@ -168,9 +169,9 @@ void setup() {
   // Araçlar buraya geçerken sormadan açılması için istek bırakır. İstek yoksa (kart doğrudan buradan
   // başladı) açılışta sorulur; Araçlar seçilirse oraya geçilir.
   if (cfg.calibrated && ssBootPick(SS_MUSIC) == SS_TOOLS) ssSwitchTo(SS_TOOLS);
-  uiSplashDrawn = false;
-  uiSplash("Şarkılar okunuyor…");
-
+  // Sıra bellek için önemli (music/player.h): önce geçici işler (YKS planı, şarkı taraması) yapılıp
+  // bırakılır, sonra Bluetooth en çok boş bellekle başlar; çaların belleği ilk çalışta ayrılır.
+  plGuardBegin();  // art arda yarıda kalan açılışlardan sonra güvenli açılış
   String cached = loadCachedView();  // YKS planı: son alınan (Araçlar buluttan alır)
   if (cached.length()) {
     JsonDocument d;
@@ -179,15 +180,19 @@ void setup() {
       parseView(d.as<JsonVariantConst>(), view);
     }
   }
+  cached = String();
   sentLoad();
   rebuildLocalEvents();
   pruneLocalEvents();
   timerRestore();
 
+  uiSplashDrawn = false;
+  uiSplash("Şarkılar okunuyor…");
+  plLoadPrefs();
+  plScan(plLast);
   uiSplash("Kulaklık başlatılıyor…");
-  plBegin();
-  sysLog("bellek", "çalar hazır: " + String(ESP.getFreeHeap() / 1024) + " KB boş, en büyük blok " +
-                       String(ESP.getMaxAllocHeap() / 1024) + " KB");
+  plBtStart();
+  plRestore();  // kaldığın şarkı: yalnızca bilgisi
 
   lastInteract = millis();
   homeShow();
