@@ -112,18 +112,10 @@ export async function syncNow({ force = false, flush = false } = {}) {
 }
 
 // ---------- Ortak kronometre ----------
-// Kronometre sürümü buluta ve Bluetooth'a giden kayıtlarda ortaktır.
-export function nextTimerRev() {
+// Kronometre sürümü buluta giden kayıtlarda artar.
+function nextTimerRev() {
   timerRev = Math.max(Date.now(), timerRev + 1);
   return timerRev;
-}
-
-// Masa saatinden Bluetooth ile gelen kronometre: uygulanır, buluttaki kayıt da güncellenir.
-export function relayDeviceTimer(r) {
-  if (!r || typeof r !== 'object') return false;
-  const changed = takeRemoteTimer(r);
-  if (isSignedIn() && Number(r.rev) === timerRev) db.put(`${root()}/device/timer`, r).catch(() => {});
-  return changed;
 }
 
 // Telefonda kronometre değiştiyse hemen buluta yazar; masa saati canlı bağlantıyla anında görür.
