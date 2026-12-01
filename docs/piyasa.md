@@ -31,19 +31,12 @@ Aracı kurum hesabı (ör. Midas) bağlanmaz: kartta şifreli olmayan bellekte h
 
 ```
 Yahoo Finance ─┐
-Binance ───────┼─► geçit (Vercel, Frankfurt) ──► telefon ──Bluetooth──► kart
-TEFAS ─────────┘   gateway/piyasa                  └──── ya da Wi-Fi'den doğrudan (şifreli) ──► kart
+Binance ───────┼─► geçit (Vercel, Frankfurt) ──► Wi-Fi'den doğrudan (şifreli) ──► kart
+TEFAS ─────────┘   gateway/piyasa
 ```
 
-- **Telefon bağlıysa** kart `p` iletisiyle sorar, telefon geçitten alır ve yanıtı olduğu gibi `P`
-  ile yollar ([bluetooth.md](bluetooth.md)). Kart şifreli bağlantı açmaz, bellek harcamaz.
-  Telefon 25 sn içinde yanıt vermezse bir kez daha sorulur; iki kez yanıt gelmezse (eski telefon
-  uygulaması) Wi-Fi denenir.
-- **Telefon yoksa** ağ görevi Wi-Fi'den şifreli bağlantıyla sorar (`sys/net.h`, `mkNetPump`).
-  Bluetooth açıkken (telefon bağlı olmasa da) bellek buna çoğu zaman yetmez: ekranda "Bellek
-  yetmedi" yazar. Telefon kullanmıyorsan **Ayarlar → Bluetooth → Bluetooth** anahtarını kapat;
-  kart yeniden başlar, Bluetooth hiç başlamaz ve ona ayrılan bellek öteki işlere kalır
-  ([bellek.md](bellek.md)).
+- Ağ görevi Wi-Fi'den şifreli bağlantıyla sorar (`sys/net.h`, `mkNetPump`). Kartta Bluetooth
+  olmadığından (Araçlar oturumu) bellek buna rahat yeter.
   Şifreli bağlantı ~40 KB ister: bulutun canlı akışı açıksa ve en büyük boş blok 40 KB'tan küçükse
   akış kapatılır, döngünün sonraki turunda kendiliğinden yeniden bağlanır. Kıyas testi, web sunucusu
   ya da ağ aracı belleği tutuyorsa sorulmaz. Sunucu sertifikası doğrulanır: `*.vercel.app` bugün

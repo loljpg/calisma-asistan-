@@ -27,7 +27,7 @@ Mağazaya uygulama eklemek için dosyayı `firmware/lua/magaza/`'ya koyup `tools
 
 Her Lua uygulaması DAXEN çekirdeğinde ayrı bir süreçtir: kendi yığını (14 KB) vardır ve
 zamanlayıcı kesmesiyle zaman dilimlenir. Uygulaman uzun bir hesap yapsa da saat, dokunma,
-alarmlar ve telefon bağlantısı donmaz. Dokunmalar sürece ileti olarak gelir; olay işlevlerin
+alarmlar ve ağ işleri donmaz. Dokunmalar sürece ileti olarak gelir; olay işlevlerin
 sırayla çağrılır. Geri tuşu süreci önce `kapat()` ile kibarca, olmazsa zorla sonlandırır.
 Çalışan süreçler **Görevler** uygulamasında görünür.
 
@@ -53,7 +53,6 @@ okunur. `ad` yoksa dosya adı kullanılır.
 | `led` | `sistem.led` |
 | `bildirim` | `sistem.bildir` |
 | `wifi` | `wifi.durum` (yalnız okuma) |
-| `bluetooth` | `bluetooth.tara`, `suruyor`, `cihazlar` (yalnız yayınlar okunur) |
 
 `zaman.*`, `sistem.cikis`, `sistem.isik`, `sistem.bellek` ve `sistem.gunluk` izin istemez.
 
@@ -156,21 +155,21 @@ Her uygulamanın kendi klasörü vardır: `/daxen/uygulamalar/veri/<dosya adı>/
 | `sistem.bellek()` | Uygulamanın kalan belleği, bayt |
 | `sistem.gunluk(metin)` | Uygulamanın günlüğüne bir satır |
 
-## Wi-Fi ve Bluetooth (yalnız okuma)
+## Wi-Fi (yalnız okuma)
 
 | İşlev | Açıklama |
 | --- | --- |
 | `wifi.durum()` | `{ bagli, ag, sinyal, ip }` (bağlı değilse yalnız `bagli = false`) |
-| `bluetooth.tara([sn])` | Yakındaki BLE cihazlarını tarar (3–30 sn, varsayılan 10). Başlamazsa `nil, hata` |
-| `bluetooth.suruyor()` | Tarama sürüyor mu |
-| `bluetooth.cihazlar()` | `{ {ad, adres, sinyal, enguclu, uretici}, … }`, en güçlü sinyal önce, en fazla 30 |
+| `wifi.tara()` | Çevredeki erişim noktalarını tarar (ağ görevinde, birkaç saniye). Wi-Fi kapalıysa `nil, hata` |
+| `wifi.suruyor()` | Tarama sürüyor mu |
+| `wifi.aglar()` | `{ {ad, adres, sinyal, kanal}, … }`, en güçlü sinyal önce (gizli ağın adı boş) |
 
-Yalnızca cihazların herkese açık reklam paketleri okunur; hiçbir cihaza bağlanılmaz. Uzaklık
-verilmez (sinyal gücünden güvenilir uzaklık çıkmaz). Uygulama kapanınca tarama ve liste bırakılır.
+Yalnızca okunur; hiçbir ağa bağlanılmaz. Uzaklık verilmez (sinyal gücünden güvenilir uzaklık çıkmaz).
+Kart Bluetooth kullanmaz (Araçlar oturumunda Bluetooth yok); eski `bluetooth` izni yok sayılır.
 
 ## Sınırlar
 
-- Bellek: Bluetooth ve Wi-Fi açıkken boş belleğin bir kısmı, en çok 96 KB. Dolarsa `not enough memory` hatası görünür.
+- Bellek: boş belleğin bir kısmı, en çok 96 KB. Dolarsa `not enough memory` hatası görünür.
   Uygulama ancak 14 KB yığın ve en az 16 KB Lua belleği 18 KB tabanın üstünde boşsa açılır; aynı anda
   en çok 3 ağır iş çalışır ([bellek.md](bellek.md)).
 - Süreç yığını 14 KB; çok derin iç içe kod (48 düzeyden fazla) `C stack overflow` hatası verir.

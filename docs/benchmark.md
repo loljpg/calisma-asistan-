@@ -167,7 +167,7 @@ Sürümleri karşılaştırmak için:
 4. Karşılaştırılacak sayılar: işlemci testinde Mit/s ve hızlanma; ekran testinde Mpx/s; fraktal testinde
    tamamlanan kare, ortalama FPS ve ortalama Mit/s. Yol deterministik olduğu için aynı ayarlarla ilk N kare
    her sürümde aynı işi içerir; daha hızlı sürüm 60 sn'de daha çok kare tamamlar.
-5. Her ölçümü en az üç kez yinele, ortancayı al (Wi-Fi ve Bluetooth çekirdek 0'da kesinti yapar).
+5. Her ölçümü en az üç kez yinele, ortancayı al (Wi-Fi çekirdek 0'da kesinti yapar).
 
 ## Derleme ayarı
 

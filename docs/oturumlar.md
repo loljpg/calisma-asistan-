@@ -8,9 +8,10 @@ aynı belleğe sığmadığı için ikiye ayrıldı: her oturum yalnızca kendi 
 | --- | --- | --- |
 | Yazılım | `src/main.cpp` | `src/music/music_main.cpp` (`DX_MUSIC`) |
 | Ortak | YKS (plan, kronometre, soru sayacı, odak), oyunlar, Notlar, Yapılacaklar, Saat, Hesap makinesi, Dosyalar, Fotoğraflar, Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Görevler, Ayarlar | aynı uygulamalar, aynı kod |
-| Yalnızca burada | Wi-Fi, bulut, telefon (BLE), hava durumu, Piyasa, Ağ ve Bluetooth taraması, Terminal, Infinity testleri, Lua uygulamaları ve Mağaza, dosya aktarımı, güncelleme | **Müzik**: SD karttaki MP3'ler Bluetooth kulaklığa |
-| Bluetooth | BLE (telefon), kapatılabilir | klasik Bluetooth, yalnızca kulaklık |
+| Yalnızca burada | Wi-Fi, bulut, hava durumu, Piyasa, Ağ araçları, Terminal, Infinity testleri, Lua uygulamaları ve Mağaza, dosya aktarımı, güncelleme | **Müzik**: SD karttaki MP3'ler Bluetooth kulaklığa |
+| Bluetooth | yok (belleği öteki işlere kalır) | klasik Bluetooth, yalnızca kulaklık |
 | Wi-Fi | var, kapatılabilir (Ayarlar → Wi-Fi, güç simgesi) | yok |
+| Ayarlar → Oturum | öteki oturumun ekranı | aynı |
 
 Ortak olan her şey aynı yerde durur: ayarlar (NVS), SD karttaki notlar ve kayıtlar, YKS planının son
 hali, kronometre. Müzik oturumunda tutulan çalışma kayıtları SD karttaki kuyrukta bekler; Araçlar'a
@@ -70,7 +71,7 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
 
 ## Sınırlar
 
-- Müzik oturumunda Wi-Fi, bulut, telefon bildirimleri, hava durumu ve Piyasa yoktur.
+- Müzik oturumunda Wi-Fi, bulut, hava durumu ve Piyasa yoktur.
 - Müzik oturumunda kartın saati Araçlar'dan gelir. Kart elektriksiz kaldıktan sonra Araçlar saati
   Wi-Fi'den alır (en çok 10 sn bekler), sonra müziğe geçer; Wi-Fi yoksa müzik oturumu saatsiz açılır.
 - Müzik yazılımı ayrı güncellenmez; Araçlar'la aynı sürümdür.

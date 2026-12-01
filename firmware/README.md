@@ -4,24 +4,23 @@ ESP32-2432S028R ("Cheap Yellow Display") için küçük bir işletim sistemi. Ek
 kart, USB kablosu ve powerbank yeterli. SD kart isteğe bağlıdır ama notlar, kitaplar, fotoğraflar
 ve kendi uygulamaların için gerekir.
 
-<img src="onizleme.png" width="880" alt="Ekranların önizlemesi: açılış, ana ekran, uygulamalar, YKS, hava, saat, notlar, satranç, medya, kartlar, Lua uygulaması, ayarlar">
+<img src="onizleme.png" width="880" alt="Ekranların önizlemesi: açılış, ana ekran, uygulamalar, YKS, hava, saat, notlar, satranç, kartlar, Lua uygulaması, ayarlar">
 
 Tasarım: "Obsidian Silver". Siyah zemin, grafit paneller, gümüş yazılar, tek vurgu rengi çelik
-mavisi. Yazılar Inter, simgeler çizgi tabanlı ve vektörel. Ayarlar → Ekran → *Kapak rengini vurgu
-yap* açıksa telefonda çalan şarkının kapağı vurgu rengini belirler.
+mavisi. Yazılar Inter, simgeler çizgi tabanlı ve vektörel. Harf görüntüleri SD'deki varlık paketinden
+bir kez okunur, sonra bellekteki önbellekten çizilir.
 
 ## Oturumlar
 
 Kart açılışta iki oturumdan birini sorar (5 sn dokunmazsan son kullandığın açılır):
-**Araçlar** (bu belgedeki her şey: Wi-Fi, bulut, telefon, Piyasa, testler, Lua) ve **Müzik**
+**Araçlar** (bu belgedeki her şey: Wi-Fi, bulut, Piyasa, testler, Lua; Bluetooth yok) ve **Müzik**
 (SD karttaki şarkılar Bluetooth kulaklığa; YKS, oyunlar ve ortak uygulamalar da orada, Wi-Fi yok).
 İkisi aynı ayarları, notları ve kronometreyi paylaşır. Ayrıntılar: [docs/oturumlar.md](../docs/oturumlar.md).
 
 ## Ana ekran
 
-Üstte tarih ve sistem alanı: bildirim sayısı, Bluetooth, Wi-Fi ve arka planda süren işler
-(Aktarım, arka plandaki Lua uygulaması, ağ ya da Bluetooth taraması, kronometre, telefondaki
-medya). Ortada saat ve hava durumu, altında YKS'ye kalan
+Üstte tarih ve sistem alanı: Wi-Fi (müzik oturumunda kulaklık) ve arka planda süren işler
+(Aktarım, arka plandaki Lua uygulaması, ağ taraması, kronometre, odak, çalan müzik). Ortada saat ve hava durumu, altında YKS'ye kalan
 gün ve seri (alev), topuyla oynayan kedi, şimdiki ya da sıradaki oturum kartı ve alt çubuk:
 YKS, Notlar, Ayarlar, Uygulamalar.
 
@@ -33,10 +32,10 @@ yönetim komutları, 10 dk) ve ayar yedeği. Bulut girişi Google'ın kökleriyl
 saklanmaz. Ayrıntılar ve sınırlar: [docs/guvenlik.md](../docs/guvenlik.md).
 
 **Sistem menüsü:** her ekranda üst kenardan aşağı kaydır ya da ana ekranın durum çubuğuna dokun.
-Saat ve boş bellek; Wi-Fi, telefon, SD kart ve bulut kutucukları (dokununca ilgili ayar sayfası);
-parlaklık; son kullanılan dört uygulama (hızlı geçiş) ve arka planda süren işler; son bildirim
-(dokununca Bildirimler) ve yanında ekran görüntüsü (`/daxen/foto/ekran-*.bmp`); Terminal, Görevler ve
-onaylı yeniden başlatma. Yukarı kaydırınca, üst
+Saat ve boş bellek; Wi-Fi, oturum, SD kart ve bulut kutucukları (dokununca ilgili ayar sayfası ya da
+öteki oturumun ekranı); parlaklık; son kullanılan dört uygulama (hızlı geçiş) ve arka planda süren işler;
+kronometre (dokununca YKS) ve yanında ekran görüntüsü (`/daxen/foto/ekran-*.bmp`); Terminal, Görevler
+ve onaylı yeniden başlatma. Yukarı kaydırınca, üst
 satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygulama çalışmaya devam eder.
 
 ## Uygulamalar
@@ -46,13 +45,12 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **YKS** | Plan (dokun: tamamlandı, basılı tut: başlat / ertele), Sayaç (Pomodoro ve odak modu dahil, telefondaki sayaçla ortak), Soru (günlük çözülen soru, derse göre, hedef, son 14 gün), Özet (Çalışma serisi → son 12 haftanın ısı haritası) |
 | **Notlar** | Klavyeyle metin notu ve parmakla el yazısı notu (`/daxen/notlar`) |
 | **Dosyalar** | SD kart: aç, yeniden adlandır, kopyala, kes, yapıştır, sil, klasör oluştur |
-| **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Bluetooth (eşleşme; telefon kullanılmıyorsa tamamen kapatılabilir, belleği açılır), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı), Bulut hesabı, Depolama, Güncelleme, Sistem |
-| **Medya** | Telefonda çalan şarkıyı gösterir ve yönetir (kart ses çalmaz) |
-| **Bildirimler** | Telefondan gelen bildirimler |
+| **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı), Bulut hesabı, Depolama, Güncelleme, Sistem |
+| **Müzik** | Araçlar'da müzik oturumuna geçiş ekranı; müzik oturumunda SD'den Bluetooth kulaklığa çalar ([docs/oturumlar.md](../docs/oturumlar.md)) |
 | **Hesap Mak.** | Bilimsel hesap makinesi: işlem önceliği, parantez, trigonometri (derece/radyan), Ans |
 | **Saat** | Alarm (günler, erteleme), geri sayım, kronometre (turlar), dünya saatleri |
 | **Hava** | Şimdi, 24 saatlik grafik, 7 günlük tahmin, şehir arama (Open-Meteo) |
-| **Piyasa** | Döviz, altın (gram, ons, gümüş), borsa endeksleri (BIST 100/30, S&P 500, Nasdaq, DAX), kripto (BTC, ETH, SOL), TEFAS fonları (takip ettiklerin ve son 1 ay / 1 yılın en iyileri): fiyat, günlük değişim, gün içi eğri. Telefon bağlıysa telefondan, değilse Wi-Fi'den; geçit Vercel'de (`gateway/piyasa`). Ayrıntılar: [docs/piyasa.md](../docs/piyasa.md) |
+| **Piyasa** | Döviz, altın (gram, ons, gümüş), borsa endeksleri (BIST 100/30, S&P 500, Nasdaq, DAX), kripto (BTC, ETH, SOL), TEFAS fonları (takip ettiklerin ve son 1 ay / 1 yılın en iyileri): fiyat, günlük değişim, gün içi eğri. Wi-Fi'den; geçit Vercel'de (`gateway/piyasa`). Ayrıntılar: [docs/piyasa.md](../docs/piyasa.md) |
 | **Yapılacaklar** | Basit yapılacaklar listesi |
 | **Oyunlar** | Smaç (sapanla potadan potaya: geri çek, bırak; Mükemmel ve Bant bonusları, kayan potalar), Blok Patlat, Yılan, 2048, Mayın Tarlası, Sudoku, Satranç (3 zorluk); Kart oyunları: 21 (blackjack, sanal çip; ikiye katlama), Pişti (DAXEN'e karşı, 101'e kadar; DAXEN gördüğü kartları sayar), Klondike (dokun-taşı, geri al, Bitir) |
 | **Fotoğraflar** | SD'deki JPEG ve BMP resimleri (`/daxen/foto`, `/DCIM`, `/Resimler`, `/Pictures`) |
@@ -63,10 +61,10 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Mağaza** | Yazılımla gelen isteğe bağlı Lua uygulamaları (Deneme: net hesabı ve gelişim grafiği; Nefes: yönlendirmeli nefes; Mayın Tarlası; Pong). Varlık paketinde durur, flash'ta yer tutmaz; Kur / Güncelle, basılı tut: kaldır |
 | **Aktarım** | Tarayıcıdan SD karta dosya yükleme ve indirme (aynı Wi-Fi ağında, ekrandaki adresi aç ve ekrandaki 6 haneli kodla gir); sayfada ilerleme çubuğu, yükleme sürerken saat donmaz. Tarayıcıda metin dosyalarını düzenleme (`.txt`, `.md`, `.lua`, `.csv`, `.json`, `.ini`; 64 KB'a kadar, sistem klasörleri hariç), yeni metin dosyası, Yapılacaklar listesi (ekle, işaretle, sil) |
 | **Sistem** | Sürüm, çip, çalışma süresi, son açılış sebebi (önceki çökme kaydı varsa belirtilir), bellek (boş, en az, en büyük blok), Wi-Fi adresi ve sinyali |
-| **Görevler** | Çekirdeğin süreçleri: servisler ve görevler, işlemci payı, yığın, bellek; görevleri sonlandırma. Wi-Fi, TCP/IP ve Bluetooth sistem görevleri de görünür (yığın ve durum; işlemci payı ölçülemez, "—") |
-| **Ağ** | Bağlı Wi-Fi'nin ayrıntıları (sinyal, BSSID, kanal, adres, ağ geçidi, DNS) ve bağlantı testi (ağ geçidi, DNS, internet); çevredeki erişim noktalarının taranması (her BSSID ayrı, kanal, güvenlik); yakındaki Bluetooth cihazları (yalnız reklam paketleri: ad, adres türü, sinyal, üretici, servisler; dokununca ayrıntı) |
+| **Görevler** | Çekirdeğin süreçleri: servisler ve görevler, işlemci payı, yığın, bellek; görevleri sonlandırma. Wi-Fi ve TCP/IP sistem görevleri de görünür (yığın ve durum; işlemci payı ölçülemez, "—") |
+| **Ağ** | Bağlı Wi-Fi'nin ayrıntıları (sinyal, BSSID, kanal, adres, ağ geçidi, DNS) ve bağlantı testi (ağ geçidi, DNS, internet); çevredeki erişim noktalarının taranması (her BSSID ayrı, kanal, güvenlik) |
 | **Infinity** | Donanım kıyası (CYD Infinity Engine): kartta hesaplanan, sonsuz yakınlaşan Mandelbrot kümesi; iki işçi görev (iki çekirdek), hesap ve ekran aktarımı ayrı ölçülür. Maks. performans / Aşırı yük modları, karmaşıklık, yakınlaşma hızı, 5 palet, süre; canlı pano (FPS anlık/ort/en az/en çok, kare süresi, Mpx/s, Mit/s, bellek). Testler: işlemci (tek ve çift çekirdek; float, sabit nokta, double), ekran (doldurma, dikdörtgen, piksel, görüntü, kısmi), bellek (ayırma, yazma/okuma, doğrulama, parçalanma). Raporlar `/daxen/kiyas` ve seri porta. Ayrıntılar: [docs/benchmark.md](../docs/benchmark.md) |
-| **Terminal** | Kendi komut yorumlayıcısı (Linux değil): `help`, `sysinfo`, `memory`, `tasks`, `logs`, `storage`, `apps`, `app launch`, `wifi status/ip/saved/scan/ping/dns/tcp/traceroute/test`, `stop`, `bluetooth status/scan/devices/info`, `lua list/info/log/remove/stop`, `dev`, `backup`, `restore`, `logs clear`, `version`, `uptime`, `history`, `clear`, `reboot`. USB seri porttan da (115200) çalışır. Ayrıntılar: [docs/terminal.md](../docs/terminal.md) |
+| **Terminal** | Kendi komut yorumlayıcısı (Linux değil): `help`, `sysinfo`, `memory`, `tasks`, `logs`, `storage`, `apps`, `app launch`, `wifi status/ip/saved/scan/ping/dns/tcp/traceroute/test`, `stop`, `lua list/info/log/remove/stop`, `dev`, `backup`, `restore`, `logs clear`, `version`, `uptime`, `history`, `clear`, `reboot`. USB seri porttan da (115200) çalışır. Ayrıntılar: [docs/terminal.md](../docs/terminal.md) |
 
 **Kendi uygulamaların:** SD karttaki `/daxen/uygulamalar/*.lua` dosyaları Uygulamalar ekranında
 görünür. Her biri ayrı bir süreç olarak çalışır; `-- arkaplan: evet` diyen uygulama çıkınca da sürer.
@@ -83,11 +81,11 @@ hesap yaparken saat, dokunma ve alarmlar donmaz.
 | --- | --- | --- | --- |
 | dokunma | servis | 10 ms | Dokunmatik ve BOOT tuşu |
 | kabuk | servis | 16 ms | Ekran, pencereler, uygulamanın adımı |
-| bluetooth | servis | 10 ms | Telefondan gelenler |
+| veri | servis | 50 ms | Buluttan gelen kronometre ve plan |
 | saat | servis | 200 ms | Dakika işleri, Pomodoro, gece bakımı |
 | ışık | servis | 50 ms | RGB ışık ve ekran parlaklığı |
 | ağ | görev, çekirdek 0 | — | Wi-Fi, bulut, hava, güncelleme |
-| wifi, tcp/ip, bt-host, bt-denetleyici | sistem görevi | — | ESP-IDF ve NimBLE'nin kendi görevleri (yalnızca izlenir) |
+| wifi, tcp/ip | sistem görevi | — | ESP-IDF'in kendi görevleri (yalnızca izlenir) |
 | web | görev, çekirdek 1 | — | Aktarım ve hesap sayfası sunucusu, yalnızca o ekran açıkken (üstünde başka ekran açık kalırsa 10 dk istek gelmeyince kapanır) |
 | ağ-araç | görev, çekirdek 1 | — | Terminal ağ araçları (ping, dns, tcp, traceroute, test), iş bitince kapanır |
 | lua:… | görev, çekirdek 1 | — | Açık (ya da arka plandaki) Lua uygulaması |
@@ -97,12 +95,11 @@ Servisler çekirdek görevinde (öncelik 3) çalışır ve ekrana serbestçe çi
 vardır (öncelik 1), ekrana yalnızca ekran kilidiyle çizer. Sonlandırma işbirliklidir: süreç isteği
 görür ve kendisi çıkar, böylece yarım kalan SD yazması ya da tutulan bir kilit olmaz.
 
-Ağır işler (Lua, web sunucusu, ağ aracı, satranç motoru, Bluetooth taraması) başlamadan önce bellek
+Ağır işler (Lua, web sunucusu, ağ aracı, satranç motoru, kıyas testi) başlamadan önce bellek
 bekçisine sorar: 18 KB taban korunur, aynı anda en çok 3 ağır iş çalışır. Ayrıntı ve sayılar:
 [docs/bellek.md](../docs/bellek.md).
 
-**Odak modu** (YKS → Sayaç): telefondan gelen bildirimler afiş olarak çıkmaz (Bildirimler'de durur),
-Oyunlar açılmaz; 3 saat sonra kendiliğinden biter. Sistem alanında "Odak" görünür.
+**Odak modu** (YKS → Sayaç): Oyunlar açılmaz; 3 saat sonra kendiliğinden biter. Sistem alanında "Odak" görünür.
 
 **Soru sayacı** (YKS → Soru): +1/+5/+10/+20 ve −1 düzeltme; ders seçici (kronometredeki ders varsayılan).
 Sayılar NVS'de; her değişiklik birkaç saniye sonra `soru` olayı olarak buluta ve SD'deki kalıcı kayda
@@ -116,8 +113,8 @@ kitaplık, karışık/tekrar, kulaklık tuşları). İlk geçişte kart müzik y
 indirir ve SD'ye saklar. Ayrıntılar: [docs/oturumlar.md](../docs/oturumlar.md).
 
 Kartın hoparlörü kullanılmaz: `SPEAK` soketindeki yükseltecin girişi (GPIO26) açılışta LOW tutulur,
-takılı bir hoparlör vızıldamaz. Eski müzik modülünün SD'de kalan dosyası (`/daxen/sys/muzik-*.bin`)
-artık kullanılmaz; bir kez "silinsin mi?" diye sorulur.
+takılı bir hoparlör vızıldamaz. Eski müzik modülünün SD'de kalmış olabilecek dosyası
+(`/daxen/sys/muzik-*.bin`) artık kullanılmaz; Dosyalar'dan silinebilir.
 
 ## İlk yükleme (telefondan, OTG ile)
 
@@ -148,7 +145,6 @@ USB-C → USB-A OTG çevirici takıp normal kablo bağla. Powerbank'te de USB-A 
    klavyeyle yaz. Eski yazılımda kaydedilmiş ağ otomatik alınır.
 3. **Bulut hesabı:** Ayarlar → Bulut hesabı. Alanları ekran klavyesiyle doldurabilir ya da
    *Tarayıcıdan gir*'e basıp telefonda ekrandaki adresi açabilirsin.
-   Telefonla Bluetooth üzerinden eşleşiyorsan bu adım gerekmez.
 
 **BOOT tuşu:** kısa bas → ana ekran, 2 saniye → Ayarlar, 6 saniye → Wi-Fi ayarları.
 
@@ -164,7 +160,7 @@ Otomatik parlaklık ortam ışığına göre ayarlar; sensör ters çalışıyor
 
 ## Güncellemeler
 
-Kart her açılışta, Bluetooth başlamadan önce GitHub'daki en yeni **fw-v…** sürümünü denetler,
+Kart her açılışta, bulut akışı açılmadan önce GitHub'daki en yeni **fw-v…** sürümünü denetler,
 varsa indirip kurar. Her gece 04:00–04:30 arasında, kimse kullanmıyorsa kendini yeniden başlatır.
 Ayarlar → Güncelleme → *Güncellemeyi denetle* hemen denetler. Yeni sürüm açıldıktan 45 saniye sonra
 sağlam sayılır; daha önce çökerse kart eski sürüme döner.
@@ -202,17 +198,17 @@ inene kadar ya da SD kart yokken ekran yerleşik yazıyla çalışır (ç → c,
 | `/daxen/sys/` | Sistem dosyaları; `varlik.bin` yazı tipleri, logo, Lua dosyaları; `gunluk.txt` sistem günlüğü (32 KB'ta `gunluk.1.txt`'ye döner) |
 | `/daxen/gizli/` | Gizli özelliklerin açıldığı yer ([docs/gizli.md](../docs/gizli.md)) |
 
-## Telefonla eşleşme
+## Telefondaki uygulamayla
 
-Bluetooth: [docs/bluetooth.md](../docs/bluetooth.md). Bulut (Firebase): [docs/firebase.md](../docs/firebase.md).
-Bluetooth bağlıyken Wi-Fi gerekmez: plan, tikler, sayaç, saat, bildirimler ve medya telefondan gelir.
+Plan, tikler ve sayaç bulut üzerinden gider gelir (Firebase): [docs/firebase.md](../docs/firebase.md).
+Kart telefona Bluetooth'la bağlanmaz.
 
 ## Geliştirme notları
 
 - PlatformIO, `espressif32@6.9.0` (Arduino core 2.0.x).
-  Ortamlar: `cyd` (ILI9341) ve `cyd_st7789`.
+  Ortamlar: `cyd` (ILI9341), `cyd_st7789` ve müzik oturumu için `muzik_cyd`, `muzik_cyd_st7789`.
 - `src/main.cpp` açılış ve çekirdek servislerinin kaydı; `src/sys/` sistem katmanı (kalıcı ayarlar,
-  SD kart, ağ ve bulut, Bluetooth, web sunucusu, ışıklar, sistem hizmetleri);
+  SD kart, ağ ve bulut, web sunucusu, ışıklar, sistem hizmetleri, oturumlar);
   `src/os/kernel.h` zamanlayıcı kesmesi ve süreç zamanlayıcı; `src/daxen.h` arayüzü toplar:
   `core/` ortak durum ve yardımcılar, `ui/` tasarım sistemi (renkler, simgeler, bileşenler, klavye),
   `os/` çekirdek ve kabuk (ana ekran, başlatıcı, dokunma), `apps/` uygulamalar. Yeni uygulama: `apps/` altına

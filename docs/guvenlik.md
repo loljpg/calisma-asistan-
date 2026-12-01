@@ -16,7 +16,7 @@ Sayaç NVS'de durur; kartı yeniden başlatmak beklemeyi sıfırlamaz.
 
 | Seviye | Nasıl | Neler |
 | --- | --- | --- |
-| Kullanıcı | Her zaman | Bütün uygulamalar; Terminal'in bilgi, ağ, Bluetooth ve `lua list/info/log` komutları, `backup` |
+| Kullanıcı | Her zaman | Bütün uygulamalar; Terminal'in bilgi, ağ ve `lua list/info/log` komutları, `backup` |
 | Geliştirici | PIN'le (Ayarlar → Güvenlik ya da Terminal'de `dev`), 10 dk | Ek olarak `lua remove`, `lua stop`, `logs clear`, `restore` |
 
 Geliştirici seviyesi 10 dk sonra, `dev off` ile ya da ekran kilitlenince kapanır. Seri porttan
@@ -29,7 +29,7 @@ Ayarlar → Güvenlik → Ekran kilidi (PIN gerekir). Açılışta ve 5 dk dokun
 kilitlenir: saat ve hava görünür, durum çubuğunda kilit simgesi çıkar, her dokunuş ve BOOT
 önce PIN ister. Çalan alarm kilitliyken de ertelenip kapatılabilir.
 
-Kilit yalnızca ekranı korur: telefonun Bluetooth bağlantısı ve USB seri port çalışmaya devam eder.
+Kilit yalnızca ekranı korur: bulut eşitlemesi ve USB seri port çalışmaya devam eder.
 
 ## Bulut (Firebase)
 

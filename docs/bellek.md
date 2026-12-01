@@ -1,13 +1,13 @@
 # DAXEN VANE · bellek bütçesi
 
-ESP32'nin 320 KB'lık belleğinin bir kısmını ESP-IDF, Wi-Fi ve Bluetooth yığınları alır; kalanı
+ESP32'nin 320 KB'lık belleğinin bir kısmını ESP-IDF ve Wi-Fi yığını alır; kalanı
 yazılımla paylaşılır. Bu belge kalanın nasıl bölündüğünü ve ağır işlerin hangi kuralla başladığını
 anlatır. Kartta gerçek değerler Terminal'de `memory` ve `tasks`, Görevler uygulamasında ve
 Ayarlar → Sistem'de görünür.
 
 ## Taban
 
-Boş bellek hiçbir işle **18 KB**'ın altına inmez. Bu pay Wi-Fi'nin ve Bluetooth'un anlık
+Boş bellek hiçbir işle **18 KB**'ın altına inmez. Bu pay Wi-Fi'nin anlık
 ayırmalarına, ekrana ve günlüğe kalır. Açılıştan beri en düşük değer `memory` komutunda tabanla
 karşılaştırılır; her 1 KB düşüşte günlüğe yazılır (`/daxen/sys/gunluk.txt`, etiket `bellek`).
 
@@ -15,11 +15,12 @@ karşılaştırılır; her 1 KB düşüşte günlüğe yazılır (`/daxen/sys/gu
 
 | Ne | Boy | Not |
 | --- | --- | --- |
-| Durağan değişkenler (.data + .bss) | 67 KB | ESP-IDF, Wi-Fi, NimBLE ve yazılım birlikte |
+| Durağan değişkenler (.data + .bss) | ~63 KB | ESP-IDF, Wi-Fi ve yazılım birlikte (Bluetooth yok; yerel derlemede 64,6 KB, önce 74,1 KB) |
 | Çekirdek görevi (arayüz, servisler) | 8 KB yığın | Arduino döngü görevi |
 | Ağ görevi | 12 KB yığın | Şifreli bağlantı el sıkışması burada (açılıştaki güncelleme denetimi dahil; ölçülen 6,4 KB) |
 | Ara bellek (büyük rakamlar, kedi) | 6,9 KB | 4 bit, 16 renkli palet; 16 bit olsaydı 27,5 KB |
-| Yazı tiplerinin karakter dizinleri | yaklaşık 4 KB | İlk kullanımda; harf görüntüleri SD'den okunur |
+| Yazı tiplerinin karakter dizinleri | yaklaşık 4 KB | İlk kullanımda |
+| Glif önbelleği | 16 KB + 4 KB dizin (müzik oturumunda 8 KB) | Harf görüntüleri SD'den bir kez okunur, sonra buradan; dolunca en eskilerin üstüne yazılır (`ui/font.h`) |
 | Günlük halkası | 2 KB | Son satırlar, SD yokken de |
 
 Yazı tipleri, logo ve Lua dosyaları yazılıma gömülü değildir; SD karttaki varlık paketinden
@@ -38,17 +39,14 @@ Kendi yığını ya da büyük tamponu olan işler başlamadan önce bellek bek�
 | Web sunucusu (Aktarım) | 10 KB yığın + 4 KB tampon + 4 KB sunucu | 10 KB | Aktarım açılırken |
 | Ağ aracı (ping, dns, tcp, traceroute, test) | 6 KB yığın | 6 KB | Komut verilince, iş bitince kapanır |
 | Satranç motoru | 10 KB yığın | 10 KB | Yalnızca kart düşünürken |
-| Bluetooth taraması | cihaz listesi | liste boyu | Tarama başlarken |
-| Kıyas testi (Infinity) | 4 × 5 KB bant + 2 × 3 KB işçi yığını (yetmezse 4 × 2,5 KB, sonra 2 × 2,5 KB; iki işçi hep önce, tek işçi en son) + test sürerken 3,5 KB glif önbelleği | 5 KB | Görüntü hesaplanırken ve test sürerken; boştayken hepsi geri verilir. Başlarken bulut akışı bırakılır, en iyi düzen sığana dek en çok 3 sn beklenir |
+| Kıyas testi (Infinity) | 4 × 5 KB bant + 2 × 3 KB işçi yığını (yetmezse 4 × 2,5 KB, sonra 2 × 2,5 KB; iki işçi hep önce, tek işçi en son) | 5 KB | Görüntü hesaplanırken ve test sürerken; boştayken hepsi geri verilir. Başlarken bulut akışı bırakılır, en iyi düzen sığana dek en çok 3 sn beklenir |
 
-## Bluetooth kapalıyken
+## Bluetooth yok
 
-**Ayarlar → Bluetooth → Bluetooth** kapatılınca kart yeniden başlar ve Bluetooth hiç başlamaz:
-denetleyiciye açılışta ayrılan bölge (`esp_bt_controller_mem_release`) yığına katılır, NimBLE
-yığını ve 16 KB'lık gelen veri tamponu da ayrılmaz. Kaç KB açıldığı Sistem günlüğüne yazılır
-("bellek: Bluetooth kapalı: … KB geri alındı"). Kapalıyken telefon bağlanamaz, Bluetooth
-taraması (Ağ, Terminal, Lua) "Bluetooth kapalı" der. Telefon kullanmayan için önerilir: Piyasa'nın
-Wi-Fi'den şifreli bağlantısı ancak böyle rahat sığar. Geri açmak da yeniden başlatır.
+Araçlar oturumunda Bluetooth hiç yoktur (kulaklık müzik oturumunda). Arduino, Bluetooth'u kullanan
+bir kod olmadığını görüp denetleyiciye ayrılan bölgeyi açılışta yığına katar; NimBLE yığını ve gelen
+veri tamponu da yok. Açılışın sonunda boş bellek ve en büyük blok günlüğe yazılır ("bellek: açılış
+bitti: …").
 
 ## Wi-Fi kapalıyken
 
@@ -59,9 +57,9 @@ oturumunun ilk indirmesi çalışmaz. Kayıtlı ağlar silinmez; geri açmak da 
 
 ## Müzik oturumu
 
-Müzik oturumu ayrı bir yazılımdır ([oturumlar.md](oturumlar.md)): Wi-Fi, NimBLE, web sunucusu ve Lua
-yoktur; klasik Bluetooth (Bluedroid, A2DP) ile MP3 çözücü vardır. Yerel derlemede (ST7789, 30.11.2026)
-yazılım 1.506.181 B (yuvanın %76'sı), durağan değişkenler 55 KB.
+Müzik oturumu ayrı bir yazılımdır ([oturumlar.md](oturumlar.md)): Wi-Fi, web sunucusu ve Lua
+yoktur; klasik Bluetooth (Bluedroid, A2DP) ile MP3 çözücü vardır. Yerel derlemede (ST7789, 01.12.2026)
+yazılım ~1,51 MB (yuvanın %77'si), durağan değişkenler 55 KB.
 
 | Ne | Boy | Not |
 | --- | --- | --- |
@@ -78,7 +76,7 @@ Ağır iş sayılmayanlar (kendi yığını yok, kısa ve küçük):
 | Ne | Bellek | Not |
 | --- | --- | --- |
 | Piyasa ekranı | ~5 KB (ayrıştırılmış kalemler) + okurken ~4 KB metin | Yalnızca ekran açıkken; kapanınca bırakılır. Son yanıt SD'de |
-| Piyasa, Wi-Fi'den sorma | şifreli bağlantı ~40 KB, birkaç saniye | Telefon bağlıyken hiç açılmaz (telefon sorar). Bellek yetmiyorsa bulutun canlı akışı kapatılır; ağır bir iş varsa sorulmaz ([piyasa.md](piyasa.md)) |
+| Piyasa, Wi-Fi'den sorma | şifreli bağlantı ~40 KB, birkaç saniye | Bellek yetmiyorsa bulutun canlı akışı kapatılır; ağır bir iş varsa sorulmaz ([piyasa.md](piyasa.md)) |
 | Kart oyunları | Klondike'ın geri alma kaydı ~2,5 KB | Oyun açıkken |
 
 Kurallar:
@@ -103,9 +101,7 @@ Kurallar:
   listelerini bellekten atar; açılınca yeniden okur.
 - **Ağ aracı:** iş bitince süreç kapanır.
 - **Satranç motoru:** hamle bulununca süreç kapanır.
-- **Bluetooth taraması:** kullanılmayan cihaz listesi bırakılır.
 - **Gizli özellikler** ([gizli.md](gizli.md)): hiçbiri arka planda çalışmaz; çıkınca kapanır.
-- **Telefon Bluetooth'la bağlıyken** bulutun canlı akışı kapatılır; plan ve sayaç telefondan gelir.
 
 ## Yığın boyları
 
