@@ -76,7 +76,6 @@ static void cSysinfo(const std::vector<String>& a, CmdOut& o) {
   o.kv("Bellek", tlKB(sysHeapFree()) + " boş · en az " + tlKB(sysHeapMin()) + " · blok " + tlKB(sysHeapMaxAlloc()));
   o.kv("SD kart", sdOk ? "takılı" : "yok");
   o.kv("Wi-Fi", wifiConnected() ? wifiSsid() + " · " + wifiIp() + " · " + String(wifiRssi()) + " dBm" : String("bağlı değil"));
-  o.kv("Bluetooth", bleLinked ? "telefon bağlı" : (bleHasToken ? "eşleşmiş, bağlı değil" : "eşleşme yok"));
   o.kv("Çekirdek 1 yükü", tmPct(kLoad10));
 }
 
@@ -100,7 +99,7 @@ static void cTasks(const std::vector<String>&, CmdOut& o) {
 static void cApps(const std::vector<String>&, CmdOut& o) {
   o.add("Yerleşik:");
   String line = " ";
-  for (int i = 0; i < appTableCount(); i++) {
+  for (int i = 0; i < AID_PLAYER; i++) {  // AID_PLAYER: Araçlar'da Müzik ekranının eşi
     line += String(" ") + appTable()[i]->label;
     if (line.length() > 44) {
       o.add(line);
@@ -115,7 +114,7 @@ static void cApps(const std::vector<String>&, CmdOut& o) {
 
 static void cAppLaunch(const std::vector<String>& a, CmdOut& o) {
   String want = trLower(a[0]);
-  for (int i = 0; i < appTableCount(); i++)
+  for (int i = 0; i < AID_PLAYER; i++)
     if (trLower(appTable()[i]->label) == want || trLower(appTable()[i]->name) == want) {
       o.add("Açılıyor: " + String(appTable()[i]->label));
       appOpen(appTable()[i]);
@@ -213,61 +212,12 @@ static void cWifiTcp(const std::vector<String>& a, CmdOut& o) {
 static void cWifiTrace(const std::vector<String>& a, CmdOut& o) { tlStartJob(ND_TRACE, a[0], 0, o); }
 static void cWifiTest(const std::vector<String>&, CmdOut& o) { tlStartJob(ND_TEST, "", 0, o); }
 static void cStop(const std::vector<String>&, CmdOut& o) {
-  if (!ndBusy() && !bsBusy()) {
-    o.add("Süren ağ ya da Bluetooth işi yok");
+  if (!ndBusy()) {
+    o.add("Süren ağ işi yok");
     return;
   }
-  if (ndBusy()) ndCancel();
-  if (bsBusy()) bsStop();
+  ndCancel();
   o.add("Durduruluyor…");
-}
-
-static void cBtStatus(const std::vector<String>&, CmdOut& o) { bsInfo(o.lines); }
-
-static bool tlBtSerial = false;  // Bluetooth taraması seri porttan mı başlatıldı
-static void tlBtList(std::vector<String>& o) {
-  int n = bsCount();
-  uint32_t pk;
-  uint16_t dr;
-  bsStats(pk, dr);
-  if (!n) {
-    o.push_back(bsBusy() ? "Henüz cihaz yok" : "Liste boş (önce: bluetooth scan)");
-    return;
-  }
-  blePush(o, "%d cihaz, %u paket (en güçlü sinyal önce):", n, (unsigned)pk);
-  BleDev d[4];
-  for (int i = 0; i < n; i += 4) {
-    int got = bsGet(i, d, 4);
-    for (int k = 0; k < got; k++) o.push_back("  " + bleRow(i + k + 1, d[k]));
-  }
-  if (dr) blePush(o, "  Liste dolu: %u zayıf cihaz alınmadı", (unsigned)dr);
-  o.push_back("Ayrıntı: bluetooth info <no>");
-}
-
-static void cBtScan(const std::vector<String>& a, CmdOut& o) {
-  int s = a.size() ? a[0].toInt() : 10;
-  if (s < 3 || s > 30) {
-    o.add("Süre 3–30 sn olmalı");
-    return;
-  }
-  if (!bsStart(s * 1000UL, true)) {
-    o.add(bsError());
-    return;
-  }
-  tlBtSerial = tlFromSerial;
-  blePush(o.lines, "Taranıyor (%d sn). %s", s, BLE_ONLY_ADS);
-}
-
-static void cBtDevices(const std::vector<String>&, CmdOut& o) { tlBtList(o.lines); }
-
-static void cBtInfo(const std::vector<String>& a, CmdOut& o) {
-  BleDev d;
-  int no = a[0].toInt();
-  if (no < 1 || bsGet(no - 1, &d, 1) != 1) {
-    o.add("Listede böyle bir cihaz yok (liste: bluetooth devices)");
-    return;
-  }
-  bleDetail(d, millis(), o.lines);
 }
 
 // --- Güvenlik ---
@@ -278,7 +228,7 @@ static void cDev(const std::vector<String>& a, CmdOut& o) {
     return;
   }
   if (authLevel() == CL_DEV) {
-    blePush(o.lines, "Geliştirici seviyesi açık (%u dk kaldı). Kapatmak: dev off", (unsigned)authDevLeftMin());
+    pushf(o.lines, "Geliştirici seviyesi açık (%u dk kaldı). Kapatmak: dev off", (unsigned)authDevLeftMin());
     return;
   }
   if (!authHasPin()) {
@@ -286,7 +236,7 @@ static void cDev(const std::vector<String>& a, CmdOut& o) {
     return;
   }
   if (authWaitSec()) {
-    blePush(o.lines, "Çok fazla yanlış PIN: %u sn bekle", (unsigned)authWaitSec());
+    pushf(o.lines, "Çok fazla yanlış PIN: %u sn bekle", (unsigned)authWaitSec());
     return;
   }
   o.add("PIN'i kartın ekranında gir (seri porta yazılmaz)");
@@ -382,7 +332,7 @@ static void cLuaList(const std::vector<String>&, CmdOut& o) {
   if (!n) o.add(sdOk ? "Lua uygulaması yok" : "SD kart takılı değil");
   for (int i = 0; i < n; i++) {
     const LuaAppInfo& x = luaApps[i];
-    blePush(o.lines, "%s%s%s · %s · %s", x.name.c_str(), x.ver.length() ? " " : "", x.ver.c_str(), luaPermText(x.perm).c_str(),
+    pushf(o.lines, "%s%s%s · %s · %s", x.name.c_str(), x.ver.length() ? " " : "", x.ver.c_str(), luaPermText(x.perm).c_str(),
             luaApproval(x.path) == luaWant(x) ? "onaylı" : "onay bekliyor");
   }
 }
@@ -448,11 +398,7 @@ static const Cmd TL_CMDS[] = {
     {"wifi", "tcp", CL_USER, 2, 2, cWifiTcp, "<adres> <port>", "TCP bağlantı testi"},
     {"wifi", "traceroute", CL_USER, 1, 1, cWifiTrace, "<adres>", "yol üzerindeki yönlendiriciler"},
     {"wifi", "test", CL_USER, 0, 0, cWifiTest, "", "ağ geçidi, DNS ve internet testi"},
-    {"stop", nullptr, CL_USER, 0, 0, cStop, "", "süren ağ ya da Bluetooth işini durdurur"},
-    {"bluetooth", "status", CL_USER, 0, 0, cBtStatus, "", "telefon, kartın adresi, tarama"},
-    {"bluetooth", "scan", CL_USER, 0, 1, cBtScan, "[sn]", "yakındaki BLE cihazları"},
-    {"bluetooth", "devices", CL_USER, 0, 0, cBtDevices, "", "son taramanın listesi"},
-    {"bluetooth", "info", CL_USER, 1, 1, cBtInfo, "<no>", "cihazın ayrıntıları"},
+    {"stop", nullptr, CL_USER, 0, 0, cStop, "", "süren ağ işini durdurur"},
     {"dev", nullptr, CL_USER, 0, 1, cDev, "[off]", "geliştirici seviyesi (PIN, 10 dk)"},
     {"ghost", nullptr, CL_USER, 0, 0, cGhost, "", ""},
     {"radar", nullptr, CL_USER, 0, 0, cRadar, "", ""},
@@ -576,7 +522,6 @@ static void tlTick() {
   at = millis();
   std::vector<String> l;
   if (!ndToSerial) ndDrain(l);
-  if (!tlBtSerial && bsTakeDone()) tlBtList(l);
   if (l.empty()) return;
   for (auto& s : l) tlAppend(s, false);
   tlTop = 0;
@@ -594,7 +539,6 @@ static void tlSwipe(int dir) {
 static void tlClose() {
   tlVisible = false;
   if (!ndToSerial) ndCancel();  // ekrandan başlatılan ağ işi ekranla biter
-  if (!tlBtSerial) bsRelease(true);
   tlOut.clear();
   tlOut.shrink_to_fit();
 }
@@ -622,7 +566,6 @@ static void termSerialPoll() {
   }
   std::vector<String> l;
   if (ndToSerial) ndDrain(l);
-  if (tlBtSerial && bsTakeDone()) tlBtList(l);
   for (auto& s : l) Serial.println(s);
 #endif
 }

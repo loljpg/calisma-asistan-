@@ -11,7 +11,7 @@ Dosyanın ilk satırları uygulamanın adını ve simgesini söyler:
   -- arkaplan: evet      (isteğe bağlı: çıkınca kapanmaz, arka planda sürer)
 
 İzinler: ekran (çizim), dosya (yalnız kendi klasörü, ayar dahil), led, bildirim,
-wifi ve bluetooth (yalnız okuma). İlk açılışta izinler sorulur; dosya değişirse yeniden.
+wifi (yalnız okuma). İlk açılışta izinler sorulur; dosya değişirse yeniden.
 "-- izin:" satırı olmayan eski uygulamalar ekran, dosya, led ve bildirimi tek onayla alır.
 İzni olmayan işlev "izin yok: led" hatası verir. Hatalar uygulamanın günlüğüne yazılır
 (uygulamalar/veri/<dosya adı>/gunluk.txt). Uygulamaya uzun basınca: bilgi, günlük, kaldır.
@@ -66,10 +66,10 @@ Dosyalar yalnızca uygulamanın kendi klasöründedir (uygulamalar/veri/<dosya a
   sistem.gunluk(metin)       uygulamanın günlüğüne bir satır
 
   wifi.durum()               { bagli, ag, sinyal, ip }                      (izin: wifi)
-  bluetooth.tara([sn])       yakındaki cihazları tara, 3-30 sn             (izin: bluetooth)
-  bluetooth.suruyor()        tarama sürüyor mu
-  bluetooth.cihazlar()       { {ad, adres, sinyal, enguclu, uretici}, ... } en güçlü önce
-                             yalnız yayınlar okunur; uzaklık verilmez
+  wifi.tara()                çevredeki erişim noktalarını tara (birkaç sn)
+  wifi.suruyor()             tarama sürüyor mu
+  wifi.aglar()               { {ad, adres, sinyal, kanal}, ... } en güçlü önce
+                             yalnız okunur, hiçbir ağa bağlanılmaz
 
 Lua'nın string, table, math, utf8 ve coroutine kitaplıkları vardır (io ve os yok).
 load() yalnızca metin kabul eder (derlenmiş Lua kodu yüklenmez).

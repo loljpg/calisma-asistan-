@@ -10,7 +10,6 @@
 #include "core/log.h"
 #include "core/auth.h"
 #include "core/netcalc.h"
-#include "core/blecalc.h"
 #include "core/miniscan.h"
 #include "ui/theme.h"
 #include "ui/icons.h"
@@ -28,9 +27,6 @@
 // onların yerine "Araçlar" ekranı açılır (apps/session.h). Ayrıntı: docs/oturumlar.md.
 #include "apps/yks.h"
 #include "apps/settings.h"
-#ifndef DX_MUSIC
-#include "apps/phone.h"
-#endif
 #include "apps/files.h"
 #include "apps/games.h"
 #ifndef DX_MUSIC

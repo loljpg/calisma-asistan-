@@ -33,7 +33,7 @@ static float smAx = 0, smAy = -1, smPow = 0;              // nişan yönü (biri
 static float smDots[SM_DOTS][2];
 static int smNDots = 0;
 static SmState smSt = SM_READY;
-static uint32_t smScore = 0, smBest = 0, smLast = 0, smLaunchAt = 0, smSetAt = 0;
+static uint32_t smScore = 0, smBest = 0, smLaunchAt = 0, smSetAt = 0;
 static int smPerfect = 0;
 static bool smRimHit = false, smWall = false, smScored = false, smLoaded = false, smStarted = false;
 static int smTx, smTy;  // dokunmanın başladığı yer
@@ -315,7 +315,7 @@ static void smOver() {
 
 static void smStep(float dt) {
   smVy += SM_G * dt;
-  float px = smBx, py = smBy;
+  float py = smBy;
   smBx += smVx * dt, smBy += smVy * dt;
   smSpin += smVx * dt * 0.08f;
   if (smBx < SM_R) smBx = SM_R, smVx = -smVx * 0.85f, smWall = true;

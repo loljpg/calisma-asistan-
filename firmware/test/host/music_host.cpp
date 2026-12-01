@@ -25,8 +25,8 @@ static void testLauncher() {
   group("Müzik oturumu: uygulamalar");
   CHECK(SS_SELF == SS_MUSIC && !strcmp(APP_SESSION.label, "Araçlar"));
   const App* const* at = appTable();
-  CHECK(appTableCount() == AID_COUNT && at[AID_MEDIA] == &APP_PLAYER && at[AID_SESSION] == &APP_SESSION);
-  for (uint8_t id : {AID_TERMINAL, AID_NETWORK, AID_TRANSFER, AID_NOTIFS, AID_WEATHER, AID_STORE, AID_BENCH, AID_MARKET})
+  CHECK(appTableCount() == AID_COUNT && at[AID_PLAYER] == &APP_PLAYER && at[AID_SESSION] == &APP_SESSION);
+  for (uint8_t id : {AID_TERMINAL, AID_NETWORK, AID_TRANSFER, AID_WEATHER, AID_STORE, AID_BENCH, AID_MARKET})
     CHECK(at[id] == &APP_SESSION);  // Wi-Fi'li ve telefonlu olanların yerinde "Araçlar"
   for (uint8_t id : {AID_YKS, AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK, AID_SETTINGS}) CHECK(at[id] && at[id] != &APP_SESSION);
   // Başlatıcı: her uygulama bir kez, "Araçlar" en sonda
@@ -178,7 +178,7 @@ static void testScreens() {
   plDurMs = 245000;
   plBaseMs = 92000;
   plFrames = 0;
-  openApp(AID_MEDIA);
+  openApp(AID_PLAYER);
   CHECK(curApp == &APP_PLAYER);
   shot("m12-muzik-caliyor");
   tap(160, 170);  // duraklat
@@ -219,7 +219,7 @@ static void testScreens() {
   a2dp.conn = false;
   plTick();
   CHECK(!plPlaying && plWant);
-  openApp(AID_MEDIA);
+  openApp(AID_PLAYER);
   shot("m16-muzik-kulaklik-yok");
   a2dp.conn = true;
   plTick();
@@ -266,7 +266,6 @@ static void testScreens() {
 
 int main() {
   setupState();
-  bleLinked = bleHasToken = false;  // müzik oturumunda telefon yok
   cloudOk = false;
   testLauncher();
   testPlayer();

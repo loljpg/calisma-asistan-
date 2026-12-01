@@ -59,7 +59,7 @@ static std::vector<String> drList;
 static String drPath;
 static uint8_t drColor = 1, drSize = 3, drTool = DT_PEN, drDrawTool = DT_PEN, drPanel = 0;  // panel: 1 araç, 2 renk
 static bool drEditing = false, drDirty = false, drMirror = false, drStab = true, drDown = false, drSizeDrag = false;
-static int drPage = 0, drLx, drLy, drAx, drAy, drBx, drBy, drEraseOp = -1;
+static int drPage = 0, drLx, drLy, drAx, drAy, drEraseOp = -1;
 static float drFx, drFy;
 static uint32_t drMoveAt = 0, drEditAt = 0;
 static int drPrev[4];

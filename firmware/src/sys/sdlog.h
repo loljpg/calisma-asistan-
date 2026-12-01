@@ -18,12 +18,15 @@ static SPIClass sdSPI(VSPI);
 
 // Aynı anda açık dosya sınırı 5: biri varlık paketi (sürekli açık, ui/font.h), dördü günlük, yükleme,
 // Lua ve uygulamalar için (her yuva yaklaşık 550 bayt bellek ayırır).
+// Hız: SD yuvası VSPI'nin kendi bacaklarında (kısa yol): 20 MHz (80/4) denenir, olmazsa 10, sonra 4 MHz.
+// Eski müzik modülü aynı kartta 25 MHz'te çalışıyordu.
 static bool sdBegin() {
   sdSPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
-  bool ok = SD.begin(SD_CS, sdSPI, 10000000, "/sd", 5);
-  if (!ok) {
+  bool ok = false;
+  for (uint32_t hz : {20000000u, 10000000u, 4000000u}) {
+    ok = SD.begin(SD_CS, sdSPI, hz, "/sd", 5);
+    if (ok) break;
     SD.end();
-    ok = SD.begin(SD_CS, sdSPI, 4000000, "/sd", 5);
   }
   if (!ok || SD.cardType() == CARD_NONE) {
     SD.end();

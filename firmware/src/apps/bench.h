@@ -31,7 +31,6 @@ static const int BN_VH[2] = {176, 112};  // fraktal yüksekliği: tam ekran, pan
 static const int BN_NSLOT = 4, BN_STACK = 3072, BN_SEG = 32, BN_BALLN = 64;
 static const uint16_t BN_TICK_MS = 4;  // hesap sürerken kabuk turu (normalde 16 ms)
 static const uint16_t BN_ACC = rgbn(0x2E, 0xD3, 0xE0);  // tek vurgu: turkuaz
-static const uint16_t BN_WARN = rgbn(0xE0, 0x8A, 0x3C);
 
 // --- Ayarlar (NVS "bench") ---
 struct BnCfg {
@@ -419,7 +418,6 @@ static void bnRelease() {
   for (int i = 0; i < B->nBall; i++) free(B->ball[i]);
   B->nBall = 0;
   bnFreeSlots();
-  fontCacheOff();
   kSetPeriod("kabuk", 0);
   netHold &= ~HOLD_BENCH;
 }
@@ -587,8 +585,6 @@ static void bnStartNow() {
   r.lastFrame = micros();
   r.freeStart = sysHeapFree();
   r.workers = c.wmax, r.slots = c.nSlot, r.bh = c.bh;
-  // Pano rakamları her yenilemede SD'den okunmasın (glif önbelleği, ~3 KB; tabana 10 KB pay kalırsa)
-  if (sysHeapFree() > MEM_FLOOR + 10 * 1024 + 3072) fontCacheOn(2560);
   kSetPeriod("kabuk", BN_TICK_MS);  // hazır bantlar en geç 4 ms'de gönderilir
   bnSt = BS_RUN;
 #ifndef HOST

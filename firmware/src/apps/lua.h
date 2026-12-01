@@ -16,8 +16,9 @@
 #define LUA_APPS_DIR "/daxen/uygulamalar"
 
 // İzinler ("-- izin: ekran, dosya"); satırı olmayan eski uygulamalar bugünkü API'lerin hepsini alır
-enum : uint8_t { LP_EKRAN = 1, LP_DOSYA = 2, LP_LED = 4, LP_BILDIRIM = 8, LP_WIFI = 16, LP_BT = 32, LP_ESKI = 15 };
-static const char* const LUA_PERMS[] = {"ekran", "dosya", "led", "bildirim", "wifi", "bluetooth"};
+enum : uint8_t { LP_EKRAN = 1, LP_DOSYA = 2, LP_LED = 4, LP_BILDIRIM = 8, LP_WIFI = 16, LP_ESKI = 15 };
+static const char* const LUA_PERMS[] = {"ekran", "dosya", "led", "bildirim", "wifi"};
+static const int LUA_PERM_N = 5;
 
 struct LuaAppInfo {
   String path, name, ver;
@@ -35,7 +36,7 @@ static uint8_t luaParsePerms(const String& v) {
   for (int c = w.indexOf(','); c >= 0; a = c + 1, c = w.indexOf(',', a)) {
     String t = w.substring(a, c);
     t.trim();
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < LUA_PERM_N; i++)
       if (t == LUA_PERMS[i]) m |= 1 << i;
   }
   return m;
@@ -43,7 +44,7 @@ static uint8_t luaParsePerms(const String& v) {
 
 static String luaPermText(uint8_t m) {
   String s;
-  for (int i = 0; i < 6; i++)
+  for (int i = 0; i < LUA_PERM_N; i++)
     if (m & (1 << i)) s += (s.length() ? ", " : "") + String(LUA_PERMS[i]);
   return s.length() ? s : String("hiçbiri");
 }
@@ -551,8 +552,7 @@ static int l_load(lua_State* L) {
   return 2;
 }
 
-// --- wifi ve bluetooth (yalnız okuma) ---
-static bool luaBtUsed = false;
+// --- wifi (yalnız okuma: durum ve çevredeki erişim noktaları) ---
 static int l_wifi_durum(lua_State* L) {
   bool c = wifiConnected();
   lua_createtable(L, 0, 4);
@@ -565,38 +565,38 @@ static int l_wifi_durum(lua_State* L) {
   }
   return 1;
 }
-static int l_bt_tara(lua_State* L) {
-  int sn = lclamp(lopt(L, 1, 10), 3, 30);
-  luaBtUsed = true;
-  if (bsBusy() || bsStart(sn * 1000UL, false)) {
-    lua_pushboolean(L, 1);
-    return 1;
+// Çevredeki erişim noktalarını tarar (ağ görevinde, birkaç saniye; Ayarlar'daki taramayla aynı)
+static int l_wifi_tara(lua_State* L) {
+  if (wifiOff) {
+    luaL_pushfail(L);
+    lua_pushstring(L, "Wi-Fi kapalı (Ayarlar → Wi-Fi)");
+    return 2;
   }
-  luaL_pushfail(L);
-  lua_pushstring(L, bsError().c_str());
-  return 2;
-}
-static int l_bt_suruyor(lua_State* L) {
-  lua_pushboolean(L, bsBusy());
+  if (!wifiScanReq && !wifiScanBusy) {
+    wifiScanFull = true;
+    wifiScan();
+  }
+  lua_pushboolean(L, 1);
   return 1;
 }
-static int l_bt_cihazlar(lua_State* L) {
-  luaBtUsed = true;
-  int n = bsCount();
-  lua_createtable(L, n, 0);
-  BleDev d[4];
-  for (int i = 0; i < n; i += 4) {
-    int got = bsGet(i, d, 4);
-    for (int k = 0; k < got; k++) {
-      lua_createtable(L, 0, 5);
-      luaSetStr(L, "ad", d[k].name);
-      luaSetStr(L, "adres", macText(d[k].addr).c_str());
-      luaSetField(L, "sinyal", d[k].rssi);
-      luaSetField(L, "enguclu", d[k].rssiMax);
-      const char* c = bleCompany(d[k].mfr);
-      luaSetStr(L, "uretici", c ? c : "");
-      lua_rawseti(L, -2, i + k + 1);
-    }
+static int l_wifi_suruyor(lua_State* L) {
+  lua_pushboolean(L, wifiScanReq || wifiScanBusy);
+  return 1;
+}
+static int l_wifi_aglar(lua_State* L) {
+  std::vector<WifiAp> aps;
+  {
+    Lock l;
+    aps = wifiAps;
+  }
+  lua_createtable(L, aps.size(), 0);
+  for (size_t i = 0; i < aps.size(); i++) {
+    lua_createtable(L, 0, 4);
+    luaSetStr(L, "ad", aps[i].ssid.c_str());
+    luaSetStr(L, "adres", macText(aps[i].bssid).c_str());
+    luaSetField(L, "sinyal", aps[i].rssi);
+    luaSetField(L, "kanal", aps[i].ch);
+    lua_rawseti(L, -2, i + 1);
   }
   return 1;
 }
@@ -666,10 +666,11 @@ static void luaOpenApi(lua_State* L) {
                                  {"led", l_led, LP_LED},            {"bellek", l_bellek, 0}, {"gunluk", l_gunluk, 0},
                                  {"bilgi", l_bilgi, 0}};
   LUA_LIB(L, sistem, "sistem");
-  static const LuaFn wifi[] = {{"durum", l_wifi_durum, LP_WIFI}};
+  static const LuaFn wifi[] = {{"durum", l_wifi_durum, LP_WIFI},
+                               {"tara", l_wifi_tara, LP_WIFI},
+                               {"suruyor", l_wifi_suruyor, LP_WIFI},
+                               {"aglar", l_wifi_aglar, LP_WIFI}};
   LUA_LIB(L, wifi, "wifi");
-  static const LuaFn bt[] = {{"tara", l_bt_tara, LP_BT}, {"suruyor", l_bt_suruyor, LP_BT}, {"cihazlar", l_bt_cihazlar, LP_BT}};
-  LUA_LIB(L, bt, "bluetooth");
 
   lua_pushcfunction(L, l_yaz_seri);
   lua_setglobal(L, "print");
@@ -747,7 +748,7 @@ static void luaProcInit() {
   }
   String src = f.readString();
   f.close();
-  // Bellek: Bluetooth ve Wi-Fi açıkken boş yığının bir kısmı (sürecin yığını ayrıldıktan sonra)
+  // Bellek: boş yığının bir kısmı (sürecin yığını ayrıldıktan sonra), en çok 96 KB
   luaMemMax = std::min<size_t>(96 * 1024, sysHeapMaxAlloc() > 24 * 1024 ? sysHeapFree() - 24 * 1024 : 16 * 1024);
   luaMemMax = std::max<size_t>(luaMemMax, 16 * 1024);
   luaMem = 0;
@@ -960,7 +961,6 @@ static void luaOpenFn() {
   luaRunName = ci ? ci->name : String("Uygulama");
   luaRunBg = ci && ci->bg;
   luaRunPerm = ci ? ci->perm : LP_ESKI;
-  luaBtUsed = false;
   luaErrNew = luaDrawReq = luaExitReq = luaRawInput = luaHasStep = luaQuit = luaErrPending = false;
   luaFg = true;
   // Süreç yığını + en az 16 KB Lua belleği (os/membudget.h; fazlası boş belleğe göre verilir)
@@ -1001,8 +1001,6 @@ static void luaCloseFn() {
   luaFg = false;
   if (keep) return;  // arka planda sürer; Görevler'den sonlandırılabilir
   luaStopProc();
-  if (luaBtUsed) bsRelease(false);  // uygulamanın başlattığı Bluetooth taraması ve listesi
-  luaBtUsed = false;
 }
 
 static const App APP_LUA = {"Uygulama", "Uygulama", I_CODE, luaOpenFn, luaDraw, luaTap, nullptr, luaSwipe, luaRaw, luaTick, nullptr, luaCloseFn};

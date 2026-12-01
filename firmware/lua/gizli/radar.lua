@@ -1,8 +1,8 @@
 -- ad: Dark Radar
--- izin: ekran, bluetooth
--- Gizli özellik: Ağ → Bluetooth sekmesinin adına uzun bas ya da Terminal'de "radar".
--- Yalnızca gerçek tarama: yakındaki cihazların reklamları. Merkeze yakınlık sinyal gücüdür,
--- uzaklık değil. Hiçbir cihaza bağlanılmaz.
+-- izin: ekran, wifi
+-- Gizli özellik: Ağ → Wi-Fi sekmesinin adına uzun bas ya da Terminal'de "radar".
+-- Yalnızca gerçek tarama: çevredeki Wi-Fi erişim noktaları. Merkeze yakınlık sinyal gücüdür,
+-- uzaklık değil. Hiçbir ağa bağlanılmaz.
 local CX, CY, R = 108, 136, 94
 local aci, cihaz, sonTara, son = 0, {}, -20000, 0
 local function konum(d)
@@ -23,10 +23,10 @@ end
 
 local function liste()
   ekran.dikdortgen(206, ekran.ust + 4, 114, 206, renk.siyah)
-  ekran.yazi(#cihaz .. " cihaz", 210, ekran.ust + 8, renk.vurgu, 1, "sol", renk.siyah)
+  ekran.yazi(#cihaz .. " ağ", 210, ekran.ust + 8, renk.vurgu, 1, "sol", renk.siyah)
   for i = 1, math.min(8, #cihaz) do
     local d = cihaz[i]
-    local ad = d.ad ~= "" and d.ad or (d.uretici ~= "" and d.uretici or d.adres:sub(10))
+    local ad = d.ad ~= "" and d.ad or ("gizli " .. d.adres:sub(10))
     if utf8.len(ad) and utf8.len(ad) > 10 then ad = ad:sub(1, (utf8.offset(ad, 11) or 11) - 1) end
     ekran.yazi(string.format("%d %s", d.sinyal, ad), 210, ekran.ust + 14 + i * 18, renk.gri, 1, "sol", renk.siyah)
   end
@@ -42,15 +42,15 @@ end
 
 function adim()
   local now = zaman.ms()
-  if not bluetooth.suruyor() and now - sonTara > 12000 then
+  if not wifi.suruyor() and now - sonTara > 12000 then
     sonTara = now
-    local ok, e = bluetooth.tara(10)
+    local ok, e = wifi.tara()
     if not ok then ekran.yazi(e or "tarama yok", 12, 226, renk.kirmizi, 1, "sol", renk.siyah) end
   end
   if now - son < 50 then return end
   son = now
   if math.floor(aci / (2 * math.pi)) ~= math.floor((aci + 0.12) / (2 * math.pi)) then  -- tur bitti
-    cihaz = bluetooth.cihazlar()
+    cihaz = wifi.aglar()
     zemin()
     liste()
   end

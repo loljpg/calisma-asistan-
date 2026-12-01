@@ -4,7 +4,7 @@
 local SATIR = {
   "Bir YKS çalışma asistanı olarak başladı.",
   "Sonra saat, hava, notlar ve oyunlar geldi.",
-  "Sonra Lua, Terminal, ağ ve Bluetooth.",
+  "Sonra Lua, Terminal, ağ ve iki oturum.",
   "Şimdi masada duran küçük bir bilgisayar.",
   "",
   "Fikir ve tasarım: Sinan",

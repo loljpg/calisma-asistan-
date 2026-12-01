@@ -1,6 +1,6 @@
 #pragma once
 // YKS uygulaması: günün planı, ders kronometresi (Pomodoro, odak modu), soru sayacı, özet ve
-// çalışma geçmişi. Telefondaki uygulamayla ortak çalışır (bulut ya da Bluetooth). Ana ekrandaki
+// çalışma geçmişi. Telefondaki uygulamayla bulut üzerinden ortak çalışır. Ana ekrandaki
 // "şimdi / sıradaki" kartı da buradan çizilir.
 //  - Soru sayacı: günde çözülen soru (derse göre), hedef, son 14 gün. NVS'de ("soru"); her değişiklik
 //    birkaç saniye sonra "soru" olayı olarak buluta ve SD'deki kalıcı kayda gider.
@@ -59,9 +59,9 @@ static void yksNowCard(int x, int y, int w, int h, bool tickOnly = false) {
   }
   String label, line1;
   uint16_t dot = C_TEXT3;
-  if (!hasCreds() && !bleHasToken) {
+  if (!hasCreds()) {
     label = "Kurulum";
-    line1 = "Telefonla eşleştir: Ayarlar";
+    line1 = "Bulut hesabını gir: Ayarlar";
   } else if (!planIsToday(v)) {
     bool ok;
     String msg;
@@ -134,7 +134,7 @@ static void yksDrawPlan() {
   if (!planIsToday(v)) yksItems.clear();
   int n = yksItems.size();
   if (!n) {
-    emptyState(HDR_H, SCR_H - HDR_H, I_LIST, !hasCreds() && !bleHasToken ? "Telefonla eşleştirilmedi" : "Bugün için plan yok",
+    emptyState(HDR_H, SCR_H - HDR_H, I_LIST, !hasCreds() ? "Bulut hesabı girilmedi" : "Bugün için plan yok",
                "Plan telefondaki uygulamadan gelir.");
     return;
   }
@@ -232,10 +232,6 @@ static void sqFlush() {
       enqueueSoru(SQ_DERS_AD[i], sqPend[i]);
       sqPend[i] = 0;
     }
-}
-static int sqDefaultDers() {  // kronometredeki ders listedeyse o
-  int d = sqDersOf(swDers.c_str());
-  return d >= 0 ? d : sqDers;
 }
 
 static void yksDrawSoruCount() {
@@ -438,7 +434,7 @@ static void yksDrawSummary() {
   String conn;
   {
     Lock l;
-    conn = bleLinked ? String("Bluetooth (telefon)") : netMsg;
+    conn = netMsg;
   }
   int q = queueCount();
   sqLoad();
@@ -481,6 +477,11 @@ static void yksDraw(bool full) {
 
 static void yksSetTab(int t) {
   if (yksTab == 2 && t != 2) sqFlush();
+  if (t == 2 && t != yksTab && (swRunning || swElapsedMs() > 0)) {  // kronometredeki ders varsayılan
+    sqLoad();
+    int d = sqDersOf(swDers.c_str());
+    if (d >= 0) sqDers = d;
+  }
   yksTab = t;
   yksHist = sqPick = false;
   yksDraw(true);

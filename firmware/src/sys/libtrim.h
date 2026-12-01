@@ -3,12 +3,11 @@
 // platformio.ini'deki -Wl,--wrap=<ad> bağlayıcıya o işleve yapılan bütün çağrıları __wrap_<ad>'a
 // yönlendirtir; asıl işlev artık çağrılmadığı için yazılıma girmez.
 //
-// sscanf (yaklaşık 10 KB) ve siscanf (yaklaşık 8 KB): yazılımda yalnızca Bluetooth denetleyicisinin
-// eş yaşam (coex) sürümünü "%u.%u.%u" diye okuması ve saat diliminin ("<+03>-3") çözümlenmesi
-// kullanıyor. Yerine core/miniscan.h (tamsayı, küme ve %n; C kütüphanesiyle karşılaştırmalı test).
+// sscanf (yaklaşık 10 KB) ve siscanf (yaklaşık 8 KB): yazılımda yalnızca saat diliminin ("<+03>-3")
+// çözümlenmesi ve ESP-IDF'in birkaç sürüm okuması kullanıyor. Yerine core/miniscan.h (tamsayı, küme ve
+// %n; C kütüphanesiyle karşılaştırmalı test).
 // mbedtls_ssl_handshake_server_step (7 KB): kart hiçbir zaman TLS sunucusu olmaz (web sunucusu
 // yerel ağda düz HTTP). Çağrılırsa "özellik yok" hatası döner.
-// NimBLEScan::onHostSync: sys/blescan.h'de.
 extern "C" int __wrap_sscanf(const char* s, const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);

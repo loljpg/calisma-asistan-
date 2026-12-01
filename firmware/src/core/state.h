@@ -32,23 +32,15 @@ static bool outTimerPending = false, remoteTimerDirty = false;
 static long long timerRevSeen = 0;
 
 static bool sdOk = false;
-static volatile bool assetsFresh = false;
-// Odak modu (apps/yks.h): telefondan gelen bildirim afişi ve oyunlar kapalı; focusUntil'de biter
+static volatile bool assetsFresh = false;  // varlık paketi yeni indi: ekran baştan çizilsin (sys/assets.h)
+// Odak modu (apps/yks.h): oyunlar kapalı; focusUntil'de biter
 static bool focusOn = false;
 static uint32_t focusUntil = 0;
-static uint32_t shotAt = 0;  // ekran görüntüsü bu anda alınır (os/home.h, shellTick)  // varlık paketi yeni indi: ekran baştan çizilsin (sys/assets.h)
+static uint32_t shotAt = 0;  // ekran görüntüsü bu anda alınır (os/home.h, shellTick)
 static Preferences prefs;
 
-// Bluetooth: bağlıyken telefon buluta aracılık eder, kart kendi bulut işlerini durdurur.
-static volatile bool bleConnected = false;  // telefon bağlı
-static volatile bool bleLinked = false;     // eşleşme anahtarı doğrulandı
-static volatile bool fbFlushing = false;    // kuyruk şu an buluta gönderiliyor
-static int bleInflight = 0;                 // Bluetooth'tan gönderilip onayı beklenen olay sayısı
-static bool bleTimerPending = false;
-static uint32_t blePairUntil = 0;           // eşleşme kipi bitişi (millis)
+static volatile bool fbFlushing = false;  // kuyruk şu an buluta gönderiliyor
 static bool wifiOff = false;  // Ayarlar → Wi-Fi kapalı: açılışta bağlanmaz, sürücünün belleği bırakılır (sys/local.h)
-static bool bleOff = false;  // Ayarlar → Bluetooth kapalı: açılışta hiç başlamaz, denetleyicinin belleği bırakılır
-static bool bleHasToken = false;            // bir telefonla eşleşmiş mi
 
 // Yeniden başlama tanısı: RTC belleği yazılım sıfırlamalarında ve çökmelerde silinmez.
 RTC_NOINIT_ATTR uint32_t rtcMagic, rtcUpSec, rtcMinHeap;
@@ -74,18 +66,6 @@ static int pomoCount = 0;
 static bool pomoBreak = false;
 static uint32_t pomoBreakUntil = 0;
 static uint32_t swElapsedMs() { return swAccMs + (swRunning ? millis() - swStart : 0); }
-
-// Telefondan gelen bildirimler
-static std::vector<Notif> notifs;    // en yeni başta
-static std::vector<IconImg*> icons;  // en fazla 12 uygulama simgesi
-static Notif banner;
-
-// Telefonda çalan müzik
-static MediaState media;
-static uint16_t* artPx = nullptr;
-static uint32_t artId = 0;
-static bool accentOn = false;  // kapak rengi geldi
-static uint8_t accRgb[3] = {120, 146, 165}, darkRgb[3] = {21, 21, 21};
 
 // Ekran ışığı ve etkileşim
 static uint32_t wakeUntil = 0;

@@ -1,18 +1,18 @@
 #pragma once
-// Masaüstü: sistem menüsü, sistem alanı, hızlı geçiş ve bildirim alanı.
+// Masaüstü: sistem menüsü, sistem alanı ve hızlı geçiş.
 //  - Sistem menüsü: her ekranda üst kenardan aşağı kaydır ya da ana ekranın durum çubuğuna dokun.
-//    Saat ve boş bellek, Wi-Fi / Bluetooth / SD / bulut kutucukları, parlaklık, son kullanılan
-//    uygulamalar (hızlı geçiş), son bildirim, ekran görüntüsü, Terminal / Görevler / yeniden başlatma. Yukarı
-//    kaydırınca, üst satıra dokununca ya da BOOT'a basınca kapanır.
+//    Saat ve boş bellek, Wi-Fi (müzik oturumunda kulaklık) / oturum / SD / bulut kutucukları, parlaklık,
+//    son kullanılan uygulamalar (hızlı geçiş), kronometre, ekran görüntüsü, Terminal (müzik oturumunda
+//    Müzik) / Görevler / yeniden başlatma. Yukarı kaydırınca, üst satıra dokununca ya da BOOT'a basınca kapanır.
 //  - Sistem alanı: ana ekranın durum çubuğunda arka planda süren işlerin simgeleri (Aktarım, arka
-//    plandaki Lua uygulaması, ağ ya da Bluetooth taraması, kronometre, telefondaki medya).
+//    plandaki Lua uygulaması, ağ taraması, kronometre, odak, çalan müzik).
 // Menü bir pencere (overlay) olarak çizilir: altındaki uygulama kapanmaz, Lua uygulaması çizmez.
 static const App* deskRecent[4];
 
 static void deskNoteOpen(const App* a) {  // appOpen'dan: yalnızca yerleşik uygulamalar
   bool builtin = false;
   for (int i = 0; i < appTableCount(); i++) builtin |= appTable()[i] == a;
-  if (!builtin || a == appTable()[AID_NOTIFS]) return;
+  if (!builtin) return;
   int at = 3;
   for (int i = 0; i < 4; i++)
     if (deskRecent[i] == a) at = i;
@@ -28,10 +28,12 @@ static int deskActs(DeskAct* o) {
   int n = 0;
   if (webRunning()) o[n++] = {I_TRANSFER, "Aktarım"};
   if (kAlive(luaPid) && !luaFg) o[n++] = {I_CODE, "Lua"};
-  if (ndBusy() || bsBusy()) o[n++] = {I_PULSE, "Tarama"};
+  if (ndBusy()) o[n++] = {I_PULSE, "Tarama"};
   if (swRunning) o[n++] = {I_STOPWATCH, "Sayaç"};
   if (focusOn) o[n++] = {I_TARGET, "Odak"};
-  if (media.on && media.playing) o[n++] = {I_NOTE, "Medya"};
+#ifdef DX_MUSIC
+  if (plPlaying) o[n++] = {I_NOTE, "Müzik"};
+#endif
   return n;
 }
 
@@ -75,16 +77,14 @@ static void sysMenuDraw() {
 #ifndef DX_MUSIC
   bool w = wifiConnected();
   smTile(0, w ? I_WIFI : I_WIFI_OFF, "Wi-Fi", w ? wifiSsid() : wifiOff ? String("kapalı") : String("bağlı değil"), w);
-  smTile(1, I_BT, "Telefon", bleLinked ? "bağlı" : bleHasToken ? "eşleşmiş" : "eşleşme yok", bleLinked);
-  smTile(2, I_SD, "SD kart", sdOk ? "takılı" : "yok", sdOk);
   smTile(3, I_CLOUD, "Bulut", cloudOk ? (netLiveOpen() ? "canlı" : "bağlı") : netHold ? "duraklatıldı" : "bağlı değil", cloudOk);
-#else  // müzik oturumu: Wi-Fi ve telefon yerine kulaklık ve oturum
+#else  // müzik oturumu: Wi-Fi yerine kulaklık
   bool c = plBtConnected();
   smTile(0, I_HEADPHONES, "Kulaklık", c ? plTarget : plTarget.length() ? String("bağlanıyor") : String("seçilmedi"), c);
-  smTile(1, I_TERMINAL, "Oturum", "Müzik", true);
-  smTile(2, I_SD, "SD kart", sdOk ? "takılı" : "yok", sdOk);
   smTile(3, I_CLOUD, "Bulut", "Araçlar'da", false);
 #endif
+  smTile(1, DX_SEL(I_TERMINAL, I_HEADPHONES), "Oturum", SS_NAME[SS_SELF], false);
+  smTile(2, I_SD, "SD kart", sdOk ? "takılı" : "yok", sdOk);
 
   drawIcon(I_SUN, 8, SM_BRI_Y + 4, 16, C_TEXT3, C_BG);
   slider(36, SM_BRI_Y, 276, (cfg.bright - 16) * 100 / (255 - 16), C_BG);
@@ -112,15 +112,17 @@ static void sysMenuDraw() {
     text(fit(a->label, F_XS, 68), x + 37, SM_APP_Y + 41, F_XS, C_TEXT2, C_SURF, MC_DATUM);
   }
 
+  // Kronometre satırı (dokununca YKS)
   panel(6, SM_NOTE_Y, 266, 26, C_SURF, C_LINE);
-  drawIcon(I_BELL, 12, SM_NOTE_Y + 5, 16, notifs.empty() ? C_TEXT3 : C_ACC, C_SURF);
-  String n = notifs.empty() ? String("Bildirim yok") : notifs[0].title + ": " + notifs[0].text;
-  if (notifs.size() > 1) n = "(" + String(notifs.size()) + ") " + n;
-  text(fit(n, F_XS, 232), 34, SM_NOTE_Y + 13, F_XS, notifs.empty() ? C_TEXT3 : C_TEXT, C_SURF, ML_DATUM);
+  uint32_t sw = swElapsedMs() / 1000;
+  drawIcon(I_STOPWATCH, 12, SM_NOTE_Y + 5, 16, swRunning ? C_ACC : C_TEXT3, C_SURF);
+  String n = sw ? (swDers.length() ? swDers : String("Kronometre")) + " · " + fmtMs(sw * 1000) + (swRunning ? "" : " (duraklatıldı)")
+                : String("Kronometre durmuş · YKS");
+  text(fit(n, F_XS, 232), 34, SM_NOTE_Y + 13, F_XS, sw ? C_TEXT : C_TEXT3, C_SURF, ML_DATUM);
   panel(276, SM_NOTE_Y, 38, 26, C_SURF, C_LINE);  // ekran görüntüsü
   drawIcon(I_PHOTO, 287, SM_NOTE_Y + 5, 16, C_TEXT, C_SURF);
 
-  button(6, SM_BTN_Y, 84, 30, "Terminal", B_NORMAL, I_NONE, C_BG);
+  button(6, SM_BTN_Y, 84, 30, DX_SEL("Müzik", "Terminal"), B_NORMAL, I_NONE, C_BG);
   button(96, SM_BTN_Y, 84, 30, "Görevler", B_NORMAL, I_NONE, C_BG);
   button(186, SM_BTN_Y, 128, 30, "Yeniden başlat", B_NORMAL, I_NONE, C_BG);
 }
@@ -145,11 +147,12 @@ static void sysMenuTap(int x, int y) {
   int col = constrain((x - 6) / 78, 0, 3);
   ov = Overlay();  // aşağıdaki her seçim menüyü kapatır
   if (y >= SM_TILE_Y && y < SM_TILE_Y + 52) {
-    static const uint8_t PAGE[] = {1, 2, 5, 4};  // Ayarlar: Wi-Fi, Bluetooth, Depolama, Bulut hesabı
+    static const uint8_t PAGE[] = {SP_WIFI, SP_MAIN, SP_STORAGE, SP_ACCOUNT};
     appFromHome = shScreen == SH_HOME;
+    if (col == 1) return appOpen(&APP_SESSION);
 #ifdef DX_MUSIC
     if (col == 0) return playerOpenBt();
-    if (col != 2) return appOpen(&APP_SESSION);
+    if (col == 3) return appOpen(&APP_SESSION);
 #endif
     settingsOpenPage(PAGE[col]);
   } else if (y >= SM_APP_Y + 8 && y < SM_APP_Y + 52 && deskRecent[col]) {
@@ -158,7 +161,7 @@ static void sysMenuTap(int x, int y) {
     shellRedraw(true);
     shotAt = millis() + 400;
   } else if (y >= SM_NOTE_Y && y < SM_NOTE_Y + 28) {
-    openApp(AID_NOTIFS);
+    openApp(AID_YKS);
   } else if (y >= SM_BTN_Y - 2) {
     int i = x < 93 ? 0 : x < 183 ? 1 : 2;
     if (i == 2) {
@@ -167,7 +170,7 @@ static void sysMenuTap(int x, int y) {
         if (c == 1) sysRestart();
       }, 1);
     } else {
-      openApp(i ? AID_TASKS : AID_TERMINAL);
+      openApp(i ? AID_TASKS : DX_SEL(AID_PLAYER, AID_TERMINAL));
     }
   } else {
     shellRedraw(true);
@@ -180,6 +183,6 @@ static void sysMenuOpen() {
   ov.kind = OV_PANEL;
   ov.pdraw = sysMenuDraw;
   ov.ptap = sysMenuTap;
-  toastUntil = bannerUntil = 0;
+  toastUntil = 0;
   sysMenuDraw();
 }

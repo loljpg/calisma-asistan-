@@ -1,9 +1,7 @@
 #pragma once
 // DAXEN VANE sistem katmanı · Piyasa verisi (docs/piyasa.md).
-// Veri geçitten (gateway/piyasa, Vercel) iki yoldan gelir:
-//   - Telefon Bluetooth'la bağlıysa telefon sorar ve yanıtı olduğu gibi yollar ('p' → 'P', sys/ble.h).
-//     Kart şifreli bağlantı açmaz; bellek harcamaz.
-//   - Telefon yoksa ağ görevi Wi-Fi'den şifreli bağlantıyla sorar (sys/net.h, mkNetPump).
+// Veri geçitten (gateway/piyasa, Vercel) gelir: ağ görevi Wi-Fi'den şifreli bağlantıyla sorar
+// (sys/net.h, mkNetPump).
 // Son yanıt SD'de /daxen/piyasa.txt'de durur (SD yoksa bellekte); ekran açılınca okunur, kapanınca
 // bırakılır. Ekran açıkken 3 dakikada bir sorulur; ekran bu açılışta bir kez açıldıysa arka planda
 // 30 dakikada bir de (core/marketcalc.h). Hiç açılmadıysa hiç sorulmaz.
@@ -11,13 +9,9 @@
 #define MK_URL "https://daxen-piyasa-sn-1cd0.vercel.app/api/piyasa"
 #define MK_FILE "/daxen/piyasa.txt"
 #define MK_TMP "/daxen/piyasa.tmp"
-static const uint32_t MK_PHONE_WAIT = 25000;  // telefonun yanıtı için en çok
-
 static uint32_t mkOkAt = 0, mkTryAt = 0, mkStamp = 0, mkGen = 0;
-static volatile uint32_t mkAskAt = 0;  // telefona soruldu, yanıt bekleniyor
-static volatile bool mkWant = false, mkIsOpen = false;
+static volatile bool mkWant = false, mkIsOpen = false, mkBusy = false;
 static bool mkUsed = false;  // ekran bu açılışta açıldı mı: açılmadıysa arka planda hiç sorulmaz
-static uint8_t mkVia = MKV_NONE, mkPhoneMiss = 0;  // telefon art arda yanıt vermediyse Wi-Fi denenir
 static String mkErr;
 static String mkRam;  // SD yoksa son yanıt burada
 static String mkFonCache;
@@ -45,8 +39,8 @@ static void mkSetFonlar(const String& s) {
 }
 static String mkQuery() { return "fon=" + mkFonlar(); }
 
-// Yanıtı saklar (Bluetooth'tan ya da Wi-Fi'den). Doğru biçimde değilse hata olarak yazılır.
-static void mkTake(const uint8_t* p, size_t n, uint8_t via) {
+// Yanıtı saklar. Doğru biçimde değilse hata olarak yazılır.
+static void mkTake(const uint8_t* p, size_t n) {
   uint32_t stamp = 0;
   MkItem probe;
   bool ok = n > 6 && n < 16000 && mkParse((const char*)p, n, &probe, 1, &stamp) > 0;
@@ -80,7 +74,6 @@ static void mkTake(const uint8_t* p, size_t n, uint8_t via) {
   }
   mkOkAt = millis();
   mkStamp = stamp;
-  mkVia = via;
   mkErr = "";
   mkGen++;
 }
@@ -150,8 +143,7 @@ static MkStatus mkStatus() {
   s.okAt = mkOkAt;
   s.stamp = mkStamp;
   s.gen = mkGen;
-  s.via = mkVia;
-  s.busy = mkAskAt != 0;
+  s.busy = mkBusy;
   s.err = mkErr;
   return s;
 }

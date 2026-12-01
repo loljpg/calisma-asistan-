@@ -19,10 +19,9 @@ static const int DOCK_Y = 192, NOW_Y = 134, NOW_H = 52;
 #ifndef DX_MUSIC
 static const uint8_t DOCK[] = {AID_YKS, AID_NOTES, AID_SETTINGS};
 #else
-static const uint8_t DOCK[] = {AID_MEDIA, AID_YKS, AID_GAMES};  // Müzik oturumu: çalar, YKS, oyunlar
+static const uint8_t DOCK[] = {AID_PLAYER, AID_YKS, AID_GAMES};  // Müzik oturumu: çalar, YKS, oyunlar
 #endif
 static const int DOCK_N = sizeof(DOCK), DOCK_SW = 240 / DOCK_N;  // uygulama yuvaları 0–240, sağda Uygulamalar
-static bool homeNotifIcons = false;
 
 static void homeDrawStatus() {
   fillBg(0, 0, SCR_W, 24);
@@ -38,19 +37,7 @@ static void homeDrawStatus() {
   x -= 16;
   drawIcon(I_HEADPHONES, x, 4, 16, plBtConnected() ? C_ACC : C_TEXT3, C_BG);
 #endif
-  bool pairing = blePairUntil && (int32_t)(blePairUntil - millis()) > 0;
-  if (bleLinked || pairing || bleHasToken) {
-    x -= 20;
-    drawIcon(I_BT, x, 4, 16, pairing ? C_ACC : (bleLinked ? C_TEXT2 : C_TEXT3), C_BG);
-  }
   x = deskDrawActs(x);  // arka planda süren işler (sistem alanı)
-  if (!notifs.empty()) {
-    String n = String(notifs.size());
-    int w = textW(n, F_XS);
-    x -= 22 + w;
-    drawIcon(I_BELL, x, 4, 16, C_TEXT, C_BG);
-    text(n, x + 18, 13, F_XS, C_ACC, C_BG, ML_DATUM);
-  }
 }
 
 static void homeDrawClock() {
@@ -145,7 +132,7 @@ static void homeTap(int x, int y) {
     return;
   }
   if (y < 100) {
-    if (x >= 214) openApp(DX_SEL(AID_MEDIA, AID_WEATHER));
+    if (x >= 214) openApp(DX_SEL(AID_PLAYER, AID_WEATHER));
     else if (x < 210) openApp(AID_CLOCK);
     return;
   }
@@ -175,11 +162,11 @@ static int lnPage = 0;
 static const int LN_COLS = 4, LN_ROWS = 3, LN_PER = LN_COLS * LN_ROWS, LN_CW = 80, LN_CH = 69;
 
 #ifndef DX_MUSIC
-static int lnAppN() { return appTableCount(); }
+static int lnAppN() { return AID_PLAYER; }  // tablonun sırası; AID_PLAYER Araçlar'da Müzik ekranının eşi
 static const App* lnApp(int i) { return appTable()[i]; }
 #else
 // Müzik oturumunun başlatıcısı: yalnızca bu oturumda çalışanlar (yerlerine "Araçlar" konanlar bir kez)
-static const uint8_t LN_IDS[] = {AID_MEDIA, AID_YKS,     AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK,   AID_CALC,     AID_FILES,
+static const uint8_t LN_IDS[] = {AID_PLAYER, AID_YKS,     AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK,   AID_CALC,     AID_FILES,
                                  AID_PHOTOS, AID_READER, AID_DRAW,  AID_CARDS, AID_LIGHT, AID_TASKS, AID_SETTINGS, AID_SESSION};
 static int lnAppN() { return sizeof LN_IDS; }
 static const App* lnApp(int i) { return appTable()[LN_IDS[i]]; }
@@ -348,24 +335,6 @@ static void appBack() {
 }
 
 // ============================================================================
-// Telefon bildirimi afişi
-// ============================================================================
-static uint32_t bannerUntil = 0;
-static void drawBanner() {
-  panel(6, 4, 308, 62, C_SURF, C_LINE);
-  tft.fillRect(6, 4, 2, 62, C_ACC);
-  drawAppIcon(banner.icon, banner.app, 18, 14, C_SURF);
-  String title = banner.title, body = banner.text;
-  if (!title.length()) {
-    title = body;
-    body = "";
-  }
-  text(fit(banner.app, F_XS, 250), 48, 10, F_XS, C_TEXT2, C_SURF);
-  text(fit(title, F_MD, 254), 48, 24, F_MD, C_TEXT, C_SURF);
-  if (body.length()) text(fit(body, F_SM, 254), 48, 45, F_SM, C_TEXT2, C_SURF);
-}
-
-// ============================================================================
 // Ekranı yeniden çiz
 // ============================================================================
 static void shellRedraw(bool full) {
@@ -407,15 +376,6 @@ static void gestureUp() {
     if (ov.kind) {
       ovTap(gs.sx, gs.sy);
       return;
-    }
-    if (bannerUntil) {
-      if (gs.sy < 70) {
-        bannerUntil = 0;
-        openApp(AID_NOTIFS);
-        return;
-      }
-      bannerUntil = 0;
-      shellRedraw(true);
     }
     if (toastUntil) {
       toastUntil = 0;
@@ -589,10 +549,6 @@ static void shellTick() {
     toastUntil = 0;
     shellRedraw(true);
   }
-  if (bannerUntil && (int32_t)(ms - bannerUntil) > 0) {
-    bannerUntil = 0;
-    shellRedraw(true);
-  }
   if (ov.kind) return;
   static int lastMinute = -1;
   static uint32_t lastSec = 0, lastCat = 0;
@@ -601,7 +557,7 @@ static void shellTick() {
   bool minuteChanged = minute != lastMinute;
   lastMinute = minute;
   if (shScreen == SH_HOME) {
-    if (minuteChanged && !toastUntil && !bannerUntil) {
+    if (minuteChanged && !toastUntil) {
       homeDrawStatus();
       homeDrawClock();
       homeDrawNow();
@@ -614,13 +570,13 @@ static void shellTick() {
     bool night = t.tm_hour >= NIGHT_FROM || t.tm_hour < NIGHT_TO;
     if (minute < 0) night = false;
     uint32_t every = cat.st == CAT_SLEEP ? 700 : 70;
-    if (ms - lastCat >= every && !bannerUntil) {
+    if (ms - lastCat >= every) {
       lastCat = ms;
       catUpdate(night);
       catFlush();
     }
   } else if (shScreen == SH_APP && curApp) {
-    if (minuteChanged && !toastUntil && !bannerUntil && !ov.kind && curApp->draw) {
+    if (minuteChanged && !toastUntil && !ov.kind && curApp->draw) {
       // başlıktaki saat
       if (minute >= 0) text(clockStr(), 312, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
     }
@@ -635,34 +591,14 @@ static void uiToast(const String& msg) {
   if (kbm.active || ringOn) return;
   toast(msg);
 }
-static bool shellOverlayActive() { return ov.kind || kbm.active || ringOn || bannerUntil || otaProgress >= 0; }
-static bool appWantsQuiet() { return curApp && curApp->raw && shScreen == SH_APP; }  // oyun ve çizimde afiş yok
-static void uiNotif(const Notif& n) {
-  banner = n;
-  if (kbm.active || ov.kind || otaProgress >= 0 || appWantsQuiet() || focusOn) return;  // odak modu: afiş yok (listede durur)
-  drawBanner();
-  bannerUntil = millis() + BANNER_MS;
-}
-static void uiNotifsChanged() {
-  if (kbm.active || ov.kind || bannerUntil || toastUntil) return;
-  if (shScreen == SH_HOME) homeDrawStatus();
-  else if (shScreen == SH_APP && curApp == appTable()[AID_NOTIFS]) curApp->draw(false);
-}
-static void uiMediaChanged(bool full) {
-  if (shScreen == SH_APP && curApp == appTable()[AID_MEDIA] && !kbm.active && !ov.kind && !bannerUntil && !toastUntil) curApp->draw(full);
-}
-static void uiArtChanged() { uiMediaChanged(false); }
+static bool shellOverlayActive() { return ov.kind || kbm.active || ringOn || otaProgress >= 0; }
 static void uiTimerChanged() {
   if (kbm.active || ov.kind) return;
   if (shScreen == SH_HOME) homeDrawNow();
   else if (shScreen == SH_APP && curApp == appTable()[AID_YKS]) curApp->draw(true);
 }
-static void uiPaletteChanged() {
-  themeApply();
-  shellRedraw(true);
-}
 static void uiDataChanged() {
-  if (kbm.active || ov.kind || bannerUntil || toastUntil) return;
+  if (kbm.active || ov.kind || toastUntil) return;
   if (shScreen == SH_HOME) homeDraw(false);
   else if (shScreen == SH_APP && curApp && !curApp->raw && curApp->draw) {
     if (curApp == appTable()[AID_YKS] || curApp == appTable()[AID_SETTINGS] || curApp == appTable()[AID_WEATHER]) curApp->draw(false);

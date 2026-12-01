@@ -82,7 +82,7 @@ static void diagStackTick() {
   }
 }
 
-// ESP-IDF ve NimBLE'nin kendi görevleri: adlarıyla bulunur, Görevler'de durum ve yığın boşluğu
+// ESP-IDF'in (ve müzik oturumunda Bluetooth yığınının) kendi görevleri: adlarıyla bulunur, Görevler'de durum ve yığın boşluğu
 // görünür. İşlemci payları ölçülemez (FreeRTOS çalışma süresi sayacı bu derlemede kapalı).
 static void diagAdoptSystemTasks() {
   // Yığın boyu biliniyorsa (ESP-IDF ve Arduino ayarlarından) Görevler doluluğu da gösterir; yığın
@@ -97,8 +97,7 @@ static void diagAdoptSystemTasks() {
       {"esp_timer", "zamanlayıcı", CONFIG_ESP_TIMER_TASK_STACK_SIZE, "ESP-IDF zamanlayıcı geri çağrıları"},
       {"wifi", "wifi", 0, "Wi-Fi sürücüsü"},
       {"tiT", "tcp/ip", CONFIG_LWIP_TCPIP_TASK_STACK_SIZE, "TCP/IP yığını (lwIP)"},
-      {"nimble_host", "bt-host", 0, "Bluetooth yığını (NimBLE)"},
-      {"btController", "bt-denetleyici", 0, "Bluetooth denetleyicisi"},
+      {"btController", "bt-denetleyici", 0, "Bluetooth denetleyicisi (müzik oturumu)"},
       {"BTU_TASK", "bt-yığın", 0, "Bluetooth yığını (Bluedroid, müzik oturumu)"},
       {"BTC_TASK", "bt-ses", 0, "Bluetooth ses bağlantısı (A2DP, müzik oturumu)"},
   };

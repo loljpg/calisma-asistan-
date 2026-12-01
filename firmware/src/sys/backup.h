@@ -15,7 +15,6 @@ __attribute__((noinline)) static String backupJson(bool secrets) {
   e["parlaklik"] = cfg.bright;
   e["gece"] = cfg.nightDim;
   e["otomatik"] = cfg.autoBright;
-  e["kapak"] = cfg.coverTheme;
   e["ters"] = cfg.invert;
   d["pomodoro"] = cfg.pomodoro;
   d["kilit"] = cfg.lockOn;
@@ -55,7 +54,6 @@ __attribute__((noinline)) static bool backupApply(const String& json, String& er
     cfg.bright = constrain((int)(e["parlaklik"] | cfg.bright), 16, 255);
     cfg.nightDim = e["gece"] | cfg.nightDim;
     cfg.autoBright = e["otomatik"] | cfg.autoBright;
-    cfg.coverTheme = e["kapak"] | cfg.coverTheme;
     cfg.invert = e["ters"] | cfg.invert;
   }
   cfg.pomodoro = d["pomodoro"] | cfg.pomodoro;

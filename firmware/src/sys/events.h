@@ -98,7 +98,7 @@ static void rebuildLocalEvents() {
   }
 }
 
-// Kronometrenin şimdiki hâli telefona gönderilmek üzere sıraya konur.
+// Kronometrenin şimdiki hâli buluta gönderilmek üzere sıraya konur (telefondaki uygulama oradan görür).
 static void publishTimer() {
   long long now = nowMs();
   if (!now) return;  // saat ayarlanmadan duvar saati hesaplanamaz
@@ -124,7 +124,6 @@ static void publishTimer() {
   timerRevSeen = t.rev;
   outTimer = t;
   outTimerPending = true;
-  bleTimerPending = true;
   remoteTimerDirty = false;
   timerSave(t);
 }
@@ -158,7 +157,7 @@ static void finishTimer() {
   uiToast(fmtMin(sec / 60) + " kaydedildi");
 }
 
-// Telefondan gelen kronometre (başlatma, duraklatma, bitirme) uygulanır.
+// Buluttan (telefondaki uygulama) ya da açılışta SD'den gelen kronometre uygulanır.
 static void applyRemoteTimer() {
   SharedTimer r;
   {

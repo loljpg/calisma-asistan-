@@ -152,48 +152,70 @@ struct FontRt {
 };
 static FontRt fontRt[5];
 
-// İsteğe bağlı glif önbelleği: sık yenilenen sayılar (kıyas panosu) her harfte SD'ye inmesin. Kapalıyken
-// bellek tutmaz; açan kapatır. Dolunca boşaltılıp yeniden dolar. Erişim paket kilidinde.
-struct FontCacheEnt {
-  uint8_t font, h, len;
-  int8_t asc;
-  uint16_t gi, off;
+// Glif önbelleği (hep açık). Her harf SD karttan iki okuma (yer + görüntü) istiyordu: dolu bir ekranda
+// yüzlerce SD erişimi, sistemin ağır hissettirmesinin başlıca sebebi. Görüntüler bir halka bellekte
+// ([boy, üst kayma, satırlar…]); dizin iki yollu karma tablo (GC_SETS × 2 kayıt). Halka dolunca en eski
+// görüntülerin üstüne yazılır; bir kaydın geçerliliği konumundan anlaşılır (gcTotal − pos ≤ gcCap), ayrı
+// silme yoktur. İlk çizimde ayrılır: Araçlar 16 KB, müzik oturumu 8 KB (yetmezse yarısı, o da olmazsa
+// önbelleksiz, eskisi gibi). Erişim paket kilidinde.
+struct GlyphSlot {
+  uint32_t pos;  // halkadaki mutlak başlangıç (gcTotal sayacıyla)
+  uint16_t key;  // (yazı tipi << 11 | glif) + 1; 0: boş
+  uint16_t len;
 };
-static const int FONT_CACHE_N = 64;
-struct FontCache {
-  uint16_t cap = 0, used = 0;
-  uint8_t n = 0;
-  FontCacheEnt e[FONT_CACHE_N];
-};
-static FontCache* fontCache = nullptr;
-static uint8_t* fontCachePool() { return (uint8_t*)(fontCache + 1); }
-static void fontCacheOn(uint16_t bytes) {
-  if (fontCache) return;
-  void* m = malloc(sizeof(FontCache) + bytes);
-  if (!m) return;
-  fontCache = new (m) FontCache();
-  fontCache->cap = bytes;
+static const int GC_SETS = 256;
+static const uint32_t GC_POOL = DX_SEL(8, 16) * 1024;
+static GlyphSlot* gcTab = nullptr;
+static uint8_t* gcPool = nullptr;
+static uint32_t gcCap = 0, gcTotal = 0;
+static bool gcTried = false;
+static uint32_t gcHits = 0, gcMiss = 0;  // Terminal "memory" ve testler için
+
+static bool gcInit() {
+  if (gcTab) return true;
+  if (gcTried) return false;
+  gcTried = true;
+  for (uint32_t cap = GC_POOL; cap >= 4096; cap /= 2) {
+    gcTab = (GlyphSlot*)calloc(GC_SETS * 2, sizeof(GlyphSlot));
+    gcPool = gcTab ? (uint8_t*)malloc(cap) : nullptr;
+    if (gcPool) {
+      gcCap = cap;
+      return true;
+    }
+    free(gcTab);
+    gcTab = nullptr;
+  }
+  return false;
 }
-static void fontCacheOff() {
-  PackLock l;
-  free(fontCache);
-  fontCache = nullptr;
+static void gcClear() {
+  if (gcTab) memset(gcTab, 0, GC_SETS * 2 * sizeof(GlyphSlot));
+  gcTotal = 0;
 }
-static const FontCacheEnt* fontCacheGet(uint8_t font, uint16_t gi) {
-  if (!fontCache) return nullptr;
-  for (int i = 0; i < fontCache->n; i++)
-    if (fontCache->e[i].gi == gi && fontCache->e[i].font == font) return &fontCache->e[i];
-  return nullptr;
-}
-static const FontCacheEnt* fontCachePut(uint8_t font, uint16_t gi, int h, int asc, const uint8_t* d, int len) {
-  FontCache* c = fontCache;
-  if (!c || len > 255 || len > c->cap) return nullptr;
-  if (c->n >= FONT_CACHE_N || c->used + len > c->cap) c->n = 0, c->used = 0;
-  FontCacheEnt& e = c->e[c->n++];
-  e.font = font, e.gi = gi, e.h = h, e.asc = asc, e.len = len, e.off = c->used;
-  memcpy(fontCachePool() + c->used, d, len);
-  c->used += len;
-  return &e;
+// Glifin [boy, üst kayma, satırlar] verisi: önbellekten ya da SD'den okunup önbelleğe konarak.
+// nullptr: önbellek yok ya da glif çok büyük (çağıran SD'den parça parça okur).
+static const uint8_t* gcGlyph(uint8_t font, uint16_t gi, uint32_t at, int rb) {
+  if (!gcInit()) return nullptr;
+  uint16_t key = (uint16_t)((font << 11 | gi) + 1);
+  GlyphSlot* set = gcTab + ((gi * 7u + font * 131u) & (GC_SETS - 1)) * 2;
+  for (int k = 0; k < 2; k++)
+    if (set[k].key == key && gcTotal - set[k].pos <= gcCap) {
+      gcHits++;
+      return gcPool + set[k].pos % gcCap;
+    }
+  gcMiss++;
+  uint8_t hd[2];
+  if (!packRead(at, hd, 2)) return nullptr;
+  uint32_t len = 2 + (uint32_t)hd[0] * rb;
+  if (len > gcCap / 4) return nullptr;
+  if (gcTotal % gcCap + len > gcCap) gcTotal += gcCap - gcTotal % gcCap;  // halkanın sonuna sığmıyor: başa
+  uint8_t* d = gcPool + gcTotal % gcCap;
+  d[0] = hd[0], d[1] = hd[1];
+  if (len > 2 && !packRead(at + 2, d + 2, len - 2)) return nullptr;
+  bool v0 = set[0].key && gcTotal - set[0].pos <= gcCap, v1 = set[1].key && gcTotal - set[1].pos <= gcCap;
+  GlyphSlot& e = !v0 ? set[0] : !v1 ? set[1] : set[0].pos < set[1].pos ? set[0] : set[1];
+  e.key = key, e.pos = gcTotal, e.len = len;
+  gcTotal += len;
+  return d;
 }
 
 static void fontsReset() {
@@ -201,7 +223,7 @@ static void fontsReset() {
     free(r.blk);
     r = FontRt();
   }
-  if (fontCache) fontCache->n = 0, fontCache->used = 0;
+  gcClear();
 }
 
 static FontRt* fontGet(Font f) {
@@ -327,6 +349,15 @@ static inline void fontPut(TFT_eSPI& g, int x, int y, uint16_t* px, int n) { g.p
 static inline void fontPut(TFT_eSprite& g, int x, int y, uint16_t* px, int n) {
   for (int i = 0; i < n; i++) g.drawPixel(x + i, y, px[i]);
 }
+// Ekrana yazarken SPI işlemi yazı boyunca açık kalır (her parça için ayrı açıp kapama yok)
+struct FontTx {
+  TFT_eSPI* g;
+  explicit FontTx(TFT_eSPI& t) : g(&t) { g->startWrite(); }
+  explicit FontTx(TFT_eSprite&) : g(nullptr) {}
+  ~FontTx() {
+    if (g) g->endWrite();
+  }
+};
 
 // Yazı çizer (ekrana ya da ara belleğe). Saydam pikseller değişmez; yarı saydamlar bg ile karışır.
 // PAL: 4 bitlik paletli ara bellek; piksel değeri saydamlık düzeyinin kendisidir (0..15).
@@ -358,6 +389,7 @@ static void fontDraw(G& g, Font f, const String& str, int x, int y, uint16_t fg,
     case R_BASELINE: x -= cw, y -= r->asc; break;
   }
   const uint8_t *wt = r->blk + 4 * r->n, *at = r->blk + 5 * r->n, *xt = r->blk + 6 * r->n;
+  FontTx tx(g);
   uint8_t buf[256];
   uint16_t px[128];
   int cx = x;
@@ -381,18 +413,16 @@ static void fontDraw(G& g, Font f, const String& str, int x, int y, uint16_t fg,
     int w = wt[gi], dx = (int8_t)xt[gi];
     if (cx == 0) cx -= dx;
     uint32_t at0 = r->base + rd16(r->blk + 2 * r->n + 2 * gi);
-    uint8_t hd[2];
-    const FontCacheEnt* ce = w && w <= 128 ? fontCacheGet(f->id, gi) : nullptr;
     const int rb = (w + 1) / 2;
-    if (ce) hd[0] = ce->h, hd[1] = (uint8_t)ce->asc;
-    if (w && w <= 128 && (ce || packRead(at0, hd, 2))) {
-      int h = hd[0], gx = cx + dx, gy = y + r->asc - (int8_t)hd[1], per = sizeof buf / rb;
-      if (!ce && fontCache && h * rb <= (int)sizeof buf && packRead(at0 + 2, buf, h * rb))
-        ce = fontCachePut(f->id, gi, h, (int8_t)hd[1], buf, h * rb);
+    const uint8_t* gl = w && w <= 128 ? gcGlyph(f->id, gi, at0, rb) : nullptr;
+    uint8_t hd[2];
+    if (gl) hd[0] = gl[0], hd[1] = gl[1];
+    if (w && w <= 128 && (gl || packRead(at0, hd, 2))) {
+      int h = hd[0], gx = cx + dx, gy = y + r->asc - (int8_t)hd[1], per = gl ? h : (int)sizeof buf / rb;
       for (int y0 = 0; y0 < h; y0 += per) {
         int k = std::min(per, h - y0);
-        const uint8_t* src = ce ? fontCachePool() + ce->off + y0 * rb : buf;
-        if (!ce && !packRead(at0 + 2 + y0 * rb, buf, k * rb)) break;
+        const uint8_t* src = gl ? gl + 2 : buf;
+        if (!gl && !packRead(at0 + 2 + y0 * rb, buf, k * rb)) break;
         for (int j = 0; j < k; j++) {
           const uint8_t* row = src + j * rb;
           int run = 0, rs = 0;

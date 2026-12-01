@@ -1,24 +1,25 @@
 #pragma once
-// Ayarlar: Wi-Fi (tarama, şifre, kayıtlı ağlar), Bluetooth, Ekran, Bulut hesabı, Depolama,
-// Güncelleme, Sistem bilgisi.
+// Ayarlar: Wi-Fi (tarama, şifre, kayıtlı ağlar; müzik oturumunda kulaklık), Oturum, Ekran, Bulut hesabı,
+// Depolama, Güncelleme, Sistem bilgisi, Güvenlik.
 #include "../os/shell.h"
 #include <SD.h>
 
-enum SetPage : uint8_t { SP_MAIN, SP_WIFI, SP_BT, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY };
+enum SetPage : uint8_t { SP_MAIN, SP_WIFI, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY };
 static uint8_t setPage = SP_MAIN;
 static bool setDirect = false;  // doğrudan bir sayfadan açıldı (geri: uygulamadan çık)
 static int wifiFirst = 0;
 static const int SET_ROW = 26;
-static const char* const SET_TITLES[] = {"Ayarlar", "Wi-Fi", "Bluetooth", "Ekran", "Bulut hesabı", "Depolama", "Güncelleme", "Sistem", "Güvenlik"};
+static const char* const SET_TITLES[] = {"Ayarlar", "Wi-Fi", "Ekran", "Bulut hesabı", "Depolama", "Güncelleme", "Sistem", "Güvenlik"};
 
 // --- Ana liste ---
 struct SetRow {
   uint8_t icon;
   const char* title;
 };
-// Müzik oturumunda ilk iki satır kulaklık ve oturum; Wi-Fi ve telefon Araçlar oturumunda (docs/oturumlar.md)
+// Müzik oturumunda ilk satır kulaklık (Wi-Fi Araçlar oturumunda); ikinci satır öteki oturumun ekranı
+// (docs/oturumlar.md)
 static const SetRow SET_MAIN[] = {{DX_SEL(I_HEADPHONES, I_WIFI), DX_SEL("Kulaklık", "Wi-Fi")},
-                                  {DX_SEL(I_TERMINAL, I_BT), DX_SEL("Oturum", "Bluetooth")},
+                                  {DX_SEL(I_TERMINAL, I_HEADPHONES), "Oturum"},
                                   {I_DISPLAY, "Ekran"},
                                   {I_CLOUD, "Bulut hesabı"},
                                   {I_SD, "Depolama"},      {I_UPDATE, "Güncelleme"}, {I_CHIP, "Sistem"},  {I_LOCK, "Güvenlik"}};
@@ -26,12 +27,11 @@ static const SetRow SET_MAIN[] = {{DX_SEL(I_HEADPHONES, I_WIFI), DX_SEL("Kulakl�
 static String setMainValue(int i) {
 #ifdef DX_MUSIC
   if (i == 0) return plBtConnected() ? plTarget : plTarget.length() ? String("Bağlanıyor") : String("Seçilmedi");
-  if (i == 1) return String("Müzik");
   if (i == 3) return hasCreds() ? String("Araçlar oturumunda") : String("Girilmedi");
 #endif
   switch (i) {
     case 0: return wifiOff ? String("Kapalı") : wifiConnected() ? wifiSsid() : String("Bağlı değil");
-    case 1: return bleStatusText();
+    case 1: return SS_NAME[SS_SELF];
     case 2: return String(cfg.bright * 100 / 255) + "%";
     case 3: {
       bool ok;
@@ -39,7 +39,7 @@ static String setMainValue(int i) {
         Lock l;
         ok = cloudOk;
       }
-      return !hasCreds() ? String("Girilmedi") : (bleLinked ? String("Telefon üzerinden") : (ok ? String("Bağlı") : String("Bağlanamadı")));
+      return !hasCreds() ? String("Girilmedi") : ok ? String("Bağlı") : String("Bağlanamadı");
     }
     case 4: return sdOk ? String("SD kart takılı") : String("SD kart yok");
     case 5: return "fw-" + String(FW_BUILD);
@@ -186,36 +186,15 @@ static void setWifiTapNet(const WifiNet& w) {
   }
 }
 
-// --- Bluetooth ---
-static void setDrawBt() {
-  fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
-  sectionLabel(HDR_H + 2, "Telefon");
-  bool pairing = blePairUntil && (int32_t)(blePairUntil - millis()) > 0;
-  drawIcon(I_PHONE, 12, HDR_H + 30, 24, bleLinked ? C_ACC : C_TEXT2, C_BG);
-  text(bleStatusText(), 46, HDR_H + 27, F_MD, C_TEXT, C_BG);
-  String sub = bleOff      ? "Bluetooth kapalı: telefon bağlanamaz"
-               : bleLinked ? "Bildirimler, medya ve plan telefondan geliyor"
-                         : (pairing ? "Uygulamada \"Masa saatini bul\"a dokun" : "Telefondaki uygulamayla internetsiz bağlantı");
-  text(fit(sub, F_XS, 262), 46, HDR_H + 49, F_XS, C_TEXT2, C_BG);
-  button(12, HDR_H + 72, 144, 32, pairing ? "Eşleşme açık" : "Eşleşme kipi", pairing ? B_ON : (bleLinked || bleOff ? B_DISABLED : B_PRIMARY), I_BT);
-  button(164, HDR_H + 72, 144, 32, "Eşleşmeyi sil", bleHasToken && !bleOff ? B_NORMAL : B_DISABLED, I_TRASH);
-  text("Yakındaki cihazlar: Ağ uygulaması → Bluetooth", 12, HDR_H + 114, F_XS, C_TEXT3, C_BG);
-  // Bluetooth'un kendisi: kapalıysa açılışta hiç başlamaz, belleği öteki işlere kalır
-  hline(0, HDR_H + 134, SCR_W);
-  text("Bluetooth", 12, HDR_H + 144, F_MD, C_TEXT, C_BG);
-  text(fit(bleOff ? "Kapalı: belleği öteki işlere kaldı" : "Telefon kullanmıyorsan kapat, bellek açılır", F_XS, 252), 12, HDR_H + 166, F_XS, C_TEXT2, C_BG);
-  toggleSw(272, HDR_H + 146, !bleOff, C_BG);
-}
-
 // --- Ekran ---
 static const int DISP_ROW = 32;
-static const char* const DISP_ROWS[] = {"Gece ekranı kıs", "Işığa göre ayarla", "Kapak rengini vurgu yap", "Renkleri ters çevir", "Dokunmatiği ayarla"};
+static const char* const DISP_ROWS[] = {"Gece ekranı kıs", "Işığa göre ayarla", "Renkleri ters çevir", "Dokunmatiği ayarla"};
+static const int DISP_N = 4;
 static bool setDispVal(int i) {
   switch (i) {
     case 0: return cfg.nightDim;
     case 1: return cfg.autoBright;
-    case 2: return cfg.coverTheme;
-    case 3: return cfg.invert;
+    case 2: return cfg.invert;
     default: return false;
   }
 }
@@ -227,12 +206,12 @@ static void setDrawDisplay() {
   text("Parlaklık", 12, HDR_H + 6, F_XS, C_TEXT2, C_BG);
   text(String(cfg.bright * 100 / 255) + "%", 308, HDR_H + 6, F_XS, C_TEXT2, C_BG, TR_DATUM);
   setDrawDispSlider();
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < DISP_N; i++) {
     int y = HDR_H + 50 + i * DISP_ROW;
     fillBg(0, y, SCR_W, DISP_ROW);
     hline(12, y, 296);
     text(DISP_ROWS[i], 12, y + DISP_ROW / 2 + 1, F_SM, C_TEXT, C_BG, ML_DATUM);
-    if (i < 4) toggleSw(272, y + 6, setDispVal(i), C_BG);
+    if (i < DISP_N - 1) toggleSw(272, y + 6, setDispVal(i), C_BG);
     else drawIcon(I_RIGHT, 294, y + 9, 14, C_TEXT3, C_BG);
   }
 }
@@ -445,7 +424,6 @@ static void setDrawPage() {
   switch (setPage) {
     case SP_MAIN: setDrawMain(); break;
     case SP_WIFI: setDrawWifi(); break;
-    case SP_BT: setDrawBt(); break;
     case SP_DISPLAY: setDrawDisplay(); break;
     case SP_ACCOUNT: setDrawAccount(); break;
     case SP_STORAGE: setDrawStorage(); break;
@@ -486,10 +464,10 @@ static void setTap(int x, int y) {
   switch (setPage) {
     case SP_MAIN: {
       int i = (y - HDR_H) / SET_ROW;
-      const uint8_t pages[] = {SP_WIFI, SP_BT, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY};
+      const uint8_t pages[] = {SP_WIFI, SP_MAIN, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY};
+      if (i == 1) return ssAppOpen();
 #ifdef DX_MUSIC
       if (i == 0) return playerOpenBt();
-      if (i == 1) return ssAppOpen();
       if (i == 3)
         return alertBox("Bulut hesabı", "Bulut bağlantısı Araçlar oturumunda. Çalışma kayıtların SD kartta bekler; Araçlar'a "
                                          "geçince gönderilir.");
@@ -523,44 +501,6 @@ static void setTap(int x, int y) {
       }
       break;
     }
-    case SP_BT:
-      if (y >= HDR_H + 134 && y < HDR_H + 190) {
-        if (!bleOff)
-          dialog("Bluetooth kapatılsın mı?",
-                 "Telefon bağlantısı ve Bluetooth taraması çalışmaz. Kart yeniden başlar; Bluetooth'un belleği Piyasa, Lua "
-                 "uygulamaları ve öteki işlere kalır.",
-                 {"Vazgeç", "Kapat"}, [](int c) {
-                   if (c != 1) return;
-                   bleSetOff(true);
-                   sysRestart();
-                 });
-        else
-          dialog("Bluetooth açılsın mı?", "Kart yeniden başlar.", {"Vazgeç", "Aç"}, [](int c) {
-            if (c != 1) return;
-            bleSetOff(false);
-            sysRestart();
-          });
-        break;
-      }
-      if (bleOff) break;
-      if (y >= HDR_H + 72 && y < HDR_H + 108) {
-        if (x < 160) {
-          if (bleLinked) toast("Telefon zaten bağlı");
-          else {
-            blePairMode();
-            setDrawBt();
-            toast("Uygulamada \"Masa saatini bul\"a dokun");
-          }
-        } else if (bleHasToken) {
-          dialog("Eşleşme silinsin mi?", "Telefon yeniden eşleşene kadar bildirim ve medya bilgisi gelmez.", {"Vazgeç", "Sil"}, [](int c) {
-            if (c == 1) {
-              bleForget();
-              toast("Bluetooth eşleşmesi silindi");
-            }
-          });
-        }
-      }
-      break;
     case SP_DISPLAY: {
       if (y < HDR_H + 50) {
         cfg.bright = 16 + sliderVal(x, 16, 288) * (255 - 16) / 100;
@@ -573,12 +513,9 @@ static void setTap(int x, int y) {
       if (i == 0) cfg.nightDim = !cfg.nightDim;
       else if (i == 1) cfg.autoBright = !cfg.autoBright;
       else if (i == 2) {
-        cfg.coverTheme = !cfg.coverTheme;
-        themeApply();
-      } else if (i == 3) {
         cfg.invert = !cfg.invert;
         tft.invertDisplay(cfg.invert);
-      } else if (i == 4) {
+      } else if (i == 3) {
         dialog("Dokunmatik ayarı", "Ekranda çıkan üç artının ortasına sırayla dokun. Kalemle daha doğru olur.", {"Vazgeç", "Başla"},
                [](int c) {
                  if (c == 1) {
@@ -588,9 +525,9 @@ static void setTap(int x, int y) {
                });
         break;
       }
+      if (i < 0 || i >= DISP_N) break;
       saveConfig();
-      if (i == 2) setDraw(true);
-      else setDrawDisplay();
+      setDrawDisplay();
       break;
     }
     case SP_ACCOUNT:
@@ -671,13 +608,6 @@ static void setTick() {
     } else if (wifiConnStart) {
       setDrawWifiStatus();
       if (millis() - wifiConnStart > 20000) wifiConnStart = 0;
-    }
-  } else if (setPage == SP_BT) {
-    static bool lastPair = false;
-    bool pairing = blePairUntil && (int32_t)(blePairUntil - millis()) > 0;
-    if (pairing != lastPair) {
-      lastPair = pairing;
-      setDrawBt();
     }
   } else if (setPage == SP_SYSTEM && millis() % 10000 < 700) {
     setDrawSystem();

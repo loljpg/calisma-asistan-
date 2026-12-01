@@ -196,27 +196,3 @@ static void checkBox(int x, int y, int s, bool on, uint16_t bg) {
 // Seri alevi: çizgi simgesi, vurgu renginde
 static void drawFlame(int x, int y, int s, uint16_t bg) { drawIcon(I_FLAME, x, y, s, C_ACC, bg); }
 
-// Kare telefon uygulama simgesi (gümüş tonlarda). Simge yoksa baş harf.
-static IconImg* findIcon(uint32_t id) {
-  for (auto* ic : icons)
-    if (ic->id == id) return ic;
-  return nullptr;
-}
-static void drawAppIcon(uint32_t id, const String& app, int x, int y, uint16_t bg) {
-  IconImg* ic = findIcon(id);
-  if (ic) {
-    ic->used = millis();
-    uint16_t row[ICON_PX];
-    for (int j = 0; j < ICON_PX; j++) {
-      for (int i = 0; i < ICON_PX; i++) {
-        uint16_t c = ic->px[j * ICON_PX + i];
-        row[i] = c == 0xF81F ? bg : silver565(c);
-      }
-      tft.pushImage(x, y + j, ICON_PX, 1, row);
-    }
-    return;
-  }
-  panel(x, y, ICON_PX, ICON_PX, C_SURF, C_LINE);
-  String letter = app.length() ? app.substring(0, ((uint8_t)app[0] & 0x80) ? 2 : 1) : String("?");
-  text(trUpper(letter), x + ICON_PX / 2, y + ICON_PX / 2 + 1, F_XS, C_TEXT2, C_SURF, MC_DATUM);
-}

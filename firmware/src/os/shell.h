@@ -27,10 +27,11 @@ static bool appFromHome = false;  // geri gelince ana ekrana mı, başlatıcıya
 static std::vector<const App*> appStack;  // bir uygulamanın içinden açılanlar (geri: öncekine döner)
 
 // Uygulama kimlikleri (os/registry.h'deki listeyle aynı sıra)
+// AID_SESSION: öteki oturumun ekranı; AID_PLAYER: müzik çaları (Araçlar'da o da müzik oturumu ekranıdır)
 enum AppId : uint8_t {
-  AID_YKS, AID_NOTES, AID_FILES, AID_SETTINGS, AID_TERMINAL, AID_NETWORK, AID_SYSINFO, AID_TASKS, AID_TRANSFER, AID_MEDIA,
-  AID_NOTIFS, AID_CALC, AID_CLOCK, AID_WEATHER, AID_TODO, AID_GAMES, AID_PHOTOS, AID_READER, AID_DRAW, AID_CARDS, AID_LIGHT, AID_STORE, AID_BENCH,
-  AID_MARKET, AID_SESSION, AID_COUNT
+  AID_YKS, AID_NOTES, AID_FILES, AID_SETTINGS, AID_TERMINAL, AID_NETWORK, AID_SYSINFO, AID_TASKS, AID_TRANSFER, AID_CALC,
+  AID_CLOCK, AID_WEATHER, AID_TODO, AID_GAMES, AID_PHOTOS, AID_READER, AID_DRAW, AID_CARDS, AID_LIGHT, AID_STORE, AID_BENCH,
+  AID_MARKET, AID_SESSION, AID_PLAYER, AID_COUNT
 };
 static void openApp(uint8_t id);
 static const App* const* appTable();  // os/registry.h

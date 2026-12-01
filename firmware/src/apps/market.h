@@ -1,7 +1,6 @@
 #pragma once
 // Piyasa: döviz, altın, borsa endeksleri, kripto ve TEFAS fonları, hava durumu gibi tek bakışta.
-// Veri sistemden gelir (sys/market.h): telefon bağlıysa telefondan, değilse Wi-Fi'den; kaynaklar
-// ve biçim docs/piyasa.md. Ekran açıkken 3 dakikada bir yenilenir, kapanınca bellek bırakılır.
+// Veri sistemden gelir (sys/market.h, Wi-Fi); kaynaklar ve biçim docs/piyasa.md. Ekran açıkken 3 dakikada bir yenilenir, kapanınca bellek bırakılır.
 // Fon getirileri geçmişe dönüktür; ekranda yatırım önerisi yoktur.
 #include "../os/shell.h"
 
@@ -78,7 +77,7 @@ static void mkSpark(const MkItem& it, int x, int y, int w, int h, uint16_t bg, b
   }
 }
 
-// Durum: verinin yaşı ve yolu ya da son hata (kahramanın sağ altı)
+// Durum: verinin yaşı ya da son hata (kahramanın sağ altı)
 static void mkDrawStatus() {
   MkStatus st = mkStatus();
   mkShownErr = st.err;
@@ -87,10 +86,10 @@ static void mkDrawStatus() {
   tft.fillRect(200, y, SCR_W - 200, 13, C_BG);
   String s;
   if (st.err.length()) s = st.err;
-  else if (st.busy) s = "Telefondan isteniyor…";
+  else if (st.busy) s = "İsteniyor…";
   else if (st.okAt) {
     uint32_t m = (millis() - st.okAt) / 60000;
-    s = (m ? String(m) + " dk önce" : String("şimdi")) + (st.via == MKV_PHONE ? " · telefon" : st.via == MKV_WIFI ? " · Wi-Fi" : "");
+    s = m ? String(m) + " dk önce" : String("şimdi");
   } else if (st.stamp) {
     s = "Son veri " + mkHM(st.stamp);
   }
@@ -213,10 +212,10 @@ static void mkDraw(bool full) {
     mkLoad(mkItems);
   }
   if (mkItems.empty()) {
-    String l2 = st.err.length() ? st.err
-                : st.busy        ? String("Telefondan isteniyor…")
-                : wifiConnected() || bleLinked ? String("İsteniyor…")
-                                               : String("Telefon ya da Wi-Fi bağlanınca gelir.");
+    String l2 = st.err.length()             ? st.err
+                : st.busy || wifiConnected() ? String("İsteniyor…")
+                : wifiOff                    ? String("Wi-Fi kapalı (Ayarlar → Wi-Fi)")
+                                             : String("Wi-Fi bağlanınca gelir.");
     emptyState(HDR_H, SCR_H - HDR_H, I_CHART, "Piyasa verisi bekleniyor", l2);
     mkShownErr = st.err;
     mkStatusAt = millis();

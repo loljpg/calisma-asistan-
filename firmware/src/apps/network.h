@@ -1,19 +1,15 @@
 #pragma once
 // Ağ: bağlı Wi-Fi'nin ayrıntıları ve bağlantı testi (ağ geçidi, DNS, internet), çevredeki erişim
-// noktalarının taranması (her BSSID ayrı: sinyal, kanal, güvenlik) ve yakındaki Bluetooth
-// cihazları (yalnız reklam paketleri; sys/blescan.h). Wi-Fi işleri sys/netdiag.h'deki "ağ-araç"
-// sürecinde çalışır; ekrandan çıkınca işler durur. Daha fazla araç Terminal'de (wifi …, bluetooth …).
+// noktalarının taranması (her BSSID ayrı: sinyal, kanal, güvenlik). İşler sys/netdiag.h'deki
+// "ağ-araç" sürecinde çalışır; ekrandan çıkınca durur. Daha fazla araç Terminal'de (wifi …).
 #include "../os/shell.h"
 
-static uint8_t nwTab = 0;              // 0 bağlantı, 1 Wi-Fi, 2 Bluetooth
-static bool nwDev = false;             // Bluetooth sekmesinde bir cihazın ayrıntısı açık
-static uint8_t nwDevAddr[6], nwDevType = 0;
-static uint32_t nwBtAt = 0;            // Bluetooth listesinin son çizimi
+static uint8_t nwTab = 0;              // 0 bağlantı, 1 Wi-Fi
 static std::vector<String> nwLines;    // bağlantı sekmesinde gösterilen satırlar
 static bool nwTested = false;          // satırlar test çıktısı mı
 static int nwTop = 0;
 static bool nwWas = false;             // son çizimde iş sürüyor muydu
-static const int NW_Y = HDR_H + 28, NW_BTN_Y = 204, NW_RH = 14, NW_ROWS = 11, NW_AP_H = 34, NW_AP_ROWS = 4;
+static const int NW_Y = HDR_H + 28, NW_BTN_Y = 204, NW_RH = 14, NW_ROWS = 11, NW_AP_H = 34, NW_AP_ROWS = 4, NW_TAB_W = 156;
 
 static void nwAdd(const std::vector<String>& l) {  // ekrana sığmayan satırlar bölünür
   for (auto& s : l)
@@ -30,11 +26,11 @@ static void nwInfo() {
 
 static void nwDrawTabs() {
   fillBg(0, HDR_H, SCR_W, 28);
-  const char* t[] = {"Bağlantı", "Wi-Fi", "Bluetooth"};
-  for (int i = 0; i < 3; i++) {
-    int x = 4 + i * 104;
-    text(t[i], x + 52, HDR_H + 12, F_SM, i == nwTab ? C_TEXT : C_TEXT3, C_BG, MC_DATUM);
-    if (i == nwTab) tft.fillRect(x + 12, HDR_H + 24, 80, 2, C_ACC);
+  const char* t[] = {"Bağlantı", "Wi-Fi"};
+  for (int i = 0; i < 2; i++) {
+    int x = 4 + i * NW_TAB_W;
+    text(t[i], x + NW_TAB_W / 2, HDR_H + 12, F_SM, i == nwTab ? C_TEXT : C_TEXT3, C_BG, MC_DATUM);
+    if (i == nwTab) tft.fillRect(x + 28, HDR_H + 24, NW_TAB_W - 56, 2, C_ACC);
   }
   hline(0, HDR_H + 27, SCR_W);
 }
@@ -46,7 +42,7 @@ static void nwDrawLines(const std::vector<String>& lines, uint16_t col) {
   if (total > NW_ROWS) scrollBar(NW_Y, NW_ROWS * NW_RH, nwTop, NW_ROWS, total);
 }
 
-// Tarama listesinde bir satır (Wi-Fi ve Bluetooth ortak): ad, sinyal çubuğu, dBm, alt satır
+// Tarama listesinde bir satır: ad, sinyal çubuğu, dBm, alt satır
 static void nwRow(int r, const char* title, bool dim, int rssi, const String& sub) {
   int y = NW_Y + r * NW_AP_H;
   char db[12];
@@ -58,39 +54,8 @@ static void nwRow(int r, const char* title, bool dim, int rssi, const String& su
   hline(10, y + NW_AP_H - 1, SCR_W - 20);
 }
 
-static void nwDrawBt() {
-  if (nwDev) {
-    BleDev d;
-    if (bsFind(nwDevAddr, nwDevType, d)) {
-      std::vector<String> l, w;
-      bleDetail(d, millis(), l);
-      for (auto& s : l)
-        for (auto& part : wrapText(s, F_XS, 296)) w.push_back(part);
-      nwDrawLines(w, C_TEXT);
-      return;
-    }
-    nwDev = false;
-  }
-  int total = bsCount();
-  if (!total) {
-    text(bsBusy() ? "Taranıyor…" : "Taramak için aşağıdaki düğmeye dokun", SCR_W / 2, NW_Y + 60, F_SM, C_TEXT3, C_BG, MC_DATUM);
-    text(BLE_ONLY_ADS, SCR_W / 2, NW_Y + 84, F_XS, C_TEXT3, C_BG, MC_DATUM);
-    return;
-  }
-  nwTop = constrain(nwTop, 0, std::max(0, total - NW_AP_ROWS));
-  BleDev d[NW_AP_ROWS];
-  int got = bsGet(nwTop, d, NW_AP_ROWS);
-  for (int r = 0; r < got; r++) nwRow(r, bleTitle(d[r]), !d[r].name[0], d[r].rssi, bleSub(d[r]));
-  if (total > NW_AP_ROWS) scrollBar(NW_Y, NW_AP_ROWS * NW_AP_H, nwTop, NW_AP_ROWS, total);
-}
-
 static void nwDrawBody() {
   fillBg(0, NW_Y, SCR_W, NW_BTN_Y - NW_Y - 2);
-  nwBtAt = millis();
-  if (nwTab == 2) {
-    nwDrawBt();
-    return;
-  }
   if (nwTab == 0) {
     nwDrawLines(nwLines, nwTested ? C_TEXT2 : C_TEXT);
     return;
@@ -117,14 +82,6 @@ static void nwDrawBody() {
 
 static void nwDrawButton() {
   fillBg(0, NW_BTN_Y - 2, SCR_W, SCR_H - NW_BTN_Y + 2);
-  if (nwTab == 2) {
-    bool b = bsBusy();
-    char label[32];
-    snprintf(label, sizeof label, nwDev ? "Listeye dön" : b ? "Durdur · %d cihaz" : "Tara (10 sn)", bsCount());
-    button(12, NW_BTN_Y, SCR_W - 24, 30, label, b || nwDev ? B_NORMAL : B_PRIMARY, nwDev ? I_BACK : b ? I_CLOSE : I_BT);
-    nwWas = b;
-    return;
-  }
   bool busy = ndBusy();
   const char* label = busy ? "Durdur" : nwTab == 1 ? "Tara" : nwTested ? "Bağlantı bilgisine dön" : "Bağlantıyı test et";
   button(12, NW_BTN_Y, SCR_W - 24, 30, label, busy ? B_NORMAL : B_PRIMARY, busy ? I_CLOSE : nwTab == 1 ? I_WIFI : I_PULSE);
@@ -134,7 +91,6 @@ static void nwDrawButton() {
 static void nwOpen() {
   nwTab = 0;
   nwTop = 0;
-  nwDev = false;
   nwInfo();
 }
 
@@ -149,11 +105,9 @@ static void nwDraw(bool full) {
 }
 
 static void nwSetTab(uint8_t t) {
-  if (t == nwTab || t > 2) return;
-  if (nwTab == 2) bsStop();  // Bluetooth taraması sekmeyle biter
+  if (t == nwTab || t > 1) return;
   nwTab = t;
   nwTop = 0;
-  nwDev = false;
   nwDraw(false);
 }
 
@@ -185,34 +139,9 @@ static void nwRun(uint8_t job) {
   });
 }
 
-static void nwTapBt(int y) {
-  if (y < NW_BTN_Y - 2) {  // satıra dokunuldu: ayrıntı
-    if (nwDev || y < NW_Y) return;
-    BleDev d;
-    if (bsGet(nwTop + (y - NW_Y) / NW_AP_H, &d, 1) != 1) return;
-    memcpy(nwDevAddr, d.addr, 6);
-    nwDevType = d.addrType;
-    nwDev = true;
-    nwTop = 0;
-  } else if (nwDev) {
-    nwDev = false;
-    nwTop = 0;
-  } else if (bsBusy()) {
-    bsStop();
-  } else if (!bsStart(10000, false)) {
-    toast(bsError());
-  }
-  nwDrawBody();
-  nwDrawButton();
-}
-
 static void nwTap(int x, int y) {
   if (y >= HDR_H && y < HDR_H + 28) {
-    nwSetTab(std::min(2, std::max(0, (x - 4) / 104)));
-    return;
-  }
-  if (nwTab == 2) {
-    nwTapBt(y);
+    nwSetTab(std::min(1, std::max(0, (x - 4) / NW_TAB_W)));
     return;
   }
   if (y < NW_BTN_Y - 2) return;
@@ -233,7 +162,7 @@ static void nwSwipe(int dir) {
     return;
   }
   int old = nwTop;
-  nwTop += dir == SW_UP ? (nwTab == 2 && !nwDev ? 2 : 3) : (nwTab == 2 && !nwDev ? -2 : -3);
+  nwTop += dir == SW_UP ? 3 : -3;
   nwTop = std::max(0, nwTop);
   if (nwTop != old) nwDrawBody();
 }
@@ -242,14 +171,6 @@ static void nwTick() {
   static uint32_t at = 0;
   if (millis() - at < 200) return;
   at = millis();
-  if (nwTab == 2) {  // canlı liste: tarama sürerken saniyede bir çizilir
-    bool b = bsBusy();
-    if (b != nwWas || (b && millis() - nwBtAt > 1000)) {
-      nwDrawBody();
-      nwDrawButton();
-    }
-    return;
-  }
   std::vector<String> l;
   if (!ndToSerial) ndDrain(l);
   bool busy = ndBusy();
@@ -265,14 +186,13 @@ static void nwTick() {
 
 static void nwClose() {
   if (!ndToSerial) ndCancel();
-  bsRelease(false);
   nwLines.clear();
   nwLines.shrink_to_fit();
 }
 
-// Dark Radar (gizli): Bluetooth sekmesinin adına uzun basış
+// Dark Radar (gizli): Wi-Fi sekmesinin adına uzun basış
 static bool nwHold(int x, int y) {
-  if (y < HDR_H || y >= HDR_H + 28 || x < 212) return false;
+  if (y < HDR_H || y >= HDR_H + 28 || x < 4 + NW_TAB_W) return false;
   gizliAc("radar.lua");
   return true;
 }

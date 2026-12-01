@@ -23,7 +23,6 @@ static void loadConfig() {
   cfg.y2 = prefs.getInt("cy2", cfg.y2);
   touchLoadCal(prefs);
   cfg.pomodoro = prefs.getBool("pomo", false);
-  cfg.coverTheme = prefs.getBool("cover2", false);
   cfg.bright = constrain(prefs.getInt("bri", 255), 16, 255);
   cfg.nightDim = prefs.getBool("ndim", true);
   cfg.autoBright = prefs.getBool("abri", false);
@@ -76,7 +75,6 @@ static void saveConfig() {
   prefs.putInt("cy2", cfg.y2);
   touchStoreCal(prefs);
   prefs.putBool("pomo", cfg.pomodoro);
-  prefs.putBool("cover2", cfg.coverTheme);
   prefs.putInt("bri", cfg.bright);
   prefs.putBool("ndim", cfg.nightDim);
   prefs.putBool("abri", cfg.autoBright);

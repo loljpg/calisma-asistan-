@@ -52,7 +52,6 @@ struct Config {
   bool calibrated = false, swapXY = false;
   int x1 = 400, x2 = 3480, y1 = 520, y2 = 3520;
   bool pomodoro = false;
-  bool coverTheme = false;  // çalan şarkının kapak rengi vurgu rengi olsun
   int bright = 255;         // ekran parlaklığı (16-255)
   bool nightDim = true;     // 22:00-07:00 arası ekran kısılır
   bool autoBright = false;  // ışık sensörüne göre parlaklık
@@ -62,25 +61,6 @@ struct Config {
   bool lockOn = false;      // ekran kilidi (PIN gerekir)
   String rtok;              // bulut oturumunun yenileme anahtarı (şifre saklanmaz)
   uint16_t worldMask = 0x0141;  // Londra, Tokyo, New York  // Dünya saatleri: seçili şehirler (bit)
-};
-
-struct Notif {
-  String id, app, title, text;
-  uint32_t icon = 0;
-  uint32_t at = 0;  // millis
-};
-
-struct IconImg {
-  uint32_t id = 0, used = 0;
-  uint16_t px[ICON_PX * ICON_PX];
-};
-
-struct MediaState {
-  bool on = false, playing = false, enabled = true;
-  String app, title, artist;
-  uint32_t pos = 0, dur = 0, at = 0;  // pos: at anındaki konum (ms)
-  int vol = 0, volMax = 15;
-  uint32_t art = 0;
 };
 
 struct WifiNet {

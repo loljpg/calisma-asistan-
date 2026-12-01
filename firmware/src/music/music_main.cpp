@@ -114,6 +114,7 @@ static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, tanı
     }
     if (pomoBreak && (int32_t)(millis() - pomoBreakUntil) > 0) pomoBreak = false;
   }
+  applyRemoteTimer();  // açılışta SD'den geri yüklenen kronometre
   if (dataDirty) {
     dataDirty = false;
     uiDataChanged();

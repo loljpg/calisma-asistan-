@@ -361,10 +361,3 @@ static int bnFragPct(uint32_t freeB, uint32_t maxBlk) {
   if (!freeB || maxBlk >= freeB) return 0;
   return (int)(100 - (uint64_t)maxBlk * 100 / freeB);
 }
-// Sayı biçimi: 0,1 kesinlikle (Türkçe ondalık virgül)
-static void bnFmt(char* b, int n, float v, int dec) {
-  if (dec <= 0) snprintf(b, n, "%ld", (long)lroundf(v));
-  else snprintf(b, n, "%.*f", dec, v);
-  for (char* p = b; *p; p++)
-    if (*p == '.') *p = ',';
-}

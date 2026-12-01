@@ -12,7 +12,7 @@ extern uint16_t g_ldr;
 // ---------------------------------------------------------------------------
 // Sistem işlevlerinin sahteleri
 // ---------------------------------------------------------------------------
-static bool g_wifi = true, g_ble = true;
+static bool g_wifi = true;
 static std::vector<Item> sampleItems() {
   std::vector<Item> v;
   const char* r[][5] = {{"08:30", "Matematik", "Türev", "tamam", "40"},     {"09:20", "Fizik", "Elektrik", "tamam", "40"},
@@ -91,11 +91,21 @@ static void timerReset() {
   uiTimerChanged();
 }
 static void setPomodoro(bool on) { cfg.pomodoro = on; }
-static void bleMediaKey(const char* c) { printf("[medya %s]\n", c); }
-static void blePairMode() { blePairUntil = millis() + 120000; }
-static void bleForget() { bleHasToken = false; }
-static String bleStatusText() { return bleOff ? "Kapalı" : bleLinked ? "Bağlı" : (bleHasToken ? "Bekleniyor" : "Eşleşmedi"); }
+static void hostSampleAps() {
+  std::vector<WifiAp> aps(3);
+  aps[0].ssid = "EvAgi", aps[0].rssi = -54, aps[0].ch = 6, aps[0].auth = 3;
+  aps[1].ssid = "Komsu_5G", aps[1].rssi = -71, aps[1].ch = 11, aps[1].auth = 7;
+  aps[2].ssid = "", aps[2].rssi = -88, aps[2].ch = 1, aps[2].auth = 0;
+  for (int i = 0; i < 3; i++)
+    for (int k = 0; k < 6; k++) aps[i].bssid[k] = 0x10 * (i + 1) + k;
+  wifiAps = aps;
+}
+// Tarama anında biter (ağ görevi yok). Ayrıntılı istenmişse (Lua, ağ araçları) erişim noktaları da dolar.
 static void wifiScan() {
+  if (wifiScanFull) {
+    wifiScanFull = false;
+    hostSampleAps();
+  }
   wifiNets.clear();
   const char* n[] = {"EvAgi_5G", "EvAgi", "TurkTelekom_ZT4K", "Kafe Misafir", "DIRECT-HP Yazıcı", "Komsu"};
   int rs[] = {-48, -52, -67, -71, -80, -88};
@@ -162,13 +172,7 @@ static bool ndStart(uint8_t job, const String& host, int arg) {
   }
   switch (job) {
     case ND_SCAN: {
-      std::vector<WifiAp> aps(3);
-      aps[0].ssid = "EvAgi", aps[0].rssi = -54, aps[0].ch = 6, aps[0].auth = 3;
-      aps[1].ssid = "Komsu_5G", aps[1].rssi = -71, aps[1].ch = 11, aps[1].auth = 7;
-      aps[2].ssid = "", aps[2].rssi = -88, aps[2].ch = 1, aps[2].auth = 0;
-      for (int i = 0; i < 3; i++)
-        for (int k = 0; k < 6; k++) aps[i].bssid[k] = 0x10 * (i + 1) + k;
-      wifiAps = aps;
+      hostSampleAps();
       ndEmit("3 erişim noktası (güçlüden zayıfa):");
       break;
     }
@@ -211,69 +215,6 @@ static void ndConnInfo(std::vector<String>& o) {
   o.push_back("Kartın MAC'i: 24:6F:28:AA:BB:CC");
 }
 static void ndSaved(std::vector<String>& o) { o.push_back("  EvAgi  (şifreli)"); }
-// Bluetooth keşfi: gerçek radyo yok; tarama anında biter ve aşağıdaki reklam paketleri gerçek
-// biçimleriyle çözücüden (core/blecalc.h) geçirilir
-static BleDev g_bs[BLE_LIST_CAP];
-static int g_bsN = 0;
-static uint16_t g_bsDrop = 0;
-static uint32_t g_bsPk = 0;
-static bool g_bsBusy = false, g_bsDone = false, g_bsOk = true;
-static void bsFeed(const char* mac, uint8_t type, int8_t rssi, uint8_t evt, const std::vector<uint8_t>& ad) {
-  BleDev d;
-  bleDevInit(d);
-  d.addrType = type;
-  for (int i = 0; i < 6; i++) d.addr[i] = strtol(mac + i * 3, nullptr, 16);
-  d.rssi = rssi;
-  d.flags |= evt <= 1 ? BD_CONN : evt <= 3 ? BD_NOCONN : 0;
-  bleParseAd(ad.data(), ad.size(), d);
-  bleMerge(g_bs, g_bsN, BLE_LIST_CAP, d, millis(), g_bsDrop);
-  g_bsPk++;
-}
-static void bsSample() {
-  g_bsN = 0, g_bsDrop = 0, g_bsPk = 0;
-  // Mi Band: ad, Huami üretici verisi, 0xFEE0 servis
-  bsFeed("C8:0F:10:4A:22:91", 0, -58, 0, {2, 1, 6, 10, 9, 'M', 'i', ' ', 'B', 'a', 'n', 'd', ' ', '7', 5, 0xFF, 0x57, 0x01, 1, 2, 3, 3, 0xE0, 0xFE});
-  // iPhone: yalnız Apple üretici verisi, gizlilik adresi
-  bsFeed("5E:33:A1:07:9C:4B", 1, -67, 0, {2, 1, 0x1A, 7, 0xFF, 0x4C, 0x00, 0x10, 0x05, 0x01, 0x18});
-  bsFeed("5E:33:A1:07:9C:4B", 1, -63, 0, {2, 1, 0x1A, 7, 0xFF, 0x4C, 0x00, 0x10, 0x05, 0x01, 0x18});
-  // Kulaklık: ad tarama yanıtında, görünüm "Kulaklık"
-  bsFeed("F4:4E:FD:12:34:56", 0, -71, 0, {2, 1, 6, 3, 0x19, 0x41, 0x09, 3, 3, 0x0F, 0x18});
-  bsFeed("F4:4E:FD:12:34:56", 0, -70, 4, {13, 9, 'J', 'B', 'L', ' ', 'T', 'u', 'n', 'e', ' ', '5', '2', '0', 2, 0x0A, 0xF8});
-  // Eddystone işaretçi (bağlanamaz, servis verisi)
-  bsFeed("D1:22:33:44:55:66", 1, -84, 3, {2, 1, 6, 3, 3, 0xAA, 0xFE, 6, 0x16, 0xAA, 0xFE, 0x10, 0xF4, 0x00});
-}
-static bool bsStart(uint32_t, bool report) {
-  if (!g_bsOk) return false;
-  bsSample();
-  g_bsDone = report;
-  return true;
-}
-static void bsStop() { g_bsBusy = false; }
-static bool bsBusy() { return g_bsBusy; }
-static String bsError() { return "Bluetooth hazır değil"; }
-static int bsCount() { return g_bsN; }
-static int bsGet(int first, BleDev* out, int max) {
-  uint8_t idx[BLE_LIST_CAP];
-  bleOrder(g_bs, g_bsN, idx);
-  int got = 0;
-  for (int i = first; i >= 0 && i < g_bsN && got < max; i++) out[got++] = g_bs[idx[i]];
-  return got;
-}
-static bool bsFind(const uint8_t* a, uint8_t t, BleDev& out) {
-  for (int i = 0; i < g_bsN; i++)
-    if (g_bs[i].addrType == t && !memcmp(g_bs[i].addr, a, 6)) return out = g_bs[i], true;
-  return false;
-}
-static void bsStats(uint32_t& p, uint16_t& d) { p = g_bsPk, d = g_bsDrop; }
-static bool bsTakeDone() { return g_bsDone ? (g_bsDone = false, true) : false; }
-static void bsRelease(bool) { g_bsN = 0, g_bsBusy = false; }
-static void bsInfo(std::vector<String>& o) {
-  o.push_back("Telefon: bağlı · MTU 247");
-  o.push_back("Kartın adresi: 24:6F:28:AA:BB:CE · ad " BLE_NAME);
-  o.push_back("Reklam: kapalı");
-  o.push_back("Tarama: yok (bluetooth scan)");
-}
-static void bsPoll() {}
 static bool weatherSearch(const String& q, std::vector<GeoHit>& out) {
   out.push_back({"İstanbul", "İstanbul, Türkiye", 41.01f, 28.97f});
   out.push_back({"Istanbul", "Ohio, ABD", 40.f, -83.f});
@@ -285,11 +226,11 @@ static bool sysWake() { return false; }
 
 #include "core/touch.h"
 #include "os/calibrate.h"
+#ifndef DX_MUSIC
 #include "sys/market.h"  // gerçek kod: SD sahte kökte, ağ yok
+#endif
 static int g_wifiSetOff = -1;
 static void wifiSetOff(bool off) { g_wifiSetOff = off; }
-static int g_bleSetOff = -1;
-static void bleSetOff(bool off) { g_bleSetOff = off; }
 // Oturum geçişi (gerçeği: sys/session.h, music/music_main.cpp): istek yazılır, "yeniden başlar"
 static int g_ssSwitch = -1;
 static void ssSwitchTo(uint8_t s) {
@@ -424,32 +365,9 @@ static void setupState() {
   weather.temp = 9.4f;
   weather.code = 2;
   weather.isDay = false;
-  bleLinked = true;
-  bleHasToken = true;
-  netMsg = "Telefon üzerinden (Bluetooth)";
+  netMsg = "Bulut bağlı (canlı)";
   cloudOk = true;
   bootReason = "Son açılış: yazılım (güncelleme) · önceki 21 sa 4 dk, en az 58 KB";
-  Notif n;
-  n.id = "1";
-  n.app = "WhatsApp";
-  n.title = "Ayşe";
-  n.text = "Yarın kütüphaneye geliyor musun? Saat 10'da kapıda buluşalım.";
-  n.at = g_ms;
-  notifs.push_back(n);
-  n.id = "2";
-  n.app = "Instagram";
-  n.title = "yks.motivasyon";
-  n.text = "Yeni bir gönderi paylaştı";
-  notifs.push_back(n);
-  media.on = true;
-  media.playing = true;
-  media.app = "Spotify";
-  media.title = "Yalnızlık Senfonisi";
-  media.artist = "Sezen Aksu";
-  media.dur = 245000;
-  media.pos = 92000;
-  media.at = g_ms;
-  media.vol = 9;
   wifiKnown.push_back({"EvAgi", "x"});
 }
 

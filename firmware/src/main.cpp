@@ -1,14 +1,15 @@
 // DAXEN VANE — ESP32 Cheap Yellow Display (ESP32-2432S028R) işletim yazılımı
 //
-// Masaüstü bir cihaz: ana ekran (saat, hava, kedi, YKS kartı), uygulamalar (YKS, Notlar, Dosyalar,
-// Ayarlar, Medya, Bildirimler, Hesap makinesi, Saat, Hava durumu, Yapılacaklar, Oyunlar, Fotoğraflar,
-// Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Dosya aktarımı, Sistem, Görevler, Lua uygulamaları).
+// Araçlar oturumu (docs/oturumlar.md): ana ekran (saat, hava, kedi, YKS kartı) ve uygulamalar (YKS, Notlar,
+// Dosyalar, Ayarlar, Hesap makinesi, Saat, Hava durumu, Piyasa, Yapılacaklar, Oyunlar, Fotoğraflar,
+// Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Dosya aktarımı, Ağ, Terminal, Görevler, Infinity, Lua).
+// Bluetooth kullanılmaz (kulaklık müzik oturumunda): denetleyicinin belleği açılışta yığına katılır.
 // Yazılım tek çeviri birimidir. Bu dosya açılışı ve çekirdeğin servislerini içerir; geri kalanı
 // sırayla eklenir:
 //   daxen.h   arayüz: core/ (ortak durum, yardımcılar), ui/ (tasarım sistemi), os/ (çekirdek, kabuk),
 //             apps/ (uygulamalar)
-//   sys/      sistem katmanı: kalıcı ayarlar, SD kart, ağ ve Firebase (docs/firebase.md), Bluetooth
-//             (docs/bluetooth.md), web sunucusu, ışıklar, sistem hizmetleri
+//   sys/      sistem katmanı: kalıcı ayarlar, SD kart, ağ ve Firebase (docs/firebase.md), web sunucusu,
+//             ışıklar, sistem hizmetleri, oturumlar
 // Zamanlama os/kernel.h'tedir: 1 kHz zamanlayıcı kesmesi, servisler ve süreçler (Görevler uygulaması).
 
 #include <Arduino.h>
@@ -22,10 +23,8 @@
 #include <TFT_eSPI.h>
 #include <SD.h>
 #include <Update.h>
-#include <NimBLEDevice.h>
 #include <esp_ota_ops.h>
 #include <esp_wifi.h>
-#include <esp_bt.h>
 #include <WebServer.h>
 #include <lwip/sockets.h>
 #include <sys/time.h>
@@ -54,13 +53,11 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/ota_roots.h"
 #include "sys/google_roots.h"
 #include "sys/assets.h"  // varlık paketini indirme
-#include "sys/market.h"  // piyasa verisi (telefondan ya da Wi-Fi'den)
+#include "sys/market.h"  // piyasa verisi (Wi-Fi'den)
 #include "sys/local.h"   // ağsız ortak işler (iki oturumda da)
 #include "sys/net.h"
 #include "sys/sdupdate.h"
 #include "sys/events.h"
-#include "sys/ble.h"
-#include "sys/blescan.h"
 #include "os/calibrate.h"  // dokunmatik ayarı (9 nokta, doğrulama)
 #include "sys/web.h"
 #include "sys/netdiag.h"
@@ -102,7 +99,7 @@ static void netBootRun(void (*fn)(), const char* what) {
                        String(NET_STACK / 1024) + " KB)");
 }
 
-// Açılışta, Bluetooth başlamadan güncelleme denetimi: bellek bol, şifreli bağlantı rahat açılır.
+// Açılışta güncelleme denetimi (bulut akışı açılmadan): bellek bol, şifreli bağlantı rahat açılır.
 static void bootOtaCheck() {
   bool manual;
   {
@@ -169,7 +166,7 @@ static void wifiImportStored() {
 }
 
 static void svcTouch();
-static void svcBle();
+static void svcData();
 static void svcClock();
 static void svcLight();
 
@@ -264,7 +261,9 @@ void setup() {
   wifiOff = wifiOffLoad();
   uiSplash(wifiOff ? "Wi-Fi kapalı" : "Wi-Fi'ye bağlanıyor…");
   WiFi.mode(WIFI_STA);
-  // Bluetooth açıkken Wi-Fi güç tasarrufu kipinde kalmalı (ikisi aynı anteni paylaşıyor).
+  // Anteni paylaşan Bluetooth yok: Wi-Fi uyku kipine girmez (gecikme ve indirme hızı için; kart
+  // prizde ya da powerbankta çalışıyor)
+  WiFi.setSleep(false);
   wifiImportStored();
   bool haveWifi;
   {
@@ -305,34 +304,25 @@ void setup() {
     uiSplash("Araçlar açılıyor…");
   }
   if (haveWifi && !rcSafe && !packOk && sdOk) netBootRun(assetsBoot, "varlık paketi");  // eksikse (sys/assets.h)
-  // Bluetooth: kapatıldıysa (Ayarlar → Bluetooth) hiç başlamaz; denetleyiciye ayrılan bellek
-  // (açılışta Bluetooth için ayrılan bölge) yığına katılır. Geri almak yeniden başlatmayı ister.
-  bleOff = bleOffLoad();
-  if (bleOff) {
-    uint32_t before = ESP.getFreeHeap();
-    esp_err_t e = esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);
-    sysLog("bellek", e == ESP_OK ? "Bluetooth kapalı: " + String((ESP.getFreeHeap() - before) / 1024) + " KB geri alındı"
-                                 : "Bluetooth kapalı (bellek bırakılamadı: " + String((int)e) + ")");
-  } else {
-    bleBegin();
-  }
+  // Bluetooth yok: Arduino denetleyicinin bölgesini açılışta yığına katar (btInUse() false)
+  sysLog("bellek", "açılış bitti: " + String(ESP.getFreeHeap() / 1024) + " KB boş, en büyük blok " +
+                       String(ESP.getMaxAllocHeap() / 1024) + " KB");
   netGo = true;  // ağ görevi asıl döngüsüne geçer
   lastInteract = millis();
   homeShow();
   if (cfg.lockOn && authHasPin()) lockActive = true;  // ekran kilidi: açılışta kilitli
   if (ssErr.length()) alertBox("Müzik oturumu açılamadı", ssErr + ". Araçlar oturumu açıldı.");
-  else if (!haveWifi && !bleHasToken && !wifiOff) settingsOpenPage(SP_WIFI);  // ilk kurulum: önce Wi-Fi
-  else fOfferOldMusicModule();  // SD'de kalan eski müzik modülü bir kez sorulur
+  else if (!haveWifi && !wifiOff) settingsOpenPage(SP_WIFI);  // ilk kurulum: önce Wi-Fi
 
   // Çekirdek: zamanlayıcı kesmesi ve servisler (kayıt sırası öncelik sırasıdır)
   kernelBegin();
   kService("dokunma", 10, svcTouch);
   kService("kabuk", 16, shellTick);
-  kService("bluetooth", 10, svcBle);
+  kService("veri", 50, svcData);
   kService("saat", 200, svcClock);
   kService("ışık", 50, svcLight);
   kAdopt("ağ", netH, 1, 0, NET_STACK, "çoğunlukla ağı bekler");
-  diagAdoptSystemTasks();  // Wi-Fi, TCP/IP ve Bluetooth görevleri Görevler'de görünsün (sys/diag.h)
+  diagAdoptSystemTasks();  // Wi-Fi ve TCP/IP görevleri Görevler'de görünsün (sys/diag.h)
 }
 
 // ============================================================================
@@ -345,8 +335,7 @@ static void svcTouch() {  // 10 ms: BOOT tuşu ve dokunmatik
   shellTouch(t, tx, ty);
 }
 
-static void svcBle() {  // 10 ms: telefondan gelenler
-  bleProcess();
+static void svcData() {  // 50 ms: buluttan gelen kronometre ve plan
   applyRemoteTimer();
   if (dataDirty) {
     dataDirty = false;
@@ -371,7 +360,6 @@ static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, bakım, tanı
   termSerialPoll();  // USB seri porttan terminal komutları (apps/terminal.h)
   ndPoll();          // ağ aracı: bekleyen işi başlat, biteni kapat (sys/netdiag.h)
   webIdleTick();     // 10 dk kullanılmayan web sunucusu kapatılır (sys/web.h)
-  bsPoll();          // Bluetooth taraması: biteni işaretle, kullanılmayan listeyi bırak (sys/blescan.h)
   if (!markedValid && millis() > 45000) {
     markedValid = true;
     rcHealthy();
@@ -391,7 +379,7 @@ static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, bakım, tanı
     // Gece bakımı: 04:00–04:30 arası, 20 saatten uzun açıksa ve kimse kullanmıyorsa yeniden başlar.
     // Açılışta güncelleme denetlenir, bellek de tazelenir. Kronometre ve kayıtlar korunur.
     if (minute >= 240 && minute < 270 && millis() > 20UL * 3600UL * 1000UL && !swRunning && swElapsedMs() == 0 &&
-        millis() - lastInteract > 10UL * 60UL * 1000UL && !bleInflight && !kbm.active) {
+        millis() - lastInteract > 10UL * 60UL * 1000UL && !kbm.active) {
       esp_ota_mark_app_valid_cancel_rollback();
       sysLog("açılış", "gece bakımı: yeniden başlatılıyor");
       ESP.restart();

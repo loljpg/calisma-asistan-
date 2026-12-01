@@ -46,14 +46,11 @@ int main(int argc, char** argv) {
     swRunning = false;
     swAccMs = 0;
     swItemId = "";
-    uiNotif(notifs[0]);
-    shot("12-ana-bildirim");
-    bannerUntil = 0;
     homeShow();
-    toast("Telefonla eşleşti");
+    toast("Yazı tipleri ve dosyalar indi");
     shot("13-ana-balon");
     toastUntil = 0;
-    // sistem menüsü: son kullanılanlar, arka planda Aktarım, bildirim
+    // sistem menüsü: son kullanılanlar, arka planda Aktarım, kronometre
     openApp(AID_WEATHER); openApp(AID_FILES); openApp(AID_TERMINAL); openApp(AID_NOTES);
     webStart();
     homeShow();
@@ -62,18 +59,6 @@ int main(int argc, char** argv) {
     shot("16-sistem-menusu");
     webStop();
     ov = Overlay();
-    // Müzikten kalan modül dosyası bir kez sorulur; "Sil" dosyayı siler, sonra bir daha sorulmaz
-    homeShow();
-    fOfferOldMusicModule();
-    shot("14-eski-muzik-modulu");
-    if (ov.kind != OV_DIALOG || !SD.exists(OLD_MUSIC_FILE)) { fprintf(stderr, "eski müzik modülü sorulmadı\n"); exit(1); }
-    auto cb = ov.cb;
-    ov = Overlay();
-    cb(1);
-    toastUntil = 0;
-    homeShow();
-    fOfferOldMusicModule();
-    if (SD.exists(OLD_MUSIC_FILE) || ov.kind != OV_NONE) { fprintf(stderr, "eski müzik modülü silinmedi ya da yine soruldu\n"); exit(1); }
   }
   if (want("launcher")) {
     launcherShow();
@@ -150,8 +135,6 @@ int main(int argc, char** argv) {
     kbmDraw();
     shot("42b-wifi-sifre-yazili");
     kbmFinish(false);
-    setGo(SP_BT);
-    shot("43-bluetooth");
     setGo(SP_DISPLAY);
     shot("44-ekran");
     setGo(SP_ACCOUNT);
@@ -191,14 +174,6 @@ int main(int argc, char** argv) {
     kbmDraw();
     shot("49b-klavye-isaret");
     kbmFinish(false);
-  }
-  if (want("phone")) {
-    appOpen(&APP_NOTIFS);
-    shot("50-bildirimler");
-    tap(100, HDR_H + 20);
-    shot("51-bildirim");
-    appOpen(&APP_MEDIA);
-    shot("52-medya");
   }
   if (want("files")) {
     appOpen(&APP_FILES);
@@ -592,7 +567,7 @@ int main(int argc, char** argv) {
     openApp(AID_MARKET);
     shot("p0-piyasa-bos");
     g_ms += 60000;
-    mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_PHONE);
+    mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE));
     mkDraw(true);
     shot("p1-piyasa-doviz");
     mkTab = 1; mkDraw(false);
@@ -612,20 +587,11 @@ int main(int argc, char** argv) {
     ov = Overlay();
     mkTab = 0;
     appExit();
-    // Bluetooth'u kapatma (telefonsuz kullanım)
-    openApp(AID_SETTINGS);
-    settingsOpenPage(SP_BT);
-    shot("p9-ayarlar-bluetooth");
-    bleOff = true; bool l0 = bleLinked; bleLinked = false;
-    settingsOpenPage(SP_BT);
-    shot("pa-ayarlar-bluetooth-kapali");
-    bleOff = false; bleLinked = l0;
     sdRemoveTree("/daxen/piyasa.txt");
-    mkRam = ""; mkErr = "Bellek yetmedi. Telefon kullanmıyorsan Ayarlar → Bluetooth'u kapat"; mkGen++;
+    mkRam = ""; mkErr = "Bellek yetmedi (şifreli bağlantı açılamadı)"; mkGen++;
     openApp(AID_MARKET);
     shot("pb-piyasa-bellek");
     mkErr = "";
-    appExit();
     appExit();
   }
   if (want("kartlar")) {  // kart oyunları (apps/games/cardhub.h)

@@ -226,7 +226,6 @@ static void fbFlushOutbox() {
   for (int round = 0; round < 10; round++) {
     {
       Lock l;
-      if (bleLinked || bleInflight) return;  // Bluetooth bağlıyken kuyruğu telefon alır
       fbFlushing = true;
     }
     struct Done {
@@ -636,24 +635,26 @@ static void fetchWeather() {
   dataDirty = true;
 }
 
-// --- Piyasa (sys/market.h): telefon Bluetooth'la bağlı değilse Wi-Fi'den sorulur ---
+// --- Piyasa (sys/market.h) ---
 // Şifreli bağlantı ~40 KB ister: bulutun canlı akışı açıksa ve bellek yetmiyorsa akış kapatılır,
 // döngünün sonraki turunda kendiliğinden yeniden bağlanır. Ağır bir iş belleği tutuyorsa sorulmaz.
 static void mkNetPump() {
-  if (netHold || (bleLinked && mkPhoneMiss < 2) || (bleHasToken && millis() < NET_BLE_GRACE_MS) || !mkDueNow()) return;
+  if (netHold || !mkDueNow()) return;
   mkMarkTry();
   netPhase = "piyasa";
+  mkBusy = true;
   if (live.c && ESP.getMaxAllocHeap() < 40000) {
     liveClose();
     vTaskDelay(pdMS_TO_TICKS(50));
   }
   int code = 0;
   String body = httpsRequest("GET", String(MK_URL "?") + mkQuery(), "", code);
-  if (body.startsWith("DXP\t")) return mkTake((const uint8_t*)body.c_str(), body.length(), MKV_WIFI);
+  mkBusy = false;
+  if (body.startsWith("DXP\t")) return mkTake((const uint8_t*)body.c_str(), body.length());
   if (code == -1) mkRootsAlt = !mkRootsAlt;  // bağlantı ya da sertifika: sonraki denemede öteki kökler
-  mkFail(code == -2 ? (bleOff ? String("Bellek yetmedi (şifreli bağlantı açılamadı)")
-                              : String("Bellek yetmedi. Telefon kullanmıyorsan Ayarlar → Bluetooth'u kapat"))
-         : code < 0 ? String("Geçide bağlanılamadı") : "Geçit yanıtı: HTTP " + String(code));
+  mkFail(code == -2   ? String("Bellek yetmedi (şifreli bağlantı açılamadı)")
+         : code < 0 ? String("Geçide bağlanılamadı")
+                    : "Geçit yanıtı: HTTP " + String(code));
 }
 
 // --- Kablosuz güncelleme (GitHub Releases: fw-vN etiketleri) ---
@@ -889,8 +890,7 @@ static void netTask(void*) {
     netBusy = true;
     if (WiFi.status() != WL_CONNECTED) {
       liveClose();
-      if (bleLinked) setNet("Telefon üzerinden (Bluetooth)", true);
-      else setNet("Wi-Fi bağlantısı yok", false);
+      setNet("Wi-Fi bağlantısı yok", false);
       if (!downSince) downSince = millis();
       if (!wifiManualOff && !wifiConnStart && millis() - lastReconnect > 15000) {
         lastReconnect = millis();
@@ -936,18 +936,10 @@ static void netTask(void*) {
       nextWeather = now + (ok ? WEATHER_EVERY_MS : 30000UL);
     }
     mkNetPump();
-    if (bleLinked) {
-      // Plan, kronometre ve olaylar Bluetooth'tan gidip gelir; bulut akışı bellek için kapatılır.
-      if (live.c) liveClose();
-      setNet("Telefon üzerinden (Bluetooth)", true);
-    } else if (netHold) {
+    if (netHold) {
       // Kullanıcının başlattığı ağ aracı ya da web sunucusu belleğe ihtiyaç duyuyor: bulut bekler
       if (live.c) liveClose();
       setNet(netHold & HOLD_BENCH ? "Bulut duraklatıldı (kıyas testi)" : "Bulut duraklatıldı (ağ aracı açık)", true);
-    } else if (bleHasToken && millis() < NET_BLE_GRACE_MS) {
-      // Eşleşmiş telefon açılıştan hemen sonra bağlanır; o arada buluta şifreli bağlantı açılıp telefon
-      // gelince hemen kapatılmasın (her şifreli bağlantı on binlerce bayt bellek ister).
-      setNet("Telefon bekleniyor", true);
     } else if (hasCreds()) {
       netPhase = "bulut girişi";
       if (ensureAuth()) {

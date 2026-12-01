@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <sys/time.h>
 #include <time.h>
+#include <stdarg.h>
+#include <vector>
 
 static bool timeOk() { return time(nullptr) > 1700000000; }
 
@@ -218,4 +220,14 @@ static uint32_t crc32Upd(uint32_t c, const uint8_t* p, size_t n) {
     for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
   }
   return ~c;
+}
+
+// Biçimli tek satır ekler (String birleştirmeden çok daha az kod tutar)
+static void pushf(std::vector<String>& o, const char* fmt, ...) {
+  char b[160];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(b, sizeof b, fmt, ap);
+  va_end(ap);
+  o.push_back(b);
 }

@@ -28,7 +28,6 @@ static const uint16_t C_LINE = rgbn(0x30, 0x35, 0x3A);   // #30353A kenarlık
 static const uint16_t C_ACC0 = rgbn(0x78, 0x92, 0xA5);   // #7892A5 vurgu (çelik mavisi)
 static const uint16_t C_PRESS = grayn(0x22);             // basılı / seçili satır
 
-// Vurgu rengi çalışma anında değişebilir (Ayarlar → Ekran → kapak rengi).
 static uint16_t C_ACC = C_ACC0;
 static uint16_t C_ACCBG = 0;  // vurgulu yüzey (vurgu, grafitin üstünde %20)
 
@@ -38,23 +37,8 @@ static uint16_t mix565(uint16_t a, uint16_t b, float t) {  // t=0 a, t=1 b
   return (uint16_t)(((int)(ar + (br - ar) * t + .5f) << 11) | ((int)(ag + (bg - ag) * t + .5f) << 5) | (int)(ab + (bb - ab) * t + .5f));
 }
 
-// Renkli görüntüyü gümüş tonlara çevirir (telefon uygulama simgeleri için).
-static uint16_t silver565(uint16_t c) {
-  int r = ((c >> 11) & 31) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
-  int l = (r * 54 + g * 183 + b * 19) >> 8;
-  l = 40 + l * 170 / 255;  // siyaha gömülmesin, parlamasın
-  return rgbn(l, l + 3 > 255 ? 255 : l + 3, l + 7 > 255 ? 255 : l + 7);
-}
-
 static void themeApply() {
   C_ACC = C_ACC0;
-  if (cfg.coverTheme && accentOn) {
-    uint8_t a[3] = {accRgb[0], accRgb[1], accRgb[2]};
-    float lum = (0.2126f * a[0] + 0.7152f * a[1] + 0.0722f * a[2]) / 255.f;
-    float lift = lum < 0.45f ? (0.45f - lum) / (1.f - lum) : 0.f;  // koyu zeminde okunsun
-    for (int i = 0; i < 3; i++) a[i] = (uint8_t)(a[i] + (255 - a[i]) * lift);
-    C_ACC = rgbn(a[0], a[1], a[2]);
-  }
   C_ACCBG = mix565(C_SURF, C_ACC, 0.20f);
 }
 

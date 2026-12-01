@@ -336,11 +336,11 @@ static void testLua() {
   remove((g_sdroot + "/daxen/uygulamalar/test_hata.lua").c_str());
 
   group("Lua manifesti ve izinler");
-  CHECK(luaParsePerms("ekran, Dosya ,bluetooth,uçak") == (LP_EKRAN | LP_DOSYA | LP_BT) && luaParsePerms("") == 0);
+  CHECK(luaParsePerms("ekran, Dosya ,bluetooth,uçak") == (LP_EKRAN | LP_DOSYA) && luaParsePerms("") == 0);  // bilinmeyen izin yok sayılır
   CHECK(luaPermText(LP_EKRAN | LP_LED | LP_WIFI) == "ekran, led, wifi" && luaPermText(0) == "hiçbiri");
   LuaAppInfo m;
-  for (const char* l : {"-- ad: Radar", "-- surum: 2.0.1", "-- izin: ekran, bluetooth", "-- arkaplan: hayır", "-- bir not: yok"}) luaParseHeader(m, l);
-  CHECK(m.name == "Radar" && m.ver == "2.0.1" && m.perm == (LP_EKRAN | LP_BT) && m.manifest && !m.bg);
+  for (const char* l : {"-- ad: Radar", "-- surum: 2.0.1", "-- izin: ekran, wifi", "-- arkaplan: hayır", "-- bir not: yok"}) luaParseHeader(m, l);
+  CHECK(m.name == "Radar" && m.ver == "2.0.1" && m.perm == (LP_EKRAN | LP_WIFI) && m.manifest && !m.bg);
   CHECK(LuaAppInfo().perm == LP_ESKI && !LuaAppInfo().manifest);
   // yalnız ekran izni olan uygulama: led ve dosya hata verir, günlüğe yazılır; load yalnız metin
   auto writeApp = [](const char* name, const char* body) {
@@ -355,7 +355,7 @@ static void testLua() {
            "  assert(not ok and e:find('izin yok: led'))\n"
            "  ok, e = pcall(dosya.yaz, 'a.txt', 'x')\n"
            "  assert(not ok and e:find('izin yok: dosya'))\n"
-           "  assert(not pcall(wifi.durum) and not pcall(bluetooth.tara))\n"
+           "  assert(not pcall(wifi.durum) and not pcall(wifi.tara) and bluetooth == nil)\n"
            "  assert(load('return 1 + 1')() == 2)\n"
            "  local f, err = load(string.dump(function() return 1 end))\n"
            "  assert(f == nil and err:find('binary'))\n"
@@ -391,16 +391,16 @@ static void testLua() {
   shellTick();
   CHECK(!luaHasError());
   appExit();
-  // wifi ve bluetooth okuma
+  // wifi okuma ve çevredeki erişim noktaları
   writeApp("test_radar.lua",
-           "-- ad: Radar\n-- izin: ekran, wifi, bluetooth\n"
+           "-- ad: Radar\n-- izin: ekran, wifi\n"
            "function baslat()\n"
            "  local w = wifi.durum()\n"
            "  assert(w.bagli and w.ag == 'EvAgi' and w.sinyal < 0)\n"
-           "  assert(bluetooth.tara(5))\n"
-           "  local c = bluetooth.cihazlar()\n"
-           "  assert(#c == 4 and c[1].ad == 'Mi Band 7' and c[1].uretici == 'Huami' and c[1].sinyal == -58)\n"
-           "  assert(c[2].ad == '' and c[2].uretici == 'Apple' and c[4].adres == 'D1:22:33:44:55:66')\n"
+           "  assert(wifi.tara() and not wifi.suruyor())\n"
+           "  local c = wifi.aglar()\n"
+           "  assert(#c == 3 and c[1].ad == 'EvAgi' and c[1].sinyal == -54 and c[1].kanal == 6)\n"
+           "  assert(c[3].ad == '' and c[2].adres == '20:21:22:23:24:25')\n"
            "end\n");
   luaScanned = false;
   for (int i = 0; i < luaAppCount(); i++)
@@ -410,15 +410,14 @@ static void testLua() {
   CHECK(!luaHasError());
   if (luaHasError()) printf("    Lua hatası: %s\n", luaErr.c_str());
   appExit();
-  CHECK(bsCount() == 0);  // uygulama kapanınca liste bırakıldı
 
   group("Lua yönetimi (terminal)");
   CmdOut lo = termExec("lua list");
   bool seen = false;
-  for (auto& l : lo.lines) seen |= l == "Radar · ekran, wifi, bluetooth · onaylı";
+  for (auto& l : lo.lines) seen |= l == "Radar · ekran, wifi · onaylı";
   CHECK(seen);
   lo = termExec("lua info radar");
-  CHECK(lo.lines[0] == "Ad: Radar" && lo.lines[3] == "İzinler: ekran, wifi, bluetooth" && lo.lines[4] == "Onay: verildi");
+  CHECK(lo.lines[0] == "Ad: Radar" && lo.lines[3] == "İzinler: ekran, wifi" && lo.lines[4] == "Onay: verildi");
   CHECK(termExec("lua info yok").lines[0].startsWith("Böyle bir Lua"));
   CHECK(termExec("lua log izin 1").lines.size() == 1);
   CHECK(termExec("lua remove radar").lines[0] == "Bu komut geliştirici yetkisi ister (açmak için: dev)");
@@ -538,20 +537,33 @@ static void testLua() {
     tft.fillRect(0, 0, 320, 240, 0);
     text(sm, 4, 4, F_SM, C_TEXT, 0), text(sm, 4, 30, F_XS, C_ACC, 0);
     snap(a1);
-    fontCacheOn(3072);
-    CHECK(fontCache && fontCache->n == 0);
+    // glif önbelleği hep açık: ikinci çizim SD'ye inmez, görüntü aynı kalır
+    CHECK(gcInit() && gcCap == 16 * 1024);
+    gcClear();
+    uint32_t m0 = gcMiss, h0 = gcHits;
     tft.fillRect(0, 0, 320, 240, 0);
     text(sm, 4, 4, F_SM, C_TEXT, 0), text(sm, 4, 30, F_XS, C_ACC, 0);
     snap(a2);
-    int n = fontCache->n;
+    uint32_t m1 = gcMiss;
     tft.fillRect(0, 0, 320, 240, 0);
     text(sm, 4, 4, F_SM, C_TEXT, 0), text(sm, 4, 30, F_XS, C_ACC, 0);  // hepsi önbellekten
     snap(a3);
-    CHECK(n > 20 && fontCache->n == n && a1 == a2 && a2 == a3);
-    for (int i = 0; i < 6; i++) text("abcçdefgğhıijklmnoöprsştuüvyzABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ", 0, 100, F_MD, C_TEXT, 0);
-    CHECK(fontCache->n <= FONT_CACHE_N && fontCache->used <= fontCache->cap);
-    fontCacheOff();
-    CHECK(!fontCache);
+    CHECK(m1 - m0 > 20 && gcMiss == m1 && gcHits - h0 >= m1 - m0 && a1 == a2 && a2 == a3);
+    // halka defalarca dolup taşar: eski kayıtlar geçersiz sayılır, çizim yine doğru (küçük halkayla)
+    uint32_t cap0 = gcCap;
+    gcCap = 3000;
+    gcClear();
+    for (int i = 0; i < 6; i++) {
+      text("abcçdefgğhıijklmnoöprsştuüvyzABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ", 0, 100, F_MD, C_TEXT, 0);
+      text("0123456789", 0, 140, F_XL, C_TEXT, 0);
+    }
+    CHECK(gcTotal > 4 * gcCap);
+    tft.fillRect(0, 0, 320, 240, 0);
+    text(sm, 4, 4, F_SM, C_TEXT, 0), text(sm, 4, 30, F_XS, C_ACC, 0);
+    snap(a3);
+    CHECK(a1 == a3);
+    gcCap = cap0;
+    gcClear();
   }
   // paket yoksa ya da bozuksa: yerleşik yazı (yalnız ASCII), çizim çökmez
   {
@@ -639,8 +651,10 @@ static void testMigrate() {
   p.putBool("getmus", true);
   p.putBool("mdl", true);
   p.putBool("inv", true);
+  p.putString("btok", "abc");
+  p.putBool("bleoff", true);
   p.end();
-  CHECK(storeMigrate(p) == STORE_MIG);
+  CHECK(storeMigrate(p) == STORE_MIG && STORE_MIG == 2);
   p.begin("mus", true);
   CHECK(!p.isKey("vol") && !p.isKey("hp"));
   p.end();
@@ -648,7 +662,7 @@ static void testMigrate() {
   CHECK(!p.isKey("lbl"));
   p.end();
   p.begin("cs", true);
-  CHECK(!p.isKey("getmus") && !p.isKey("mdl"));
+  CHECK(!p.isKey("getmus") && !p.isKey("mdl") && !p.isKey("btok") && !p.isKey("bleoff"));
   CHECK(p.getBool("inv", false));  // kullanıcı ayarı kalır
   CHECK(p.getInt("mig", 0) == STORE_MIG);
   p.end();
@@ -853,10 +867,10 @@ static void testNet() {
   const App* const* at = appTable();
   CHECK(at[AID_YKS] == &APP_YKS && at[AID_NOTES] == &APP_NOTES && at[AID_FILES] == &APP_FILES && at[AID_SETTINGS] == &APP_SETTINGS);
   CHECK(at[AID_TERMINAL] == &APP_TERMINAL && at[AID_NETWORK] == &APP_NETWORK && at[AID_SYSINFO] == &APP_SYSINFO && at[AID_TASKS] == &APP_TASKS);
-  CHECK(at[AID_TRANSFER] == &APP_TRANSFER && at[AID_MEDIA] == &APP_MEDIA && at[AID_NOTIFS] == &APP_NOTIFS && at[AID_CALC] == &APP_CALC);
+  CHECK(at[AID_TRANSFER] == &APP_TRANSFER && at[AID_CALC] == &APP_CALC && at[AID_PLAYER] == &APP_SESSION);
   CHECK(at[AID_CLOCK] == &APP_CLOCK && at[AID_WEATHER] == &APP_WEATHER && at[AID_TODO] == &APP_TODO && at[AID_GAMES] == &APP_GAMES);
   CHECK(at[AID_PHOTOS] == &APP_PHOTOS && at[AID_READER] == &APP_READER && at[AID_DRAW] == &APP_DRAW && at[AID_CARDS] == &APP_CARDS);
-  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && at[AID_MARKET] == &APP_MARKET && at[AID_SESSION] == &APP_SESSION && appTableCount() == 25);
+  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && at[AID_MARKET] == &APP_MARKET && at[AID_SESSION] == &APP_SESSION && appTableCount() == 24);
 
   group("terminal ağ komutları");
   ndConsented = false;
@@ -874,19 +888,8 @@ static void testNet() {
   CHECK(termExec("wifi tcp github.com 70000").lines[0].startsWith("Port"));
   CHECK(termExec("wifi status").lines.size() == 7);
   CHECK(termExec("wifi ip").lines.size() == 3);
-  CHECK(termExec("stop").lines[0] == "Süren ağ ya da Bluetooth işi yok");
+  CHECK(termExec("stop").lines[0] == "Süren ağ işi yok");
   ndDrain(drop);
-}
-
-// ---------------------------------------------------------------------------
-// Bluetooth keşfi (core/blecalc.h) ve terminalin bluetooth komutları
-// ---------------------------------------------------------------------------
-static BleDev bleOf(const std::vector<uint8_t>& ad, int8_t rssi = -60) {
-  BleDev d;
-  bleDevInit(d);
-  d.rssi = rssi;
-  bleParseAd(ad.data(), ad.size(), d);
-  return d;
 }
 
 // ---------------------------------------------------------------------------
@@ -1023,15 +1026,17 @@ static void testMem() {
   CHECK(memDecide(39 * K, 40 * K, 20 * K, 14 * K, 0, MJ_LUA) == MV_LOW);       // 20 + 18 taban + 2 pay = 40
   CHECK(memDecide(40 * K, 40 * K, 20 * K, 14 * K, 0, MJ_LUA) == MV_OK);
   CHECK(memDecide(80 * K, 14 * K, 20 * K, 14 * K, 0, MJ_LUA) == MV_FRAG);      // yığın tek parça sığmıyor
-  uint8_t three = 1 << MJ_WEB | 1 << MJ_NETTOOL | 1 << MJ_BLESCAN;
+  uint8_t three = 1 << MJ_WEB | 1 << MJ_NETTOOL | 1 << MJ_CHESS;
   CHECK(memDecide(200 * K, 100 * K, 1 * K, 1 * K, three, MJ_LUA) == MV_BUSY);  // en çok 3 ağır iş
   CHECK(memDecide(200 * K, 100 * K, 1 * K, 1 * K, three, MJ_WEB) == MV_OK);    // kendisi sayılmaz
   CHECK(memDecide(200 * K, 100 * K, 1 * K, 1 * K, 1 << MJ_WEB | 1 << MJ_CHESS, MJ_LUA) == MV_OK);
+  CHECK(memDecide(200 * K, 100 * K, 1 * K, 1 * K, three, MJ_BENCH) == MV_BUSY);
   // memAsk: açık işler adlarıyla söylenir
-  webOn = g_ndBusy = g_bsBusy = true;
+  webOn = g_ndBusy = true;
+  chAiBusy = true;
   String why;
-  CHECK(!memAsk(MJ_CHESS, 10 * K, 10 * K, &why) && why.indexOf("web sunucusu") >= 0 && why.indexOf("ağ aracı") >= 0 &&
-        why.indexOf("Bluetooth taraması") >= 0);
+  CHECK(!memAsk(MJ_LUA, 10 * K, 10 * K, &why) && why.indexOf("web sunucusu") >= 0 && why.indexOf("ağ aracı") >= 0 &&
+        why.indexOf("satranç motoru") >= 0);
   // Lua uygulaması açılmaz, nedeni ekranda
   luaStopProc();
   luaSetError("");
@@ -1050,7 +1055,7 @@ static void testMem() {
     e = luaErr;
   }
   CHECK(!LS && e.startsWith("Aynı anda en çok 3"));
-  webOn = g_ndBusy = g_bsBusy = false;
+  webOn = g_ndBusy = chAiBusy = false;
   CHECK(memAsk(MJ_LUA, LUA_STACK + 16 * K, LUA_STACK, &why));  // önizlemede 96 KB boş, en büyük blok 52 KB
   CHECK(!memAsk(MJ_LUA, 80 * K, LUA_STACK, &why) && why.startsWith("Bellek yetersiz: 100 KB gerekiyor, 96 KB boş"));
   CHECK(!memAsk(MJ_WEB, 10 * K, 60 * K, &why) && why.startsWith("Bellek parçalı"));
@@ -1257,16 +1262,10 @@ static void testSoru() {
   yksTap(100, 140);
   CHECK(yksHist);
   CHECK(yksBack() && !yksHist);
-  // odak modu: oyunlar açılmaz, afiş çıkmaz, 3 saat sonra biter
+  // odak modu: oyunlar açılmaz, 3 saat sonra biter
   focusSet(true);
   appOpen(&APP_GAMES);
   CHECK(curApp == &APP_YKS);
-  bannerUntil = 0;
-  Notif n;
-  n.title = "Mesaj";
-  n.text = "selam";
-  uiNotif(n);
-  CHECK(bannerUntil == 0);
   g_ms += FOCUS_MS + 1;
   shellTick();
   CHECK(!focusOn);
@@ -1488,10 +1487,9 @@ static void testGizli() {
     if (!open) printf("    açılmadı: %s (app %s, ad %s, pid %d %d)\n", files[k], curApp ? curApp->label : "-", luaRunName.c_str(), (int)kAlive(luaPid), luaPid);
     CHECK(open && !luaHasError());
     if (luaHasError()) printf("    %s: %s\n", files[k], luaErr.c_str());
-    if (k == 3) CHECK(luaRunPerm == (LP_EKRAN | LP_BT));
+    if (k == 3) CHECK(luaRunPerm == (LP_EKRAN | LP_WIFI));
     appExit();
   }
-  CHECK(bsCount() == 0);  // radar kapanınca tarama listesi bırakıldı
   // tetikler: terminalin gizli komutları yardımda görünmez
   CmdOut h = termExec("help");
   bool listed = false;
@@ -1509,9 +1507,10 @@ static void testGizli() {
   tap(40, HDR_H + 20);
   CHECK(curApp == &APP_LUA && luaRunName == "Project VANE");
   appExit();
-  // Dark Radar: Ağ'da Bluetooth sekmesinin adına uzun basış
+  // Dark Radar: Ağ'da Wi-Fi sekmesinin adına uzun basış
   openApp(AID_NETWORK);
-  CHECK(curApp->hold && curApp->hold(264, HDR_H + 12) && curApp == &APP_LUA && luaRunName == "Dark Radar");
+  CHECK(curApp->hold && !curApp->hold(80, HDR_H + 12) && curApp == &APP_NETWORK);
+  CHECK(curApp->hold(234, HDR_H + 12) && curApp == &APP_LUA && luaRunName == "Dark Radar");
   appExit();
   appExit();
   // Developer Awakening: geliştirici seviyesi ilk kez açılınca bir kez
@@ -1535,122 +1534,18 @@ static void testGizli() {
   homeShow();
 }
 
-static void testBle() {
-  group("BLE reklam çözücü");
-  BleDev d = bleOf({2, 1, 6, 5, 9, 'V', 'a', 'n', 'e', 4, 0xFF, 0x4C, 0x00, 7, 3, 2, 0x0F, 0x18, 2, 0x0A, 0xF4, 3, 0x19, 0xC1, 0x00});
-  CHECK(String(d.name) == "Vane" && d.mfr == 0x004C && d.tx == -12 && d.appear == 0x00C1);
-  CHECK(d.nSvc == 1 && d.svc[0] == 0x180F && String(bleCompany(d.mfr)) == "Apple");
-  CHECK(String(bleAppear(0x00C1)) == "Kol saati" && String(bleAppear(0x0941)) == "Kulaklık" && String(bleAppear(0x0A41)) == "İşitme cihazı");
-  CHECK(bleAppear(0x0AC0) == nullptr && String(bleAppear(0x0040)) == "Telefon");
-  CHECK(bleAppear(0x0C40) == nullptr && bleAppear(0x0001) == nullptr);
-  CHECK(bleCompany(0xFFFE) == nullptr && String(bleSvcName(0xFEAA)) == "Eddystone" && bleSvcName(0x1234) == nullptr);
-  // bozuk alanlar: sıfır uzunluk durdurur, taşan alan okunmaz
-  BleDev z = bleOf({2, 1, 6, 0, 9, 'X'});
-  CHECK(!z.name[0]);
-  BleDev o = bleOf({2, 1, 6, 20, 9, 'A', 'B'});
-  CHECK(!o.name[0] && o.mfr == 0xFFFF && o.tx == BD_NO_TX);
-  BleDev s1 = bleOf({4, 0xFF, 0x4C});  // üretici verisi tek bayt: alınmaz
-  CHECK(s1.mfr == 0xFFFF);
-  // kısaltılmış ad yalnız tam ad yoksa; tam ad önceliklidir
-  CHECK(String(bleOf({4, 8, 'A', 'B', 'C', 6, 9, 'A', 'B', 'C', 'D', 'E'}).name) == "ABCDE");
-  CHECK(String(bleOf({6, 9, 'A', 'B', 'C', 'D', 'E', 4, 8, 'A', 'B', 'C'}).name) == "ABCDE");
-  // ad: 20 bayt sınırı, UTF-8 karakter ortasından kesilmez, denetim karakterleri atılır
-  std::vector<uint8_t> nm = {22, 9};
-  const char* tr = "Çalışma ışığı 12345";  // 19 harf, 24 bayt
-  for (const char* c = tr; *c; c++) nm.push_back((uint8_t)*c);
-  nm[0] = nm.size() - 1;
-  BleDev u = bleOf(nm);
-  CHECK(strlen(u.name) <= 20 && String(u.name) == "Çalışma ışığ");
-  CHECK(String(bleOf({5, 9, 'a', 0, 'b', '\n'}).name) == "ab");
-  CHECK(String(bleOf({4, 9, 'a', 0xC3, 'b'}).name) == "a");  // bozuk UTF-8: orada kesilir
-  // DAXEN servis kimliği (128 bit, küçük uçlu)
-  std::vector<uint8_t> dx = {17, 7};
-  const uint8_t svcLe[16] = {0xde, 0xc0, 0xa7, 0xa5, 0x41, 0x0c, 0x8e, 0x9b, 0x2d, 0x4c, 0x17, 0x5a, 0x01, 0x00, 0x3a, 0x6e};
-  dx.insert(dx.end(), svcLe, svcLe + 16);
-  BleDev dv = bleOf(dx);
-  CHECK((dv.flags & BD_DAXEN) && dv.n128 == 1 && String(bleTitle(dv)) == "DAXEN VANE");
-  dx[2] ^= 1;
-  CHECK(!(bleOf(dx).flags & BD_DAXEN) && bleOf(dx).n128 == 1);
-  // servis verisi (0x16) 16 bit kimlik olarak, en fazla 3, tekrar yok
-  BleDev sv = bleOf({7, 3, 0x0F, 0x18, 0x0F, 0x18, 0x0D, 0x18, 3, 0x16, 0xAA, 0xFE, 3, 3, 0x0A, 0x18});
-  CHECK(sv.nSvc == 3 && sv.svc[0] == 0x180F && sv.svc[1] == 0x180D && sv.svc[2] == 0xFEAA);
-
-  group("BLE adres türü ve liste");
-  BleDev a;
-  bleDevInit(a);
-  uint8_t ad1[6] = {0xC8, 1, 2, 3, 4, 5};
-  memcpy(a.addr, ad1, 6);
-  CHECK(String(bleAddrKind(a)) == "genel adres");
-  a.addrType = 1;
-  CHECK(String(bleAddrKind(a)) == "rastgele, sabit");
-  a.addr[0] = 0x5E;
-  CHECK(String(bleAddrKind(a)) == "gizlilik adresi (değişir)");
-  a.addr[0] = 0x12;
-  CHECK(String(bleAddrKind(a)) == "rastgele, çözülemez");
-
-  BleDev L[3];
-  int n = 0;
-  uint16_t drop = 0;
-  auto mk = [](uint8_t last, int8_t rssi) {
-    BleDev x;
-    bleDevInit(x);
-    x.addr[5] = last;
-    x.rssi = rssi;
-    return x;
-  };
-  CHECK(bleMerge(L, n, 3, mk(1, -70), 1000, drop) == 0 && n == 1 && L[0].seen == 1 && L[0].rssiMax == -70);
-  BleDev upd = mk(1, -60);
-  strcpy(upd.name, "Saat");
-  upd.mfr = 0x0075;
-  upd.flags = BD_CONN;
-  CHECK(bleMerge(L, n, 3, upd, 2000, drop) == 0 && n == 1 && L[0].seen == 2 && L[0].rssi == -60 && L[0].rssiMax == -60);
-  CHECK(String(L[0].name) == "Saat" && L[0].mfr == 0x0075 && L[0].first == 1000 && L[0].last == 2000 && (L[0].flags & BD_CONN));
-  BleDev weaker = mk(1, -80);  // adsız tarama yanıtı: ad ve üretici silinmez, en güçlü değer kalır
-  CHECK(bleMerge(L, n, 3, weaker, 3000, drop) == 0 && String(L[0].name) == "Saat" && L[0].mfr == 0x0075 && L[0].rssi == -80 && L[0].rssiMax == -60);
-  BleDev other = mk(1, -70);
-  other.addrType = 1;  // aynı baytlar, başka adres türü: ayrı cihaz
-  CHECK(bleMerge(L, n, 3, other, 3000, drop) == 1 && n == 2);
-  CHECK(bleMerge(L, n, 3, mk(3, -90), 3000, drop) == 2 && n == 3);
-  CHECK(bleMerge(L, n, 3, mk(4, -95), 3000, drop) == -1 && drop == 1 && n == 3);  // dolu, daha zayıf
-  CHECK(bleMerge(L, n, 3, mk(5, -50), 3000, drop) == 2 && drop == 2 && L[2].addr[5] == 5);  // en zayıfın yerine
-  uint8_t idx[3];
-  bleOrder(L, n, idx);
-  CHECK(L[idx[0]].addr[5] == 5 && L[idx[1]].addr[5] == 1 && L[idx[1]].addrType == 0 && L[idx[2]].addrType == 1);
-
-  group("BLE ayrıntı satırları");
-  BleDev x = mk(9, -66);
-  x.rssiMax = -61;
-  x.mfr = 0x038F;
-  x.svc[0] = 0x180F, x.svc[1] = 0xFEE0, x.nSvc = 2, x.n128 = 1;
-  x.flags = BD_NOCONN;
-  x.seen = 12, x.first = 1000, x.last = 9500;
-  std::vector<String> det;
-  bleDetail(x, 10000, det);
-  CHECK(det.size() == 7 && det[0] == "Ad: reklamda yok" && det[1] == "Adres: 00:00:00:00:00:09 · genel adres");
-  CHECK(det[2] == "Sinyal: -66 dBm (orta) · en güçlü -61 dBm" && det[3] == "Üretici: Xiaomi (0x038F)");
-  CHECK(det[4] == "Servisler: Pil 0x180F, 0xFEE0, 1 adet 128 bit" && det[5] == "Bağlanabilir: hayır");
-  CHECK(det[6] == "Paket: 12 · ilk 9 sn önce · son şimdi");
-  x.appear = 0x0C41;  // adı listede olmayan kategori
-  det.clear();
-  bleDetail(x, 10000, det);
-  CHECK(det[4] == "Görünüm: listede yok (0x0C41)" && bleSub(x) == "Xiaomi · 00:00:00:00:00:09");
-  x.appear = 0;
-  x.mfr = 0xFFFF;
-  CHECK(bleSub(x) == "Pil · 00:00:00:00:00:09");  // üretici yoksa bilinen ilk servis
-  x.mfr = 0x7777;
-  CHECK(bleSub(x) == "üretici 0x7777 · 00:00:00:00:00:09" && bleRow(3, x) == "3. -66 dBm  00:00:00:00:00:09  (adsız) · 0x7777");
-
+static void testDesk() {
   group("masaüstü: sistem menüsü ve hızlı geçiş");
   homeShow();
   openApp(AID_CALC);
   openApp(AID_CLOCK);
   openApp(AID_CALC);
-  openApp(AID_NOTIFS);  // bildirimler listeye girmez
   CHECK(deskRecent[0] == &APP_CALC && deskRecent[1] == &APP_CLOCK);
   drag(160, 10, 160, 150);  // başlıktan aşağı: menü açılır, uygulama kapanmaz
-  CHECK(ov.kind == OV_PANEL && curApp == &APP_NOTIFS);
+  CHECK(ov.kind == OV_PANEL && curApp == &APP_CALC);
+  shot("16b-sistem-menusu");
   drag(160, 150, 160, 20);  // yukarı: kapanır
-  CHECK(ov.kind == OV_NONE && curApp == &APP_NOTIFS);
+  CHECK(ov.kind == OV_NONE && curApp == &APP_CALC);
   drag(160, 120, 160, 220);  // ortadan aşağı kaydırma menüyü açmaz
   CHECK(ov.kind == OV_NONE);
   sysMenuOpen();
@@ -1672,26 +1567,6 @@ static void testBle() {
   CHECK(ov.kind == OV_PANEL);
   ov = Overlay();
   homeShow();
-
-  group("terminal bluetooth komutları");
-  CmdOut t = termExec("bluetooth scan 2");
-  CHECK(t.lines.size() == 1 && t.lines[0] == "Süre 3–30 sn olmalı");
-  t = termExec("bluetooth scan");
-  CHECK(t.lines.size() == 1 && t.lines[0].startsWith("Taranıyor (10 sn)"));
-  std::vector<String> rep;
-  CHECK(bsTakeDone() && !bsTakeDone());
-  tlBtList(rep);
-  CHECK(rep.size() == 6 && rep[0] == "4 cihaz, 6 paket (en güçlü sinyal önce):" && rep.back() == "Ayrıntı: bluetooth info <no>");
-  CHECK(rep[1] == "  1. -58 dBm  C8:0F:10:4A:22:91  Mi Band 7 · Huami");
-  CHECK(rep[2].indexOf("5E:33:A1:07:9C:4B  (adsız) · Apple") >= 0 && rep[3].indexOf("JBL Tune 520") >= 0);
-  t = termExec("bluetooth info 3");
-  CHECK(t.lines.size() >= 8 && t.lines[0] == "Ad: JBL Tune 520" && t.lines[4] == "Görünüm: Kulaklık (0x0941)");
-  CHECK(t.lines[5] == "Servisler: Pil 0x180F" && t.lines[6] == "Yayın gücü: -8 dBm" && t.lines[7] == "Bağlanabilir: evet");
-  CHECK(termExec("bluetooth info 9").lines[0].startsWith("Listede böyle bir cihaz yok"));
-  CHECK(termExec("bluetooth info x").lines[0].startsWith("Listede böyle bir cihaz yok"));
-  CHECK(termExec("bluetooth devices").lines.size() == 6 && termExec("bluetooth status").lines.size() == 4);
-  bsRelease(true);
-  CHECK(termExec("bluetooth devices").lines[0] == "Liste boş (önce: bluetooth scan)");
 }
 
 // CYD Infinity Engine: hesap çekirdekleri, yakınlaşma yolu, ölçüm ve uygulama akışı (apps/bench.h)
@@ -1818,12 +1693,9 @@ static void testBench() {
   CHECK(tm.n == 3 && fabsf(tm.fpsMax() - 20) < 0.01f && fabsf(tm.fpsMin() - 5) < 0.01f && fabsf(tm.fpsCur() - 5) < 0.01f &&
         fabsf(tm.msAvg() - 116.67f) < 0.1f);
   CHECK(bnFragPct(40000, 30000) == 25 && bnFragPct(0, 0) == 0 && bnFragPct(1000, 2000) == 0);
-  char fb[16];
-  bnFmt(fb, sizeof fb, 3.14159f, 2);
-  CHECK(String(fb) == "3,14");
 
   group("Infinity: uygulama");
-  webOn = g_ndBusy = g_bsBusy = false;
+  webOn = g_ndBusy = false;
   netHold = 0;
   bnCfg = BnCfg();
   bnSave();
@@ -1843,10 +1715,8 @@ static void testBench() {
   bnTicks(12);
   CHECK(B->r.ft.n >= 10 && B->r.pxComp == (uint64_t)B->r.ft.n * 160 * 88 && B->r.iters > 0 && bnView.k >= 9);
   CHECK(B->cg == B->pg || B->cg == B->pg + 1);
-  CHECK(fontCache != nullptr);  // çalışırken pano rakamları önbellekten
   BnStep p1 = bnView;
   bnTap(288, 222);  // durdur: rapor, sonuç sayfası, bellek ve bulut geri
-  CHECK(!fontCache);
   CHECK(bnSt == BS_IDLE && bnPage == BP_RESULT && !bnRep.empty() && B->nSlot == 0 && !(netHold & HOLD_BENCH));
   bool hasFrames = false;
   for (auto& l : bnRep) hasFrames |= l.startsWith("Tamamlanan kare\t");
@@ -2114,27 +1984,27 @@ static void testMarket() {
   group("Piyasa: saklama ve ekran");
   sdRemoveTree("/daxen/piyasa.txt");
   MkStatus st0 = mkStatus();
-  mkTake((const uint8_t*)"ERR\tTelefonda internet yok", 26, MKV_PHONE);
-  CHECK(mkStatus().err == "Telefonda internet yok" && mkStatus().gen == st0.gen);
-  mkTake((const uint8_t*)"<html>", 6, MKV_WIFI);
+  mkTake((const uint8_t*)"ERR\tKaynak yanıt vermedi", 25);
+  CHECK(mkStatus().err == "Kaynak yanıt vermedi" && mkStatus().gen == st0.gen);
+  mkTake((const uint8_t*)"<html>", 6);
   CHECK(mkStatus().err.length() && mkStatus().gen == st0.gen);
   g_ms += 1000;
-  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_PHONE);
+  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE));
   MkStatus st = mkStatus();
-  CHECK(st.gen == st0.gen + 1 && !st.err.length() && st.via == MKV_PHONE && st.stamp == 1795890901u && SD.exists(MK_FILE));
+  CHECK(st.gen == st0.gen + 1 && !st.err.length() && !st.busy && st.stamp == 1795890901u && SD.exists(MK_FILE));
   {
     std::vector<MkItem> v;
     CHECK(mkLoad(v) == 24 && v[15].group == MG_FONUM);
   }
   // SD yoksa bellekte tutulur
   sdOk = false;
-  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_WIFI);
+  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE));
   {
     std::vector<MkItem> v;
     CHECK(mkLoad(v) == 24 && mkRam.length() == strlen(MK_SAMPLE));
   }
   sdOk = true;
-  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_PHONE);
+  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE));
   CHECK(!mkRam.length());
   // fon listesi kalıcı, değişince hemen sorulur
   mkWant = false;
@@ -2178,41 +2048,13 @@ static void testMarket() {
   mkSwipe(SW_RIGHT);
   CHECK(mkTab == 2);
   // yeni veri gelince ekran kendini yeniler
-  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE), MKV_WIFI);
+  mkTake((const uint8_t*)MK_SAMPLE, strlen(MK_SAMPLE));
   step(3000);  // önce balon kapanır
   CHECK(mkShownGen == mkStatus().gen);
   appExit();
   CHECK(!mkIsOpen && mkItems.empty() && mkItems.capacity() == 0);
   mkSetFonlar("HVT");
 
-  group("Bluetooth'u kapatma (telefonsuz kullanım: bellek açılır)");
-  bool linked0 = bleLinked;
-  bleLinked = false;
-  openApp(AID_SETTINGS);
-  settingsOpenPage(SP_BT);
-  int r0 = g_restarts;
-  tap(160, HDR_H + 150);
-  CHECK(ov.kind == OV_DIALOG && ov.title == "Bluetooth kapatılsın mı?");
-  {
-    auto cb = ov.cb;
-    ov = Overlay();
-    cb(1);
-  }
-  CHECK(g_bleSetOff == 1 && g_restarts == r0 + 1);
-  bleOff = true;  // yeniden başladı
-  settingsOpenPage(SP_BT);
-  tap(60, HDR_H + 85);  // eşleşme kipi: kapalıyken çalışmaz
-  CHECK(!blePairUntil && ov.kind == OV_NONE && bleStatusText() == "Kapalı");
-  tap(160, HDR_H + 150);
-  CHECK(ov.kind == OV_DIALOG && ov.title == "Bluetooth açılsın mı?");
-  {
-    auto cb = ov.cb;
-    ov = Overlay();
-    cb(1);
-  }
-  CHECK(g_bleSetOff == 0 && g_restarts == r0 + 2);
-  bleOff = false;
-  bleLinked = linked0;
   appExit();
 }
 
@@ -2425,7 +2267,7 @@ int main() {
   testOtaRoots();
   testCmd();
   testNet();
-  testBle();
+  testDesk();
   testAuth();
   testGizli();
   testMem();
