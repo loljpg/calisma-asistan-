@@ -41,6 +41,7 @@ static int wifiRssi();
 // --- Sistem ---
 static void sysRequestOta();
 static void sysRestart();
+static bool clkSet(time_t utc);  // elle saat ayarı: kartın saati, takılıysa pilli saat de (sys/rtc.h)
 static void sysSetBacklight(int level);
 static int sysLight();
 static int sysLightPct();  // ortam ışığı %0 (karanlık) - %100 (aydınlık)

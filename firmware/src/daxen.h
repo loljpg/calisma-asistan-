@@ -4,6 +4,7 @@
 #include "core/types.h"
 #include "core/state.h"
 #include "core/util.h"
+#include "core/clockcalc.h"  // elle saat ayarı, pilli saat (DS3231) biçimi
 #include "core/fwmark.h"  // yazılım dosyalarındaki sürüm işareti
 #include "core/sysapi.h"
 #include "core/migrate.h"

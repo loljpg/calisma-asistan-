@@ -316,25 +316,64 @@ static String bootShort() {
   if (d > 0) b = b.substring(0, d);
   return b;
 }
+// Saat: elle ayar (Wi-Fi'siz de). Ana ekranda ve sistem menüsünde "saat yok" yazısına dokununca da açılır.
+static void clkAskSet() {
+  textInput("Saat ve tarih", timeOk() ? clkFormat(time(nullptr)) : String(""), [](const String& v) {
+    time_t t;
+    const char* e = clkParse(v, t);
+    if (e) {
+      toast(e);
+      return;
+    }
+    toast(clkSet(t) ? "Saat ayarlandı" : "Saat ayarlanamadı");
+    shellRedraw(true);
+  }, false, 16, "GG.AA.YYYY SS:DD");
+}
+// Saat bilinmiyorken gösterilen yazı: Wi-Fi bağlıysa internetten gelmek üzere, değilse elle ayarlanır
+static String clkMissingText() {
+#ifndef DX_MUSIC
+  if (wifiConnected()) return "Saat ayarlanıyor…";
+#endif
+  return "Saat yok · dokun, ayarla";
+}
+static String dsText() {
+  switch (dsState) {
+    case 0: return "takılı değil";
+    case 1: return dsTempQ > -32768 ? "var · " + String(dsTempQ / 4) + " °C" : String("var");
+    case 2: return "takılı, saati ayarsız (pil?)";
+  }
+  return "—";
+}
+static const int SYS_Y = HDR_H + 44, SYS_ROW = 22;
 static void setDrawSystem() {
   fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
   DRAW_LOGO(LOGO_S, 12, HDR_H + 10);
   text("fw-" + String(FW_BUILD) + " · " FW_VARIANT, 308, HDR_H + 14, F_XS, C_TEXT2, C_BG, TR_DATUM);
   text(sysChipText(), 308, HDR_H + 30, F_XS, C_TEXT3, C_BG, TR_DATUM);
-  String rows[5][2] = {
+  struct tm t;
+  char hm[8] = "";
+  if (localNow(t)) snprintf(hm, sizeof hm, "%02d:%02d", t.tm_hour, t.tm_min);
+  String boot = bootShort();
+  if (bootDoneMs) boot += " · " + String(bootDoneMs / 100 / 10.0f, 1) + " sn";
+  if (diagLastCrash.length()) boot += " · çökme kaydı";
+  String rows[6][2] = {
+      {"Saat", hm[0] ? String(hm) + " · " + CLK_SRC_NAME[clkSrc] : String("bilinmiyor · dokun, ayarla")},
+      {"Pilli saat", dsText()},
       {"Çalışma süresi", uptimeStr()},
-      {"Son açılış", bootShort() + (diagLastCrash.length() ? " · çökme kaydı" : "")},
-      {"Bellek", String(sysHeapFree() / 1024) + " KB boş · en az " + String(sysHeapMin() / 1024) + " KB"},
-      {"En büyük blok", String(sysHeapMaxAlloc() / 1024) + " KB"},
-      {"Ağ", wifiConnected() ? wifiIp() + " · " + String(wifiRssi()) + " dBm" : String("—")},
+      {"Son açılış", boot},
+      {"Bellek", String(sysHeapFree() / 1024) + " KB boş · en az " + String(sysHeapMin() / 1024) + " · blok " +
+                     String(sysHeapMaxAlloc() / 1024) + " KB"},
+      {"Ağ", wifiConnected() ? wifiIp() + " · " + String(wifiRssi()) + " dBm" : String(DX_SEL("yok (Müzik oturumu)", "—"))},
   };
-  for (int i = 0; i < 5; i++) {
-    int y = HDR_H + 46 + i * 25;
+  for (int i = 0; i < 6; i++) {
+    int y = SYS_Y + i * SYS_ROW;
     hline(12, y, 296);
-    text(rows[i][0], 12, y + 13, F_SM, C_TEXT, C_BG, ML_DATUM);
-    text(fit(rows[i][1], F_XS, 190), 308, y + 13, F_XS, C_TEXT2, C_BG, MR_DATUM);
+    text(rows[i][0], 12, y + 11, F_SM, C_TEXT, C_BG, ML_DATUM);
+    bool tap = i == 0;
+    text(fit(rows[i][1], F_XS, tap ? 176 : 190), tap ? 292 : 308, y + 11, F_XS, tap && !hm[0] ? C_ACC : C_TEXT2, C_BG, MR_DATUM);
+    if (tap) drawIcon(I_RIGHT, 296, y + 4, 14, C_TEXT3, C_BG);
   }
-  button(12, 206, 296, 30, "Yeniden başlat", B_NORMAL, I_POWER);
+  button(12, 210, 296, 28, "Yeniden başlat", B_NORMAL, I_POWER);
 }
 
 // --- Güvenlik: PIN, ekran kilidi, geliştirici seviyesi, ayar yedeği ---
@@ -573,7 +612,11 @@ static void setTap(int x, int y) {
         }
         break;
       }
-      if (y >= 202)
+      if (y >= SYS_Y && y < SYS_Y + SYS_ROW) {
+        clkAskSet();
+        break;
+      }
+      if (y >= 206)
         dialog("Yeniden başlatılsın mı?", "Kronometre ve kayıtlar korunur.", {"Vazgeç", "Başlat"}, [](int c) {
           if (c == 1) sysRestart();
         });

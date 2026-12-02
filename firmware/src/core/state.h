@@ -45,6 +45,10 @@ static bool wifiOff = false;  // Ayarlar → Wi-Fi kapalı: açılışta bağlan
 // Yeniden başlama tanısı: RTC belleği yazılım sıfırlamalarında ve çökmelerde silinmez.
 RTC_NOINIT_ATTR uint32_t rtcMagic, rtcUpSec, rtcMinHeap;
 static String bootReason;
+static uint8_t clkSrc = 0;       // saatin kaynağı (core/clockcalc.h, CLK_*)
+static uint32_t bootDoneMs = 0;  // açılışın ana ekrana kadar sürdüğü süre (ms)
+static int16_t dsTempQ = -32768;  // pilli saatin sıcaklık ölçümü, çeyrek °C (±3 °C); yoksa -32768
+static int8_t dsState = -1;      // DS3231 pilli saat: -1 bakılmadı, 0 yok, 1 var, 2 var ama saati ayarsız (pil?)
 static const char* volatile netPhase = "boşta";
 // Bulut bağlantısını geçici durduran kullanıcı işleri (bit: 1 ağ aracı, 2 web sunucusu, 4 kıyas testi).
 // Canlı akışın açık TLS bağlantısı on binlerce bayt tutar; kullanıcının başlattığı iş için bırakılır, iş

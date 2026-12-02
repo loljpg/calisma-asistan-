@@ -128,6 +128,12 @@ static int wifiRssi() { return -54; }
 static void sysRequestOta() {}
 static int g_restarts = 0;
 static void sysRestart() { g_restarts++; }
+static time_t g_clkSet = 0;  // elle ayarlanan son saat (gerçek saate dokunulmaz)
+static bool clkSet(time_t utc) {
+  g_clkSet = utc;
+  clkSrc = CLK_MANUAL;
+  return true;
+}
 static void sysSetBacklight(int) {}
 static int sysLight() { return g_ldr; }
 static int sysLightPct() { return 100 - g_ldr * 100 / 4095; }

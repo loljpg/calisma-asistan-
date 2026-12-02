@@ -38,6 +38,8 @@
 #define PIN_LDR 34         // ışık sensörü
 #define PIN_SPK 26         // SPEAK soketi (kart üzerindeki yükselteç); ses çıkışı yok, açılışta LOW tutulur
 #define PIN_BOOT 0         // BOOT butonu
+#define PIN_I2C_SDA 22     // CN1 soketi: isteğe bağlı I2C hattı (DS3231 pilli saat, sys/rtc.h)
+#define PIN_I2C_SCL 27
 
 #define TOUCH_IRQ 36
 #define TOUCH_MOSI 32

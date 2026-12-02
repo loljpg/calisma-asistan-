@@ -2253,6 +2253,74 @@ static void testCards() {
   appExit();
 }
 
+// ---------------------------------------------------------------------------
+// Saat: elle ayar, takvim hesabı, DS3231 yazmaç biçimi (core/clockcalc.h), Ayarlar → Sistem → Saat
+// ---------------------------------------------------------------------------
+static void testClock() {
+  group("Saat: elle girilen tarih-saat");
+  time_t t;
+  CHECK(clkParse("02.12.2026 23:45", t) == nullptr && t == clkUtc(2026, 12, 2, 20, 45, 0));  // Türkiye UTC+3
+  CHECK(clkFormat(t) == "02.12.2026 23:45");
+  CHECK(clkParse("1/1/26 0:00", t) == nullptr && clkFormat(t) == "01.01.2026 00:00");
+  CHECK(clkParse(" 31-12-2026  23:59 ", t) == nullptr && clkFormat(t) == "31.12.2026 23:59");
+  CHECK(clkParse("01.01.2027 01:00", t) == nullptr && clkSplit(t, 0).y == 2026 && clkSplit(t, 0).h == 22);  // UTC'de önceki yıl
+  CHECK(clkParse("29.02.2028 12:00", t) == nullptr);  // artık yıl
+  const char* bad[] = {"29.02.2027 12:00", "31.04.2027 12:00", "02.12.2026",       "02.12.2026 24:00", "02.12.2026 23:60",
+                       "02.12.2019 10:00", "02.13.2026 10:00", "00.12.2026 10:00", "ab",               "02.12.2026 10:00 5",
+                       "",                 "02.12.20266 10:00"};
+  int rejected = 0;
+  for (const char* b : bad) rejected += clkParse(b, t) != nullptr;
+  CHECK(rejected == (int)(sizeof bad / sizeof bad[0]));
+  bool same = true;  // takvim hesabı libc ile aynı (2023–2099)
+  for (long long x = 1700000000LL; x < 4102444800LL; x += 86400LL * 37 + 3601) {
+    time_t tx = (time_t)x;
+    struct tm g;
+    gmtime_r(&tx, &g);
+    ClkParts p = clkSplit(tx, 0);
+    if (p.y != g.tm_year + 1900 || p.mo != g.tm_mon + 1 || p.d != g.tm_mday || p.h != g.tm_hour || p.mi != g.tm_min ||
+        p.s != g.tm_sec || p.wday != g.tm_wday || clkUtc(p.y, p.mo, p.d, p.h, p.mi, p.s) != tx)
+      same = false;
+  }
+  CHECK(same);
+
+  group("Saat: DS3231 yazmaçları");
+  uint8_t r[7];
+  clkParse("02.12.2026 23:45", t);
+  dsEncode(t + 17, r);  // UTC 20:45:17, çarşamba
+  CHECK(r[0] == 0x17 && r[1] == 0x45 && r[2] == 0x20 && r[3] == 3 && r[4] == 0x02 && r[5] == 0x12 && r[6] == 0x26);
+  time_t back = 0;
+  CHECK(dsDecode(r, back) && back == t + 17);
+  uint8_t pm[7] = {0x00, 0x30, 0x40 | 0x20 | 0x11, 1, 0x05, 0x06, 0x27};  // 12 saat kipi: ÖS 11.30
+  CHECK(dsDecode(pm, back) && clkSplit(back, 0).h == 23 && clkSplit(back, 0).mi == 30);
+  uint8_t am[7] = {0x00, 0x00, 0x40 | 0x12, 1, 0x05, 0x06, 0x27};  // ÖÖ 12 → 00
+  CHECK(dsDecode(am, back) && clkSplit(back, 0).h == 0);
+  uint8_t reset[7] = {0, 0, 0, 1, 0x01, 0x01, 0x00};  // pil bitince sıfırlanmış: 2000-01-01
+  uint8_t junk[7] = {0x5A, 0, 0, 1, 0x01, 0x01, 0x26};
+  uint8_t feb30[7] = {0, 0, 0, 1, 0x30, 0x02, 0x26};
+  CHECK(!dsDecode(reset, back) && !dsDecode(junk, back) && !dsDecode(feb30, back));
+
+  group("Saat: Ayarlar → Sistem → Saat");
+  clkSrc = CLK_NTP;
+  dsState = 0;
+  g_clkSet = 0;
+  settingsOpenPage(SP_SYSTEM);
+  tap(160, SYS_Y + 10);
+  CHECK(kbm.active && kbm.title == "Saat ve tarih" && kbm.value.length() == 16);  // şimdiki saatle dolu
+  typePin("31.12.2026 21:30");
+  CHECK(!kbm.active && clkSrc == CLK_MANUAL && clkFormat(g_clkSet) == "31.12.2026 21:30");
+  g_clkSet = 0;
+  tap(160, SYS_Y + 10);
+  typePin("31.02.2026 21:30");
+  CHECK(g_clkSet == 0);  // hatalı tarih ayarlanmaz
+  CHECK(dsText() == "takılı değil");
+  dsState = 1;
+  dsTempQ = 4 * 24 + 1;
+  CHECK(dsText() == "var · 24 °C");
+  dsState = -1;
+  dsTempQ = -32768;
+  appExit();
+}
+
 int main() {
   setupState();
   testCalib();
@@ -2280,6 +2348,7 @@ int main() {
   testMarket();
   testCards();
   testSession();
+  testClock();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);  // her kullanım begin()/end() içinde
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

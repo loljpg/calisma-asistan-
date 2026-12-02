@@ -372,7 +372,7 @@ static void clkDrawWorld() {
   int y = HDR_H + row * 42;
   drawIcon(I_GLOBE, 12, y + 12, 18, C_ACC, C_BG);
   text("Şehir seç", 40, y + 21, F_SM, C_TEXT2, C_BG, ML_DATUM);
-  if (!timeOk()) text("Saat henüz ayarlanmadı", 160, 220, F_XS, C_TEXT3, C_BG, MC_DATUM);
+  if (!timeOk()) text("Saat yok · buraya dokun, ayarla", 160, 220, F_XS, C_ACC, C_BG, MC_DATUM);
 }
 
 static void clkDrawBody() {
@@ -403,6 +403,10 @@ static void clkSetTab(int t) {
 }
 
 static void clkTap(int x, int y) {
+  if (clkEdit < 0 && clkTab == 3 && !timeOk() && y >= 208) {  // "saat yok" yazısı
+    clkAskSet();
+    return;
+  }
   if (y < HDR_H) {
     if (clkEdit < 0 && x >= 88) clkSetTab(segmentedHit(x, 88, 224, 4));
     return;

@@ -67,8 +67,8 @@ static void sysMenuDraw() {
   struct tm t;
   char b[48];
   if (localNow(t)) snprintf(b, sizeof b, "%02d:%02d · %s %d %s", t.tm_hour, t.tm_min, GUN_ADI[t.tm_wday], t.tm_mday, AY_ADI[t.tm_mon]);
-  else strcpy(b, "Saat ayarlanıyor…");
-  text(b, 10, 14, F_SM, C_TEXT, C_BG, ML_DATUM);
+  else snprintf(b, sizeof b, "%s", clkMissingText().c_str());
+  text(b, 10, 14, F_SM, timeOk() ? C_TEXT : C_ACC, C_BG, ML_DATUM);
   snprintf(b, sizeof b, "%u KB boş", (unsigned)(sysHeapFree() / 1024));
   text(b, 290, 14, F_XS, C_TEXT3, C_BG, MR_DATUM);
   drawIcon(I_UP, 296, 6, 16, C_TEXT3, C_BG);
@@ -137,6 +137,7 @@ static void sysMenuClose() {
 static void sysMenuTap(int x, int y) {
   if (y < 30) {
     sysMenuClose();
+    if (!timeOk() && x < 220) clkAskSet();  // "saat yok" yazısı
     return;
   }
   if (y >= SM_BRI_Y && y < SM_BRI_Y + 26) {

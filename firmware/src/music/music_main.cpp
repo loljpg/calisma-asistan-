@@ -13,6 +13,7 @@
 #include <ArduinoJson.h>
 #include <TFT_eSPI.h>
 #include <SD.h>
+#include <Wire.h>  // DS3231 pilli saat (sys/rtc.h); kitaplık bulucu için burada da
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <sys/time.h>
@@ -35,6 +36,7 @@ static const char MU_MARKER[] = "DXMU:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "../sys/backup.h"
 #include "../sys/sdlog.h"
 #include "../sys/diag.h"
+#include "../sys/rtc.h"  // elle saat ayarı, DS3231 pilli saat (internet yok: saat buradan ya da elle)
 #include "../sys/local.h"
 #include "../sys/events.h"
 #include "../os/calibrate.h"
@@ -96,6 +98,7 @@ static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, tanı
     diagStackTick();
   }
   diagTick();
+  rtcTick();
   struct tm tmv;
   int minute = localNow(tmv) ? tmv.tm_hour * 60 + tmv.tm_min : -1;
   String day = todayStr();
@@ -164,6 +167,7 @@ void setup() {
   packOpen();  // yazı tipleri ve logo SD'deki varlık paketinden
   uiSplash(sdOk ? "Müzik oturumu" : "SD kart yok");
   diagStart();
+  rtcBoot();
   sysLog("oturum", "Müzik oturumu açıldı · fw-" + String(FW_BUILD));
 
   // Araçlar buraya geçerken sormadan açılması için istek bırakır. İstek yoksa (kart doğrudan buradan
@@ -196,6 +200,8 @@ void setup() {
 
   lastInteract = millis();
   homeShow();
+  bootDoneMs = millis();
+  sysLog("bellek", "açılış bitti (" + String(bootDoneMs / 100 / 10.0f, 1) + " sn): " + String(sysHeapFree() / 1024) + " KB boş");
   if (cfg.lockOn && authHasPin()) lockActive = true;
 
   kernelBegin();

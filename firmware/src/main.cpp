@@ -22,6 +22,7 @@
 #include <ArduinoJson.h>
 #include <TFT_eSPI.h>
 #include <SD.h>
+#include <Wire.h>  // DS3231 pilli saat (sys/rtc.h); kitaplık bulucu için burada da
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_wifi.h>
@@ -50,6 +51,7 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/recovery.h"
 #include "sys/sdlog.h"
 #include "sys/diag.h"
+#include "sys/rtc.h"  // elle saat ayarı, saatin kaynağı, DS3231 pilli saat
 #include "sys/ota_roots.h"
 #include "sys/google_roots.h"
 #include "sys/assets.h"  // varlık paketini indirme
@@ -215,6 +217,7 @@ void setup() {
   packOpen();  // yazı tipleri ve logo SD'deki varlık paketinden (ui/font.h)
   uiSplash(sdOk ? "SD kart denetleniyor…" : "SD kart yok");
   diagStart();  // günlük (RAM + SD), önceki çökmenin özeti
+  rtcBoot();    // elektrik kesildiyse saat pilli saatten (takılıysa); Müzik'e geçiş saat bekler
   if (sdOk) {
     sdTryUpdate();
     queueMigrate();
@@ -305,8 +308,9 @@ void setup() {
   }
   if (haveWifi && !rcSafe && !packOk && sdOk) netBootRun(assetsBoot, "varlık paketi");  // eksikse (sys/assets.h)
   // Bluetooth yok: Arduino denetleyicinin bölgesini açılışta yığına katar (btInUse() false)
-  sysLog("bellek", "açılış bitti: " + String(ESP.getFreeHeap() / 1024) + " KB boş, en büyük blok " +
-                       String(ESP.getMaxAllocHeap() / 1024) + " KB");
+  bootDoneMs = millis();
+  sysLog("bellek", "açılış bitti (" + String(bootDoneMs / 100 / 10.0f, 1) + " sn): " + String(ESP.getFreeHeap() / 1024) +
+                       " KB boş, en büyük blok " + String(ESP.getMaxAllocHeap() / 1024) + " KB");
   netGo = true;  // ağ görevi asıl döngüsüne geçer
   lastInteract = millis();
   homeShow();
@@ -357,6 +361,7 @@ static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, bakım, tanı
     diagStackTick();  // yığını azalan görev günlüğe (sys/diag.h)
   }
   diagTick();
+  rtcTick();         // internetten gelen saat pilli saate (sys/rtc.h)
   termSerialPoll();  // USB seri porttan terminal komutları (apps/terminal.h)
   ndPoll();          // ağ aracı: bekleyen işi başlat, biteni kapat (sys/netdiag.h)
   webIdleTick();     // 10 dk kullanılmayan web sunucusu kapatılır (sys/web.h)

@@ -26,8 +26,8 @@ static const int DOCK_N = sizeof(DOCK), DOCK_SW = 240 / DOCK_N;  // uygulama yuv
 static void homeDrawStatus() {
   fillBg(0, 0, SCR_W, 24);
   struct tm t;
-  String d = localNow(t) ? String(GUN_ADI[t.tm_wday]) + ", " + String(t.tm_mday) + " " + AY_ADI[t.tm_mon] : String("Saat ayarlanıyor…");
-  text(d, 12, 13, F_SM, C_TEXT2, C_BG, ML_DATUM);
+  String d = localNow(t) ? String(GUN_ADI[t.tm_wday]) + ", " + String(t.tm_mday) + " " + AY_ADI[t.tm_mon] : clkMissingText();
+  text(d, 12, 13, F_SM, timeOk() ? C_TEXT2 : C_ACC, C_BG, ML_DATUM);
   int x = SCR_W - 10;
 #ifndef DX_MUSIC
   bool wifi = wifiConnected();
@@ -127,8 +127,9 @@ static void homeDraw(bool full) {
 }
 
 static void homeTap(int x, int y) {
-  if (y < 24) {  // durum çubuğu: sistem menüsü
-    sysMenuOpen();
+  if (y < 24) {  // durum çubuğu: sistem menüsü; saat yoksa soldaki yazı elle ayarı açar
+    if (!timeOk() && x < 190) clkAskSet();
+    else sysMenuOpen();
     return;
   }
   if (y < 100) {
