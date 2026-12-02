@@ -3,7 +3,7 @@
 // sürer: uygulamadan çıkınca da çalar (ana ekranda sağ üstte görünür). Çalar: music/player.h.
 #include "../music/player.h"
 
-enum PlScreen : uint8_t { PS_NOW, PS_LIB, PS_BT };
+enum PlScreen : uint8_t { PS_NOW, PS_LIB, PS_BT, PS_JUMP };
 static uint8_t plaScr = PS_NOW;
 static int plaFirst = 0;
 static uint32_t plaSeenGen = 0, plaSeenBt = 0;
@@ -103,6 +103,7 @@ static void plaDrawLib(bool full) {
   if (full) {
     header(plaFavView ? "Favoriler · " + String(plFav.size()) : "Kitaplık · " + String(plCount()) + (plCapped ? "+" : "") + " şarkı");
     headerAction(0, I_HEART, plaFavView);
+    if (plaLibN() > PLA_ROWS) headerAction(1, I_GRID);  // harfe ya da klasöre atla
   }
   if (!plaLibN()) {
     fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
@@ -126,6 +127,73 @@ static void plaDrawLib(bool full) {
     hline(40, y + PLA_ROW - 1, 268);
   }
   scrollBar(HDR_H, PLA_ROW * PLA_ROWS, plaFirst, PLA_ROWS, n);
+}
+
+// --- Atla: harfe (kitaplık ya da favoriler) ya da klasöre (kitaplık, birden çok klasör varsa) ---
+static uint8_t plaJumpTab = 0;  // 0 harf, 1 klasör
+static int plaJumpFirst = 0;
+static const int PLA_J_CW = 38, PLA_J_CH = 40, PLA_J_ROW = 30, PLA_J_ROWS = 5;
+static bool plaJumpDirs() { return !plaFavView && plDirAt.size() > 1; }
+static int plaJumpY() { return HDR_H + (plaJumpDirs() ? 38 : 14); }
+static int plaJumpRow(int letter) {  // görünümde o harfle başlayan ilk şarkı
+  for (int r = 0, n = plaLibN(); r < n; r++) {
+    int t = plaLibAt(r);
+    if (t < (int)plLetter.size() && plLetter[t] == letter) return r;
+  }
+  return -1;
+}
+static void plaDrawJump(bool full) {
+  if (full) header("Atla");
+  if (!plaJumpDirs()) plaJumpTab = 0;
+  fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+  if (plaJumpDirs()) {
+    static const char* const T[] = {"Harf", "Klasör"};
+    segmented(12, HDR_H + 6, 296, 26, T, 2, plaJumpTab);
+  }
+  int y0 = plaJumpY();
+  if (plaJumpTab == 0) {
+    for (int i = 0; i < PL_ABC_N; i++) {
+      int x = 8 + (i % 8) * PLA_J_CW, y = y0 + (i / 8) * PLA_J_CH;
+      bool has = plaJumpRow(i) >= 0;
+      if (has) tft.fillRoundRect(x + 2, y + 2, PLA_J_CW - 4, PLA_J_CH - 4, 6, C_SURF);
+      text(PL_ABC[i], x + PLA_J_CW / 2, y + PLA_J_CH / 2, F_MD, has ? C_TEXT : C_TEXT3, has ? C_SURF : C_BG, MC_DATUM);
+    }
+    return;
+  }
+  int n = plDirAt.size();
+  plaJumpFirst = constrain(plaJumpFirst, 0, std::max(0, n - PLA_J_ROWS));
+  for (int r = 0; r < PLA_J_ROWS && plaJumpFirst + r < n; r++) {
+    int k = plaJumpFirst + r, y = y0 + r * PLA_J_ROW;
+    bool here = plCur >= 0 && plFolderOf(plCur) == plFolderOf(plDirAt[k]);
+    drawIcon(I_FOLDER, 12, y + 6, 18, here ? C_ACC : C_TEXT3, C_BG);
+    text(fit(plFolderOf(plDirAt[k]), F_SM, 250), 40, y + PLA_J_ROW / 2, F_SM, C_TEXT, C_BG, ML_DATUM);
+    hline(40, y + PLA_J_ROW - 1, 268);
+  }
+  scrollBar(y0, PLA_J_ROW * PLA_J_ROWS, plaJumpFirst, PLA_J_ROWS, n);
+}
+static void plaJumpTap(int x, int y) {
+  if (plaJumpDirs() && y >= HDR_H && y < HDR_H + 34) {
+    plaJumpTab = segmentedHit(x, 12, 296, 2);
+    plaJumpFirst = 0;
+    plaDrawJump(false);
+    return;
+  }
+  int y0 = plaJumpY();
+  if (y < y0) return;
+  int row = -1;
+  if (plaJumpTab == 0) {
+    int c = (x - 8) / PLA_J_CW, r = (y - y0) / PLA_J_CH;
+    if (x < 8 || c > 7 || r > 3) return;
+    row = plaJumpRow(r * 8 + c);
+    if (row < 0) return;  // o harfle şarkı yok
+  } else {
+    int k = plaJumpFirst + (y - y0) / PLA_J_ROW;
+    if ((y - y0) / PLA_J_ROW >= PLA_J_ROWS || k >= (int)plDirAt.size()) return;
+    row = plDirAt[k];
+  }
+  plaFirst = row;
+  plaScr = PS_LIB;
+  plaDrawLib(true);
 }
 
 // --- Kulaklık ---
@@ -172,6 +240,7 @@ static void plaDraw(bool full) {
   plaSeenBt = plBtGen;
   if (plaScr == PS_NOW) plaDrawNow(full);
   else if (plaScr == PS_LIB) plaDrawLib(full);
+  else if (plaScr == PS_JUMP) plaDrawJump(full);
   else plaDrawBt(full);
 }
 
@@ -226,6 +295,9 @@ static void plaTap(int x, int y) {
       plaFavView = !plaFavView;
       plaFirst = 0;
       plaGo(PS_LIB);
+    } else if (plaScr == PS_LIB && h == 1 && plaLibN() > PLA_ROWS) {
+      plaJumpFirst = 0;
+      plaGo(PS_JUMP);
     }
     return;
   }
@@ -260,6 +332,8 @@ static void plaTap(int x, int y) {
     } else if (y >= HDR_H + 60 && y < HDR_H + 84 && !plBtConnected()) {
       plaGo(PS_BT);
     }
+  } else if (plaScr == PS_JUMP) {
+    plaJumpTap(x, y);
   } else if (plaScr == PS_LIB) {
     int r = (y - HDR_H) / PLA_ROW, i = plaFirst + r;
     if (r < PLA_ROWS && i < plaLibN()) {
@@ -288,6 +362,9 @@ static void plaSwipe(int dir) {
   if (plaScr == PS_LIB && (dir == SW_UP || dir == SW_DOWN)) {
     plaFirst = constrain(plaFirst + (dir == SW_UP ? PLA_ROWS - 1 : -(PLA_ROWS - 1)), 0, std::max(0, plaLibN() - PLA_ROWS));
     plaDrawLib(false);
+  } else if (plaScr == PS_JUMP && plaJumpTab == 1 && (dir == SW_UP || dir == SW_DOWN)) {
+    plaJumpFirst += dir == SW_UP ? PLA_J_ROWS - 1 : -(PLA_J_ROWS - 1);
+    plaDrawJump(false);
   } else if (plaScr == PS_NOW && dir == SW_LEFT) {
     plSkip(1);
   } else if (plaScr == PS_NOW && dir == SW_RIGHT) {
@@ -317,7 +394,7 @@ static void plaTick() {
 
 static bool plaBack() {
   if (plaScr == PS_NOW) return false;
-  plaGo(PS_NOW);
+  plaGo(plaScr == PS_JUMP ? PS_LIB : PS_NOW);
   return true;
 }
 

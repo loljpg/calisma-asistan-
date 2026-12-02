@@ -652,6 +652,39 @@ static void testScreens() {
   homeShow();
 }
 
+static void testJump() {
+  group("Müzik oturumu: kitaplıkta harfe ve klasöre atlama");
+  plFavOnly = false;
+  plScan();
+  CHECK(plLetter.size() == 8 && plLetter[0] == 1 && plLetter[1] == 14 && plLetter[3] == 6 && plLetter[7] == 23);  // B M F T
+  CHECK(plDirAt.size() == 2 && plDirAt[0] == 0 && plDirAt[1] == 3);  // Muzik, Sezen Aksu
+  CHECK(plLetterOf("ışık") == 9 && plLetterOf("ilk") == 10 && plLetterOf("İz") == 10 && plLetterOf("Çiçek") == 3 &&
+        plLetterOf("ğ") == 7 && plLetterOf("üç") == 25 && plLetterOf("9 Numara") == 31 && plLetterOf("") == 31 &&
+        plLetterOf("queen") == 19 && plLetterOf("Zara") == 30);
+  openApp(AID_PLAYER);
+  plaFavView = false;
+  plaGo(PS_LIB);
+  tap(hdrActX(1, true) + 15, 15);
+  CHECK(plaScr == PS_JUMP && plaJumpDirs());
+  shot("m30-atla");
+  tap(8 + 6 * PLA_J_CW + 10, plaJumpY() + 3 * PLA_J_CH + 10);  // Z: şarkı yok, ekran değişmez
+  CHECK(plaScr == PS_JUMP);
+  tap(8 + 7 * PLA_J_CW + 10, plaJumpY() + 2 * PLA_J_CH + 10);  // T
+  CHECK(plaScr == PS_LIB && plaFirst == 2);                     // son sayfa: Tarkan görünür
+  tap(hdrActX(1, true) + 15, 15);
+  tap(8 + 1 * PLA_J_CW + 10, plaJumpY() + 10);  // B
+  CHECK(plaScr == PS_LIB && plaFirst == 0);
+  tap(hdrActX(1, true) + 15, 15);
+  tap(240, HDR_H + 18);  // Klasör sekmesi
+  CHECK(plaJumpTab == 1);
+  shot("m31-atla-klasor");
+  tap(100, plaJumpY() + PLA_J_ROW + 10);  // Sezen Aksu (3. sıra; son sayfaya sığdırılır)
+  CHECK(plaScr == PS_LIB && plaFirst == 2);
+  tap(hdrActX(1, true) + 15, 15);
+  CHECK(plaScr == PS_JUMP && plaBack() && plaScr == PS_LIB);  // geri: kitaplığa
+  homeShow();
+}
+
 int main() {
   setupState();
   cloudOk = false;
@@ -661,6 +694,7 @@ int main() {
   testSafeBoot();
   testFeatures();
   testFreeUp();
+  testJump();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

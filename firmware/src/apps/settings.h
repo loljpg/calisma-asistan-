@@ -357,11 +357,11 @@ static void setDrawSystem() {
   if (bootDoneMs) boot += " · " + String(bootDoneMs / 100 / 10.0f, 1) + " sn";
   if (diagLastCrash.length()) boot += " · çökme kaydı";
   String rows[6][2] = {
-      {"Saat", hm[0] ? String(hm) + " · " + CLK_SRC_NAME[clkSrc] : String("bilinmiyor · dokun, ayarla")},
+      {"Saat", hm[0] ? String(hm) + (clkSrc ? String(" · ") + CLK_SRC_NAME[clkSrc] : String()) : String("bilinmiyor · dokun, ayarla")},
       {"Pilli saat", dsText()},
       {"Çalışma süresi", uptimeStr()},
       {"Son açılış", boot},
-      {"Bellek", String(sysHeapFree() / 1024) + " KB boş · en az " + String(sysHeapMin() / 1024) + " · blok " +
+      {"Bellek", String(sysHeapFree() / 1024) + " boş · en az " + String(sysHeapMin() / 1024) + " · blok " +
                      String(sysHeapMaxAlloc() / 1024) + " KB"},
       {"Ağ", wifiConnected() ? wifiIp() + " · " + String(wifiRssi()) + " dBm" : String(DX_SEL("yok (Müzik oturumu)", "—"))},
   };

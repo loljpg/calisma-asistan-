@@ -90,7 +90,7 @@ static const char* clkParse(const String& in, time_t& out) {
 // Giriş kutusunun başlangıç metni: "GG.AA.YYYY SS:DD" (yerel saat)
 static String clkFormat(time_t t) {
   ClkParts p = clkSplit(t, CLK_TZ_SEC);
-  char b[20];
+  char b[48];
   snprintf(b, sizeof b, "%02d.%02d.%04d %02d:%02d", p.d, p.mo, p.y, p.h, p.mi);
   return String(b);
 }

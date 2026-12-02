@@ -63,6 +63,58 @@ static String plTrackName(int i) {
 }
 static String plFolderOf(int i) { return baseName(dirName(plPath(i))); }
 
+// Kitaplıkta atlama: her şarkının ilk harfi (1 bayt) ve klasörlerin ilk şarkısı. Taramada, yollar hâlâ
+// bellekteyken çıkarılır (sonradan SD'deki dizinden tek tek okumak gerekmesin).
+static const char* const PL_ABC[] = {"A", "B", "C", "Ç", "D", "E", "F", "G", "H", "I", "İ", "J", "K", "L", "M", "N",
+                                     "O", "Ö", "P", "Q", "R", "S", "Ş", "T", "U", "Ü", "V", "W", "X", "Y", "Z", "#"};
+static const int PL_ABC_N = 32, PL_DIRS_MAX = 40;
+static std::vector<uint8_t> plLetter;    // şarkı başına PL_ABC sırası
+static std::vector<uint16_t> plDirAt;    // her klasörün listedeki ilk şarkısı (ada göre sıralı yollarda)
+static uint8_t plLetterOf(const char* name) {
+  const uint8_t* p = (const uint8_t*)name;
+  uint8_t c = p[0];
+  if (c >= 'a' && c <= 'z') c -= 32;
+  if (c >= 'A' && c <= 'Z') {
+    if (c == 'I' && p[0] == 'i') return 10;  // i → İ (Türkçe)
+    static const uint8_t AT[26] = {0, 1, 2, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 30};
+    return AT[c - 'A'];
+  }
+  if (c == 0xC3 || c == 0xC4 || c == 0xC5) {
+    switch (c << 8 | p[1]) {
+      case 0xC387: case 0xC3A7: return 3;   // Ç ç
+      case 0xC49E: case 0xC49F: return 7;   // Ğ ğ → G
+      case 0xC4B0: return 10;               // İ
+      case 0xC4B1: return 9;                // ı → I
+      case 0xC396: case 0xC3B6: return 17;  // Ö ö
+      case 0xC59E: case 0xC59F: return 22;  // Ş ş
+      case 0xC39C: case 0xC3BC: return 25;  // Ü ü
+    }
+  }
+  return 31;
+}
+static void plIndexJumps(const char* blob) {
+  int n = plCount();
+  plLetter.clear();
+  plDirAt.clear();
+  plLetter.reserve(n);
+  for (int i = 0; i < n; i++) {
+    const char* p = blob + plOff[i];
+    const char* sl = strrchr(p, '/');
+    plLetter.push_back(plLetterOf(sl ? sl + 1 : p));
+    size_t dl = sl ? sl - p : 0;
+    bool known = false;  // bu klasör daha önce görüldü mü (üst klasörün şarkıları alt klasörün iki yanına düşebilir)
+    for (uint16_t k : plDirAt) {
+      const char* q = blob + plOff[k];
+      const char* qs = strrchr(q, '/');
+      if ((size_t)(qs ? qs - q : 0) == dl && !strncmp(p, q, dl)) {
+        known = true;
+        break;
+      }
+    }
+    if (!known && plDirAt.size() < (size_t)PL_DIRS_MAX) plDirAt.push_back(i);
+  }
+}
+
 // Sıralama anahtarı: trLower ile aynı (Türkçe büyük harfler küçüğe, I → ı, İ → i), ama bellek ayırmadan,
 // bayt bayt. (Önce her yolun küçük harfli kopyası çıkarılıyordu: tarama sırasında ~40 KB daha.)
 struct PlFold {
@@ -151,6 +203,8 @@ static void plScan(const String& last = String()) {
   free(plMem);
   plMem = nullptr;
   plOff.clear();
+  plLetter.clear();
+  plDirAt.clear();
   plCapped = false;
   plLastIdx = -1;
   plFav.clear();
@@ -172,6 +226,7 @@ static void plScan(const String& last = String()) {
   if (last.length())
     for (int i = 0; i < plCount(); i++)
       if (!strcmp(plTmp + plOff[i], last.c_str())) plLastIdx = i;
+  plIndexJumps(plTmp);
   // Favoriler: yollar hâlâ bellekteyken eşlenir (SD'den tek tek aramak gerekmesin)
   plFav.clear();
   {
