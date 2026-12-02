@@ -364,6 +364,141 @@ static void testPlayer() {
 }
 
 // Art arda yarıda kalan açılışlardan sonra: kendiliğinden bağlanma ve son şarkı yok, kart yine açılır
+// Xing etiketli sahte VBR dosyası: 1000 çerçeve (1152 örnek, 44,1 kHz) = 26,1 sn; tablo doğrusal değil
+static void writeXingMp3(const char* path) {
+  File f = SD.open(path, FILE_WRITE);
+  uint8_t h[4 + 32 + 120] = {0xFF, 0xFB, 0x90, 0x64};
+  uint8_t* x = h + 4 + 32;
+  memcpy(x, "Xing", 4);
+  x[7] = 0x07;                               // çerçeve, bayt, tablo
+  x[8] = 0, x[9] = 0, x[10] = 0x03, x[11] = 0xE8;  // 1000 çerçeve
+  x[12] = 0, x[13] = 0, x[14] = 0x13, x[15] = 0x88;  // 5000 bayt
+  for (int i = 0; i < 100; i++) x[16 + i] = i < 50 ? i * 4 : 200 + (i - 50);  // ilk yarı hızlı, ikinci yavaş
+  f.write(h, sizeof h);
+  for (int k = 1; k <= 50; k++) {
+    uint8_t fr[HX_FRAME] = {0xFF, 0xFB, (uint8_t)k};
+    f.write(fr, sizeof fr);
+  }
+  f.close();
+}
+
+static void testFeatures() {
+  group("Müzik: VBR süresi ve sarma");
+  a2dp.conn = true;
+  plTick();
+  writeXingMp3("/Muzik/Tarkan - Kuzu Kuzu.mp3");
+  plPlay(7, 0, false);  // çalmadan: süre etiketten hemen
+  CHECK(plX.frames == 1000 && plX.bytes == 5000 && plX.hasToc && plDurMs == 1000ULL * 1152 * 1000 / 44100);
+  plSeek(0.25f);  // açılmadı: konum görünür, yer tablodan (yüzde 25 → 100/256)
+  CHECK(plCued && plBaseMs == (uint32_t)(0.25f * plDurMs) && plCueOff == (uint32_t)(100 / 256.f * 5000));
+  plToggle();  // çal: oradan
+  CHECK(plWant && !plCued && plBaseFixed && plBaseMs == (uint32_t)(0.25f * plDurMs));
+  plSeek(0.75f);  // çalarken: tablonun ikinci yarısı (yüzde 75 → 225/256)
+  CHECK(plCueOff == (uint32_t)(225 / 256.f * 5000) && plBaseMs == (uint32_t)(0.75f * plDurMs) && plFrames == 0);
+  { File e = SD.open("/Muzik/Tarkan - Kuzu Kuzu.mp3", FILE_WRITE); e.close(); }
+  plPlay(2);
+
+  group("Müzik: favoriler");
+  plFav.clear();
+  CHECK(plFavToggle(2) && plFavToggle(5) && plIsFav(2) && !plIsFav(3) && SD.exists(PL_FAV_FILE));
+  CHECK(!plFavToggle(5) && plFav.size() == 1);
+  plFavToggle(6);
+  plScan(plLast);  // yeniden tarama: favoriler dosyadan
+  CHECK(plFav.size() == 2 && plFav[0] == 2 && plFav[1] == 6);
+  plFavOnly = true;
+  plRepeat = 1;
+  plCur = 2;
+  CHECK(plNextIndex(1) == 6 && plNextIndex(-1) == 6);
+  plCur = 6;
+  CHECK(plNextIndex(1) == 2);
+  plCur = 4;  // favori olmayan çalarken: sıradaki favori
+  CHECK(plNextIndex(1) == 6);
+  plShuffle = true;
+  plCur = 2;
+  for (int i = 0; i < 5; i++) CHECK(plNextIndex(1) == 6);
+  plShuffle = false;
+  plFavOnly = false;
+  plPlay(2);
+
+  group("Müzik: uyku zamanlayıcısı");
+  plWant = true;
+  plTick();
+  plSleepSet(15);
+  CHECK(plSleepLeftMin() == 15 && plFade == 256);
+  g_ms += 15 * 60000 - 15000;  // son 15 sn: ses azalıyor
+  plTick();
+  CHECK(plWant && plFade > 100 && plFade < 160);
+  g_ms += 16000;
+  plTick();
+  CHECK(!plWant && !plSleepAt && plFade == 256);
+  plPlay(2);
+  plSleepSet(-1);  // şarkı bitince: sıradaki hazır bekler
+  plEnded = true;
+  plTick();
+  CHECK(!plWant && plCur == 3 && plCued && !plSleepEnd);
+
+  group("Müzik: bağlanınca ve odak modunda çal");
+  plAutoPlay = true;
+  a2dp.conn = false;
+  plTick();
+  CHECK(!plWant);
+  a2dp.conn = true;
+  plTick();
+  CHECK(plWant);  // bağlanınca kaldığın yerden
+  plAutoPlay = false;
+  plWant = false;
+  plFocusPlay = true;
+  focusOn = true;
+  plTick();
+  CHECK(plWant);
+  focusOn = false;
+  plTick();
+  CHECK(!plWant);
+  plFocusPlay = false;
+  plSave();
+  {
+    Lock lk;
+    prefs.begin("muzik", true);
+    CHECK(!prefs.getBool("odk", true) && !prefs.getBool("otc", true));
+    prefs.end();
+  }
+
+  group("Müzik: ekran");
+  openApp(AID_PLAYER);
+  writeFakeMp3("/Muzik/Sezen Aksu - Gidiyorum.mp3", 30);
+  plPlay(2);
+  plDurMs = 200000;
+  plFrames = 0;
+  plaDraw(true);
+  plSleepSet(30);
+  if (!plIsFav(2)) plFavToggle(2);
+  plaDraw(true);
+  shot("m21-muzik-uyku-favori");
+  tap(hdrActX(2) + 14, 14);
+  CHECK(ov.kind == OV_MENU);
+  ov = Overlay();
+  plaDraw(true);
+  tap(hdrActX(3) + 14, 14);
+  CHECK(ov.kind == OV_MENU);
+  shot("m22-muzik-secenekler");
+  ov = Overlay();
+  plaDraw(true);
+  tap(160, 123);  // ilerleme çizgisinin ortası: sar
+  CHECK(plBaseMs > 90000 && plBaseMs < 110000);
+  tap(hdrActX(1) + 14, 14);
+  tap(hdrActX(0) + 14, 14);  // kitaplıkta favoriler
+  CHECK(plaScr == PS_LIB && plaFavView);
+  shot("m23-favoriler");
+  tap(160, HDR_H + 10);
+  CHECK(plCur == plFav[0] && plFavOnly && plaScr == PS_NOW);
+  plFavOnly = false;
+  plaFavView = false;
+  plSleepSet(0);
+  plWant = false;
+  plTick();
+  { File e = SD.open("/Muzik/Sezen Aksu - Gidiyorum.mp3", FILE_WRITE); e.close(); }
+}
+
 static void testFreeUp() {
   group("Müzik oturumu: çalara yer açma");
   MP3FreeDecoder(plHx);
@@ -524,6 +659,7 @@ int main() {
   testPlayer();
   testScreens();
   testSafeBoot();
+  testFeatures();
   testFreeUp();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);

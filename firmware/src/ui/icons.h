@@ -35,7 +35,7 @@ enum Icon : uint8_t {
   I_TILES, I_GRID, I_ROOK, I_BLOCKS, I_EYE, I_TEXT, I_PASTE, I_POWER, I_UPDATE,
   I_DISPLAY, I_LIST, I_STOPWATCH, I_ALARM, I_DICE, I_SPEAKER_OFF, I_PULSE, I_TERMINAL,
   I_LINE, I_RECT, I_OVAL, I_RECTF, I_OVALF, I_DROPPER, I_REDO, I_MIRROR, I_MORE, I_BALL,
-  I_INFINITY, I_COUNT
+  I_INFINITY, I_HEART, I_COUNT
 };
 
 static const int8_t ICD_APPS[] = {R_ 8, 8, 13, 13, R_ 27, 8, 13, 13, R_ 8, 27, 13, 13, R_ 27, 27, 13, 13, E_};
@@ -112,6 +112,7 @@ static const int8_t ICD_FLAME[] = {P_ 13, 24, 4, 29, 14, 35, 21, 37, 29, 34, 37,
 static const int8_t ICD_CHART[] = {L_ 6, 42, 42, 42, L_ 13, 37, 13, 28, L_ 21, 37, 21, 17, L_ 29, 37, 29, 24, L_ 37, 37, 37, 10, E_};
 static const int8_t ICD_NOTE[] = {C_ 16, 34, 6, L_ 22, 34, 22, 8, L_ 22, 8, 35, 13, L_ 22, 16, 35, 21, L_ 35, 13, 35, 21, E_};
 static const int8_t ICD_GLOBE[] = {C_ 24, 24, 17, L_ 7, 24, 41, 24, A_ 38, 24, 22, 8, 28, A_ 10, 24, 22, 44, 64, E_};
+static const int8_t ICD_HEART[] = {A_ 17, 19, 8, 9, 54, A_ 31, 19, 8, 18, 63, L_ 11, 25, 24, 39, L_ 37, 25, 24, 39, E_};
 static const int8_t ICD_FLAG[] = {L_ 15, 7, 15, 42, Q_ 3, 15, 8, 35, 15, 15, 22, L_ 10, 42, 22, 42, E_};
 static const int8_t ICD_MINE[] = {D_ 24, 24, 8, L_ 24, 7, 24, 13, L_ 24, 35, 24, 41, L_ 7, 24, 13, 24, L_ 35, 24, 41, 24,
                                   L_ 12, 12, 16, 16, L_ 32, 32, 36, 36, L_ 12, 36, 16, 32, L_ 32, 16, 36, 12, E_};
@@ -159,7 +160,7 @@ static const int8_t* const ICON_DEFS[I_COUNT] = {
     ICD_LOCK, ICD_SEARCH, ICD_PHONE, ICD_FLAME, ICD_CHART, ICD_NOTE, ICD_GLOBE, ICD_FLAG, ICD_MINE, ICD_SNAKE,
     ICD_TILES, ICD_GRID, ICD_ROOK, ICD_BLOCKS, ICD_EYE, ICD_TEXT, ICD_PASTE, ICD_POWER, ICD_UPDATE,
     ICD_DISPLAY, ICD_LIST, ICD_STOPWATCH, ICD_ALARM, ICD_DICE, ICD_SPEAKER_OFF, ICD_PULSE, ICD_TERMINAL,
-    ICD_LINE, ICD_RECT, ICD_OVAL, ICD_RECTF, ICD_OVALF, ICD_DROPPER, ICD_REDO, ICD_MIRROR, ICD_MORE, ICD_BALL, ICD_INFINITY,
+    ICD_LINE, ICD_RECT, ICD_OVAL, ICD_RECTF, ICD_OVALF, ICD_DROPPER, ICD_REDO, ICD_MIRROR, ICD_MORE, ICD_BALL, ICD_INFINITY, ICD_HEART,
 };
 
 #undef L_

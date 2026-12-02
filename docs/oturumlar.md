@@ -65,6 +65,15 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   listeden seç. Seçilen kulaklık sonraki açılışlarda kendiliğinden bağlanır; *Unut* bırakır.
   Telefona bağlıysa önce telefondan ayır.
 - **Çalma:** çal/duraklat, önceki/sonraki, karışık, tekrar (liste / tek şarkı), ses düzeyi.
+  İlerleme çizgisine dokununca şarkı içinde sarılır. Değişken bit hızlı (VBR) dosyalarda süre ve sarma
+  dosyanın Xing/VBRI etiketinden (yoksa ilk çerçevenin bit hızından tahmin).
+- **Favoriler:** çalan şarkının kapağına dokun (ya da ••• → Favorilere ekle). Kitaplıkta kalp simgesi
+  yalnızca favorileri gösterir; oradan seçilince sıradaki ve karışık da favorilerden. SD'de
+  `/daxen/sys/muzik-favori.txt` (yollar).
+- **Uyku zamanlayıcısı** (ay simgesi): 15/30/45/60 dk ya da şarkı bitince. Sürenin son 30 sn'sinde ses
+  azalır, sonra durur.
+- **•••** → *Bağlanınca çal* (kulaklık bağlanınca kaldığın yerden), *Odakta çal* (YKS odak modu
+  başlayınca çalar, bitince durur).
   Kulaklığın tuşları da çalışır (çal/duraklat, sonraki, önceki, ses). Kulaklık koparsa çalma durur,
   bağlanınca sürer. Uygulamadan çıkınca da çalar: ana ekranın sağ üstünde çalan şarkı görünür.
 - Kaldığın yer (şarkı ve konumu), ses düzeyi, karışık/tekrar ve kulaklık NVS'de (`muzik` alanı)

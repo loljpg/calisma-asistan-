@@ -24,6 +24,7 @@ static void plaDrawInfo() {
   fillBg(0, HDR_H, SCR_W, 88);
   panel(12, HDR_H + 8, 72, 72, C_SURF, C_LINE);
   drawIcon(I_NOTE, 28, HDR_H + 24, 40, plPlaying ? C_ACC : C_TEXT3, C_SURF);
+  if (plCur >= 0 && plIsFav(plCur)) drawIcon(I_HEART, 62, HDR_H + 58, 18, C_ACC, C_SURF);  // dokununca favori
   if (plCur < 0) {
     text(plCount() ? "Bir şarkı seç" : "SD kartta şarkı yok", 96, HDR_H + 12, F_MD, C_TEXT, C_BG);
     text(plCount() ? String(plCount()) + " şarkı · listeye dokun" : String("MP3'leri Muzik klasörüne koy"), 96, HDR_H + 36, F_SM,
@@ -43,12 +44,16 @@ static void plaDrawInfo() {
   text(fit(bl, F_XS, 212), 96, HDR_H + 68, F_XS, plErr.length() || !c ? C_ACC : C_TEXT3, C_BG);
 }
 
-static void plaDrawProgress() {
-  fillBg(12, 120, 296, 24);
+static void plaDrawProgress() {  // çizgiye dokununca sarılır
+  fillBg(12, 116, 296, 28);
   uint32_t p = plPosMs(), d = plDurMs;
-  progress(12, 122, 296, 2, d ? (int)((uint64_t)std::min(p, d) * 100 / d) : 0, C_ACC);
+  int pc = d ? (int)((uint64_t)std::min(p, d) * 100 / d) : 0;
+  progress(12, 122, 296, 2, pc, C_ACC);
+  if (d) tft.fillCircle(12 + 296 * pc / 100, 123, 4, C_ACC);
   text(fmtMs(p), 12, 130, F_XS, C_TEXT2, C_BG);
   if (d) text(fmtMs(d), 308, 130, F_XS, C_TEXT2, C_BG, TR_DATUM);
+  if (plSleepAt || plSleepEnd)
+    text(plSleepEnd ? String("Uyku: şarkı bitince") : "Uyku: " + String(plSleepLeftMin()) + " dk", 160, 130, F_XS, C_ACC, C_BG, TC_DATUM);
 }
 
 static void plaDrawControls() {
@@ -71,11 +76,17 @@ static void plaDrawVolume() {
   iconButton(278, 202, 30, I_PLUS);
 }
 
+static void plaNowActions() {
+  headerAction(0, I_HEADPHONES, plBtConnected());
+  headerAction(1, I_LIST);
+  headerAction(2, I_MOON, plSleepAt || plSleepEnd);  // uyku zamanlayıcısı
+  headerAction(3, I_MORE);                          // seçenekler
+}
+
 static void plaDrawNow(bool full) {
   if (full) {
     header("Müzik");
-    headerAction(0, I_HEADPHONES, plBtConnected());
-    headerAction(1, I_LIST);
+    plaNowActions();
     fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
   }
   plaDrawInfo();
@@ -84,26 +95,34 @@ static void plaDrawNow(bool full) {
   plaDrawVolume();
 }
 
-// --- Kitaplık ---
+// --- Kitaplık (kalp: yalnızca favoriler; oradan seçilince sıradaki ve karışık da favorilerden) ---
+static bool plaFavView = false;
+static int plaLibN() { return plaFavView ? (int)plFav.size() : plCount(); }
+static int plaLibAt(int r) { return plaFavView ? plFav[r] : r; }
 static void plaDrawLib(bool full) {
-  if (full) header("Kitaplık · " + String(plCount()) + (plCapped ? "+" : "") + " şarkı");
-  if (!plCount()) {
+  if (full) {
+    header(plaFavView ? "Favoriler · " + String(plFav.size()) : "Kitaplık · " + String(plCount()) + (plCapped ? "+" : "") + " şarkı");
+    headerAction(0, I_HEART, plaFavView);
+  }
+  if (!plaLibN()) {
     fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
-    emptyState(HDR_H, SCR_H - HDR_H, I_NOTE, "SD kartta şarkı yok", "MP3 dosyalarını SD karttaki Muzik klasörüne koy.");
+    if (plaFavView) emptyState(HDR_H, SCR_H - HDR_H, I_HEART, "Favori yok", "Çalan şarkının kapağına dokununca favorilere eklenir.");
+    else emptyState(HDR_H, SCR_H - HDR_H, I_NOTE, "SD kartta şarkı yok", "MP3 dosyalarını SD karttaki Muzik klasörüne koy.");
     return;
   }
-  int n = plCount();
+  int n = plaLibN();
   plaFirst = constrain(plaFirst, 0, std::max(0, n - PLA_ROWS));
   for (int r = 0; r < PLA_ROWS + 1; r++) {
     int i = plaFirst + r, y = HDR_H + r * PLA_ROW;
     int h = std::min(PLA_ROW, SCR_H - y);
     fillBg(0, y, SCR_W, h);
     if (r >= PLA_ROWS || i >= n) continue;
-    bool on = i == plCur;
+    int t = plaLibAt(i);
+    bool on = t == plCur, fav = plIsFav(t);
     if (on) tft.fillRect(0, y + 6, 3, PLA_ROW - 12, C_ACC);
-    drawIcon(I_NOTE, 12, y + 7, 18, on ? C_ACC : C_TEXT3, C_BG);
-    text(fit(plTrackName(i), F_SM, 220), 40, y + 9, F_SM, on ? C_TEXT : C_TEXT2, C_BG);
-    text(fit(plFolderOf(i), F_XS, 60), 308, y + 11, F_XS, C_TEXT3, C_BG, TR_DATUM);
+    drawIcon(fav ? I_HEART : I_NOTE, 12, y + 7, 18, on || fav ? C_ACC : C_TEXT3, C_BG);
+    text(fit(plTrackName(t), F_SM, 220), 40, y + 9, F_SM, on ? C_TEXT : C_TEXT2, C_BG);
+    text(fit(plFolderOf(t), F_XS, 60), 308, y + 11, F_XS, C_TEXT3, C_BG, TR_DATUM);
     hline(40, y + PLA_ROW - 1, 268);
   }
   scrollBar(HDR_H, PLA_ROW * PLA_ROWS, plaFirst, PLA_ROWS, n);
@@ -161,17 +180,68 @@ static void plaGo(uint8_t s) {
   plaDraw(true);
 }
 
+static void plaSleepMenu() {
+  int cur = plSleepEnd ? 5 : 0;
+  menu(plSleepAt ? "Uyku · " + String(plSleepLeftMin()) + " dk kaldı" : String("Uyku zamanlayıcısı"),
+       {"Kapalı", "15 dk", "30 dk", "45 dk", "60 dk", "Şarkı bitince"}, [](int c) {
+         static const int M[] = {0, 15, 30, 45, 60, -1};
+         if (c < 0 || c > 5) return;
+         plSleepSet(M[c]);
+         toast(c == 0 ? String("Uyku zamanlayıcısı kapalı") : c == 5 ? String("Bu şarkı bitince duracak") : String(M[c]) + " dk sonra duracak");
+         plaDraw(true);
+       }, cur);
+}
+
+static void plaOptions() {
+  bool fav = plCur >= 0 && plIsFav(plCur);
+  std::vector<String> o = {plCur < 0 ? String("Favori (önce şarkı seç)") : fav ? String("Favorilerden çıkar") : String("Favorilere ekle"),
+                           String("Bağlanınca çal · ") + (plAutoPlay ? "açık" : "kapalı"),
+                           String("Odakta çal · ") + (plFocusPlay ? "açık" : "kapalı")};
+  menu("Seçenekler", o, [](int c) {
+    if (c == 0 && plCur >= 0) toast(plFavToggle(plCur) ? "Favorilere eklendi" : "Favorilerden çıkarıldı");
+    else if (c == 1) {
+      plAutoPlay = !plAutoPlay;
+      toast(plAutoPlay ? "Kulaklık bağlanınca kaldığın yerden çalar" : "Bağlanınca çalma kapalı");
+    } else if (c == 2) {
+      plFocusPlay = !plFocusPlay;
+      toast(plFocusPlay ? "YKS odak modu başlayınca çalar, bitince durur" : "Odak modunda çalma kapalı");
+    }
+    plSave();
+    plaDraw(true);
+  });
+}
+
 static void plaTap(int x, int y) {
   if (y < HDR_H) {
     int h = headerHit(x, y);
     if (plaScr == PS_NOW && h == 0) plaGo(PS_BT);
     else if (plaScr == PS_NOW && h == 1) {
-      if (plCur >= 0) plaFirst = std::max(0, plCur - 2);
+      int k = plCur;
+      if (plaFavView && plCur >= 0) k = (int)(std::lower_bound(plFav.begin(), plFav.end(), (uint16_t)plCur) - plFav.begin());
+      if (k >= 0) plaFirst = std::max(0, k - 2);
+      plaGo(PS_LIB);
+    } else if (plaScr == PS_NOW && h == 2) plaSleepMenu();
+    else if (plaScr == PS_NOW && h == 3) plaOptions();
+    else if (plaScr == PS_LIB && h == 0) {
+      plaFavView = !plaFavView;
+      plaFirst = 0;
       plaGo(PS_LIB);
     }
     return;
   }
   if (plaScr == PS_NOW) {
+    if (x < 90 && y < HDR_H + 84 && plCur >= 0) {  // kapak: favori
+      toast(plFavToggle(plCur) ? "Favorilere eklendi" : "Favorilerden çıkarıldı");
+      plaDrawInfo();
+      return;
+    }
+    if (y >= 112 && y < 146 && plCur >= 0) {  // ilerleme çizgisi: sar
+      if (plDurMs) {
+        plSeek((x - 12) / 296.f);
+        plaDrawProgress();
+      }
+      return;
+    }
     if (y >= 146 && y < 196) {
       if (x < 60) plShuffle = !plShuffle;
       else if (x < 120) plSkip(-1);
@@ -192,8 +262,10 @@ static void plaTap(int x, int y) {
     }
   } else if (plaScr == PS_LIB) {
     int r = (y - HDR_H) / PLA_ROW, i = plaFirst + r;
-    if (r < PLA_ROWS && i < plCount()) {
-      plPlay(i);
+    if (r < PLA_ROWS && i < plaLibN()) {
+      plFavOnly = plaFavView;  // favorilerden seçildiyse sıradaki de favorilerden
+      plPlay(plaLibAt(i));
+      plSave();
       plaGo(PS_NOW);
     }
   } else {
@@ -214,7 +286,7 @@ static void plaTap(int x, int y) {
 
 static void plaSwipe(int dir) {
   if (plaScr == PS_LIB && (dir == SW_UP || dir == SW_DOWN)) {
-    plaFirst = constrain(plaFirst + (dir == SW_UP ? PLA_ROWS - 1 : -(PLA_ROWS - 1)), 0, std::max(0, plCount() - PLA_ROWS));
+    plaFirst = constrain(plaFirst + (dir == SW_UP ? PLA_ROWS - 1 : -(PLA_ROWS - 1)), 0, std::max(0, plaLibN() - PLA_ROWS));
     plaDrawLib(false);
   } else if (plaScr == PS_NOW && dir == SW_LEFT) {
     plSkip(1);
@@ -228,7 +300,7 @@ static void plaTick() {
     plaSeenBt = plBtGen;
     if (plaScr == PS_BT) plaDrawBt(false);
     else if (plaScr == PS_NOW) {
-      headerAction(0, I_HEADPHONES, plBtConnected());
+      plaNowActions();
       plaDrawInfo();
     }
   }
@@ -237,7 +309,7 @@ static void plaTick() {
     if (plaScr == PS_NOW) plaDrawNow(false);
   }
   static uint32_t lastProg = 0;
-  if (plaScr == PS_NOW && plPlaying && millis() - lastProg > 1000) {
+  if (plaScr == PS_NOW && (plPlaying || plSleepAt) && millis() - lastProg > 1000) {
     lastProg = millis();
     plaDrawProgress();
   }
@@ -249,7 +321,10 @@ static bool plaBack() {
   return true;
 }
 
-static void plaOpen() { plaScr = PS_NOW; }
+static void plaOpen() {
+  plaScr = PS_NOW;
+  plaFavView = plFavOnly;
+}
 static void plaClose() { plSave(); }
 
 static const App APP_PLAYER = {"Müzik", "Müzik", I_HEADPHONES, plaOpen, plaDraw, plaTap, nullptr, plaSwipe, nullptr, plaTick, plaBack, plaClose};
