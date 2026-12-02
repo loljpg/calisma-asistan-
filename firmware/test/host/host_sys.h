@@ -138,6 +138,11 @@ static void sysSetBacklight(int) {}
 static int sysLight() { return g_ldr; }
 static int sysLightPct() { return 100 - g_ldr * 100 / 4095; }
 static void sysLed(uint8_t, uint8_t, uint8_t) {}
+static int g_beeps = 0, g_tone = 0;  // hoparlör: istenen bip sayısı, çalan ses
+static void sysBeep(uint8_t n) {
+  if (cfg.speaker) g_beeps += n;
+}
+static void spkTone(uint16_t hz) { g_tone = cfg.speaker ? hz : 0; }
 static void sysCalibrate() {}
 static uint32_t g_heapFree = 96 * 1024, g_heapMax = 52 * 1024;  // testler düşük belleği taklit edebilir
 static uint32_t sysHeapFree() { return g_heapFree; }

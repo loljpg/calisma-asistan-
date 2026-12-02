@@ -27,6 +27,7 @@ static void loadConfig() {
   cfg.nightDim = prefs.getBool("ndim", true);
   cfg.autoBright = prefs.getBool("abri", false);
   cfg.ldrInv = prefs.getBool("ldrinv", false);
+  cfg.speaker = std::min<uint8_t>(prefs.getUChar("spk", 0), 2);
   cfg.lockOn = prefs.getBool("lock", false);
   cfg.rtok = prefs.getString("rtok", "");
   cfg.wCity = prefs.getString("wcity", WEATHER_CITY);
@@ -79,6 +80,7 @@ static void saveConfig() {
   prefs.putBool("ndim", cfg.nightDim);
   prefs.putBool("abri", cfg.autoBright);
   prefs.putBool("ldrinv", cfg.ldrInv);
+  prefs.putUChar("spk", cfg.speaker);
   prefs.putString("wcity", cfg.wCity);
   prefs.putFloat("wlat", cfg.wLat);
   prefs.putFloat("wlon", cfg.wLon);

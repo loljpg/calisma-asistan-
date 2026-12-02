@@ -53,7 +53,46 @@ static void sysLed(uint8_t r, uint8_t g, uint8_t b) {
   ledOverrideUntil = millis() + 400;
 }
 
+// ============================================================================
+// Hoparlör: SPEAK soketi (IO26 → kart üzerindeki ses yükselteci). Kartla hoparlör gelmez; takılırsa
+// Ayarlar → Ekran → Hoparlör'den açılır. Kare dalga, LEDC kanal 4 (zamanlayıcı 2: ekran ışığı ve
+// LED'lerinkinden ayrı). Kısık: dar darbe (temel bileşen ~18 dB düşük). Ses yokken uç LOW tutulur
+// (yükseltecin girişi boşta vızıldamasın).
+// ============================================================================
+static bool spkOn = false;
+static uint8_t spkBeeps = 0;  // kalan yarım adım (ses, sessizlik, ses, …)
+static uint32_t spkNext = 0;
+static void spkTone(uint16_t hz) {
+  if (hz && cfg.speaker) {
+    if (!spkOn) ledcSetup(4, hz, 10);
+    ledcWriteTone(4, hz);
+    if (!spkOn) ledcAttachPin(PIN_SPK, 4);
+    if (cfg.speaker == 1) ledcWrite(4, 40);
+    spkOn = true;
+  } else if (spkOn) {
+    ledcWrite(4, 0);
+    ledcDetachPin(PIN_SPK);
+    pinMode(PIN_SPK, OUTPUT);
+    digitalWrite(PIN_SPK, LOW);
+    spkOn = false;
+  }
+}
+static void sysBeep(uint8_t n) {
+  if (!cfg.speaker || !n) return;
+  spkBeeps = n * 2;
+  spkNext = 0;
+}
+static void spkTick() {  // ışık servisinden (50 ms)
+  if (!spkBeeps) return;
+  uint32_t ms = millis();
+  if (spkNext && (int32_t)(ms - spkNext) < 0) return;
+  spkBeeps--;
+  spkTone(spkBeeps % 2 ? 2400 : 0);
+  spkNext = ms + 200;
+}
+
 static void updateLeds() {
+  spkTick();
   uint32_t ms = millis();
   if (ledOverrideUntil && (int32_t)(ledOverrideUntil - ms) > 0) {
     setLed(ledOv[0], ledOv[1], ledOv[2]);

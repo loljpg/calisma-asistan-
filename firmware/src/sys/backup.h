@@ -16,6 +16,7 @@ __attribute__((noinline)) static String backupJson(bool secrets) {
   e["gece"] = cfg.nightDim;
   e["otomatik"] = cfg.autoBright;
   e["ters"] = cfg.invert;
+  e["hoparlor"] = cfg.speaker;
   d["pomodoro"] = cfg.pomodoro;
   d["kilit"] = cfg.lockOn;
   JsonObject h = d["hava"].to<JsonObject>();
@@ -55,6 +56,7 @@ __attribute__((noinline)) static bool backupApply(const String& json, String& er
     cfg.nightDim = e["gece"] | cfg.nightDim;
     cfg.autoBright = e["otomatik"] | cfg.autoBright;
     cfg.invert = e["ters"] | cfg.invert;
+    cfg.speaker = std::min<uint8_t>(e["hoparlor"] | cfg.speaker, 2);
   }
   cfg.pomodoro = d["pomodoro"] | cfg.pomodoro;
   cfg.lockOn = (d["kilit"] | cfg.lockOn) && authHasPin();  // PIN yoksa kilit açılmaz

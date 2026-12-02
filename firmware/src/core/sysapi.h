@@ -47,6 +47,8 @@ static void sysSetBacklight(int level);
 static int sysLight();
 static int sysLightPct();  // ortam ışığı %0 (karanlık) - %100 (aydınlık)
 static void sysLed(uint8_t r, uint8_t g, uint8_t b);
+static void sysBeep(uint8_t n);     // hoparlör açıksa n kısa bip (sys/power.h); bekletmez
+static void spkTone(uint16_t hz);   // sürekli ses (0: sus); alarm çalarken
 static void sysCalibrate();
 static bool sysWake();  // gece kısıkken ekranı açar; kısıktıysa true
 static uint32_t sysHeapFree();

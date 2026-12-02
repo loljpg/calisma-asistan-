@@ -188,8 +188,10 @@ static void setWifiTapNet(const WifiNet& w) {
 
 // --- Ekran ---
 static const int DISP_ROW = 32;
-static const char* const DISP_ROWS[] = {"Gece ekranı kıs", "Işığa göre ayarla", "Renkleri ters çevir", "Dokunmatiği ayarla"};
-static const int DISP_N = 4;
+static const char* const DISP_ROWS[] = {"Gece ekranı kıs", "Işığa göre ayarla", "Renkleri ters çevir", "Dokunmatiği ayarla",
+                                        "Hoparlör (SPEAK soketi)"};
+static const int DISP_N = 5;
+static const char* const SPK_NAMES[] = {"Kapalı", "Kısık", "Yüksek"};
 static bool setDispVal(int i) {
   switch (i) {
     case 0: return cfg.nightDim;
@@ -211,8 +213,9 @@ static void setDrawDisplay() {
     fillBg(0, y, SCR_W, DISP_ROW);
     hline(12, y, 296);
     text(DISP_ROWS[i], 12, y + DISP_ROW / 2 + 1, F_SM, C_TEXT, C_BG, ML_DATUM);
-    if (i < DISP_N - 1) toggleSw(272, y + 6, setDispVal(i), C_BG);
+    if (i < 3) toggleSw(272, y + 6, setDispVal(i), C_BG);
     else drawIcon(I_RIGHT, 294, y + 9, 14, C_TEXT3, C_BG);
+    if (i == 4) text(SPK_NAMES[cfg.speaker], 288, y + DISP_ROW / 2 + 1, F_XS, C_TEXT2, C_BG, MR_DATUM);
   }
 }
 
@@ -562,6 +565,16 @@ static void setTap(int x, int y) {
                    shellRedraw(true);
                  }
                });
+        break;
+      } else if (i == 4) {
+        menu("Hoparlör", {"Kapalı", "Kısık", "Yüksek"}, [](int c) {
+          if (c < 0 || c > 2) return;
+          cfg.speaker = c;
+          saveConfig();
+          sysBeep(1);  // deneme sesi
+          toast(c ? "Alarm, sayaç ve mola bip sesiyle. Ses gelmediyse hoparlör takılı değil." : String("Hoparlör kapalı"));
+          if (setPage == SP_DISPLAY) setDrawDisplay();
+        }, cfg.speaker);
         break;
       }
       if (i < 0 || i >= DISP_N) break;

@@ -410,6 +410,7 @@ static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, bakım, tanı
         pomoBreak = true;
         pomoBreakUntil = millis() + 5UL * 60UL * 1000UL;
         uiToast("Mola zamanı: 5 dakika ara ver");
+        sysBeep(2);
       }
     }
     if (pomoBreak && (int32_t)(millis() - pomoBreakUntil) > 0) pomoBreak = false;

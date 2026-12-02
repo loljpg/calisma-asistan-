@@ -2388,6 +2388,36 @@ static void testClock() {
   dsState = -1;
   dsTempQ = -32768;
   appExit();
+
+  group("Hoparlör (SPEAK soketi)");
+  cfg.speaker = 0;
+  g_beeps = 0;
+  sysBeep(2);
+  CHECK(g_beeps == 0);  // kapalıyken ses yok
+  settingsOpenPage(SP_DISPLAY);
+  tap(160, HDR_H + 50 + 4 * DISP_ROW + 10);
+  CHECK(ov.kind == OV_MENU && ov.opts.size() == 3);
+  {
+    auto cb = ov.cb;
+    ov = Overlay();
+    cb(2);
+  }
+  CHECK(cfg.speaker == 2 && g_beeps == 1);  // seçilince deneme bipi
+  appExit();
+  ringStartNow("Deneme");
+  bool sounded = false;
+  for (int i = 0; i < 8; i++) {
+    g_ms += 260;
+    clockBgTick();
+    sounded = sounded || g_tone == 2000;
+  }
+  CHECK(sounded);
+  ringTap(250, 200);  // kapat
+  g_ms += 260;
+  clockBgTick();
+  CHECK(!ringOn && g_tone == 0);
+  cfg.speaker = 0;
+  homeShow();
 }
 
 int main() {

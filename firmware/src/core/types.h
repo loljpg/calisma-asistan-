@@ -56,6 +56,7 @@ struct Config {
   bool nightDim = true;     // 22:00-07:00 arası ekran kısılır
   bool autoBright = false;  // ışık sensörüne göre parlaklık
   bool ldrInv = false;      // ışık sensörü okuması ters (aydınlıkta yüksek)
+  uint8_t speaker = 0;      // SPEAK soketindeki hoparlör: 0 kapalı, 1 kısık, 2 yüksek (sys/power.h)
   String wCity = WEATHER_CITY;
   float wLat = 40.78f, wLon = 30.40f;
   bool lockOn = false;      // ekran kilidi (PIN gerekir)

@@ -1,6 +1,7 @@
 #pragma once
 // Saat: Alarm, Sayaç (geri sayım), Kronometre, Dünya saatleri. Alarm ve sayaç arka planda çalışır;
-// çalınca ekran tam parlaklıkta yanıp söner, LED yanar (cihazda hoparlör yok).
+// çalınca ekran tam parlaklıkta yanıp söner, LED yanar; SPEAK soketine hoparlör takılıp Ayarlar → Ekran'dan
+// açıldıysa bip sesi de çıkar (sys/power.h).
 #include "../os/shell.h"
 
 // ============================================================================
@@ -175,8 +176,15 @@ static void clockBgTick() {
       }
     }
   }
+  static bool rang = false;
+  if (!ringOn && rang) {
+    rang = false;
+    spkTone(0);
+  }
   if (ringOn) {
     bool ph = ((ms - ringStart) / 450) % 2;
+    rang = true;
+    spkTone(ph ? 2000 : 0);  // hoparlör takılıysa (Ayarlar → Ekran → Hoparlör)
     sysLed(ph ? 90 : 0, ph ? 90 : 0, ph ? 110 : 0);
     sysSetBacklight(ph ? 255 : 90);
     if (ms - ringStart > 5UL * 60UL * 1000UL) {  // 5 dakika sonra kendiliğinden susar
