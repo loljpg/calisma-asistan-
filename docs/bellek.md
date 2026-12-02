@@ -81,7 +81,8 @@ başlaması ~86 KB, kulaklığın bağlanması ~12 KB daha.
 | Ne | Boy | Not |
 | --- | --- | --- |
 | MP3 çözücü (Helix) | ~24 KB, 8 parça (en büyüğü 8,5 KB) | İlk çalışta; her şarkıda sıfırlanır (aynı boylar hemen geri alınır) |
-| MP3 girişi ve çözülmüş çerçeve | 2,5 + 4,5 KB (durağan) | Bluetooth görevi kullanır; çözücü görevi ve halka arabellek yok |
+| MP3 girişi ve çözülmüş çerçeve | 2,5 + 4,5 KB (durağan) | Bluetooth görevi kullanır; çözücü görevi ve çözülmüş ses arabelleği yok |
+| MP3 ön belleği + okuyucu görev | 16, 12 ya da 8 KB + 3,5 KB yığın | Çözücüden sonra, yer kaldıkça (taban korunur); sıkıştırılmış veri: 16 KB, 128 kbps'te ~1 sn. Yer yoksa Bluetooth görevi SD'den doğrudan okur |
 | Şarkı listesi | SD'deki dizinde (`/daxen/sys/muzik-liste.bin`), bellekte şarkı başına 4 bayt; 1 KB'a kadarsa yollar bellekte | Önce yollar hep bellekteydi: 600 şarkı ~40 KB |
 | Glif önbelleği | 8 KB + 2 KB dizin | Çözücüye yer yoksa bırakılır (harfler SD'den okunur) |
 | Bluetooth (Bluedroid, A2DP) | yığından | Önce başlar; kayıtlıysa kulaklığa bağlanır, değilse yakındakiler aranır |

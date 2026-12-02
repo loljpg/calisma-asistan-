@@ -13,6 +13,9 @@
 // 2,5 KB + çözülmüş çerçeve 4,5 KB (durağan). Sıra: şarkı taraması (belleği bırakılır) → Bluetooth →
 // kaldığın şarkının yalnızca bilgisi → ilk çalışta çözücü.
 #include "BluetoothA2DPSource.h"
+#ifndef HOST
+#include <esp_bt.h>  // klasik Bluetooth gönderim gücü
+#endif
 #include "MP3DecoderHelix.h"  // Helix'in kendi işlevleri (MP3Decode); sarmalayıcı sınıfı kullanılmıyor
 #include "../core/memcalc.h"
 
@@ -375,19 +378,86 @@ static uint8_t plBadRun = 0;           // art arda çözülemeyen şarkı
 
 static uint32_t plPosMs() { return plBaseMs + (uint32_t)((uint64_t)plFrames * 1000ULL / 44100ULL); }
 
+// ============================================================================
+// MP3 ön belleği. Okuyucu görev SD'den doldurur, Bluetooth görevi oradan çözer: SD bir an gecikirse
+// (ekran harf okurken, not kaydedilirken) ses beklemez. Sıkıştırılmış veri tutulur: 12 KB, 128 kbps'te
+// ~750 ms (aynı boyda çözülmüş ses ~70 ms ederdi). Yer yoksa Bluetooth görevi SD'den doğrudan okur.
+// ============================================================================
+static uint8_t* plMq = nullptr;
+static uint32_t plMqSize = 0;
+static volatile uint32_t plMqHead = 0, plMqTail = 0;  // yazılan / okunan bayt (sürekli artar)
+static volatile bool plMqEof = false;
+static SemaphoreHandle_t plRdMtx = nullptr;  // dosya: okuyucu görev ile şarkı açan arayüz arasında
+static TaskHandle_t plRd = nullptr;
+// Tanı (Kulaklık ekranı ve günlük): son dakikanın boşlukları, en uzun SD okuması ve çözme
+static volatile uint32_t plGaps = 0, plRdMaxMs = 0, plDecMaxUs = 0, plMqLow = 0;
+struct PlDiag {
+  uint32_t gaps, rdMs, decMs, lowKb, sizeKb;
+  bool have;
+};
+static PlDiag plDiag = {0, 0, 0, 0, 0, false};  // son tam dakika
+static bool plaScrIsBt();                        // apps/player.h
+
+// Okuyucunun bir adımı: yer varsa SD'den en çok 2 KB. Okunan bayt (0: yer yok, dosya yok ya da bitti)
+static int plReadOnce() {
+  int got = 0;
+  xSemaphoreTake(plRdMtx, portMAX_DELAY);
+  uint32_t used = plMqHead - plMqTail, fr = plMqSize - used;
+  if (plMq && plFile && !plMqEof && fr >= 1024) {
+    uint32_t h = plMqHead % plMqSize, n = std::min<uint32_t>(std::min<uint32_t>(fr, plMqSize - h), 2048);
+    uint32_t t0 = millis();
+    got = (int)plFile.read(plMq + h, n);
+    uint32_t dt = millis() - t0;
+    if (dt > plRdMaxMs) plRdMaxMs = dt;
+    if (got > 0) {
+      __sync_synchronize();  // veri, baş ilerlemeden yazılmış olsun (öteki çekirdek okuyor)
+      plMqHead = plMqHead + got;
+      plFileRd += got;
+    }
+    if (got < (int)n) plMqEof = true;  // kısa okuma: dosyanın sonu (ya da okuma hatası)
+  }
+  xSemaphoreGive(plRdMtx);
+  return got > 0 ? got : 0;
+}
+static void plReaderTask(void*) {
+  for (;;) vTaskDelay(plReadOnce() ? 1 : pdMS_TO_TICKS(10));
+}
+
+// Bluetooth görevinden: çözücü girişine en çok n bayt. 0: şimdilik yok (eof ayrıca)
+static int plSrcRead(uint8_t* dst, int n, bool& eof) {
+  eof = false;
+  if (!plMq) {  // ön bellek yok: doğrudan SD
+    int r = plFile ? (int)plFile.read(dst, n) : 0;
+    if (r <= 0) eof = true;
+    else plFileRd += r;
+    return r > 0 ? r : 0;
+  }
+  uint32_t used = plMqHead - plMqTail;
+  if (used < plMqLow) plMqLow = used;
+  if (!used) {
+    eof = plMqEof;
+    return 0;
+  }
+  uint32_t k = std::min<uint32_t>(used, (uint32_t)n), t = plMqTail % plMqSize, a = std::min<uint32_t>(k, plMqSize - t);
+  memcpy(dst, plMq + t, a);
+  if (k > a) memcpy(dst + a, plMq, k - a);
+  plMqTail = plMqTail + k;
+  return (int)k;
+}
+
 // Bir MP3 çerçevesi çözer (Bluetooth görevinde, kilit altında). false: bu turda ses yok (dosya bitti,
-// bozuk veri ya da çözülemeyen dosya)
+// ön bellek boşaldı, bozuk veri ya da çözülemeyen dosya)
 static bool plDecodeNext() {
   for (int tries = 0; tries < 8; tries++) {
+    bool starved = false;  // ön bellek boş, dosya bitmedi (SD gecikti)
     if (plInLen < 1600 && !plInEof) {  // girişte en az bir çerçeve dursun
       if (plInLen > 0 && plInPtr != plIn) memmove(plIn, plInPtr, plInLen);
       plInPtr = plIn;
-      int r = plFile ? (int)plFile.read(plIn + plInLen, sizeof plIn - plInLen) : 0;
-      if (r <= 0) plInEof = true;
-      else {
-        plInLen += r;
-        plFileRd += r;
-      }
+      bool eof;
+      int r = plSrcRead(plIn + plInLen, sizeof plIn - plInLen, eof);
+      plInLen += r;
+      if (eof) plInEof = true;
+      else if (!r) starved = true;
     }
     if (plDry > 64 * 1024) {  // 64 KB okundu, ses çıkmadı: MP3 değil ya da bozuk
       plDecFail = 2;
@@ -395,7 +465,8 @@ static bool plDecodeNext() {
       return false;
     }
     if (plInLen <= 0) {
-      plEnded = true;
+      if (plInEof) plEnded = true;
+      else if (plBitrate) plGaps = plGaps + 1;  // şarkının başındaki ilk dolum sayılmaz
       return false;
     }
     int s = MP3FindSyncWord(plInPtr, plInLen);
@@ -412,11 +483,23 @@ static bool plDecodeNext() {
     plDry += s;
     unsigned char* p = plInPtr;
     int left = plInLen;
+    uint32_t t0 = micros();
     int err = MP3Decode(plHx, &p, &left, plPcm, 0);
+    uint32_t dt = micros() - t0;
+    if (dt > plDecMaxUs) plDecMaxUs = dt;
     int used = plInLen - left;
-    if (err == ERR_MP3_INDATA_UNDERFLOW) {
-      if (plInEof) plInLen = 0;  // dosyanın sonunda yarım çerçeve: şarkı bitti
-      if (plInEof || plInLen < 1600) continue;  // yoksa yarım çerçeve: veri gelsin
+    if (err == ERR_MP3_INDATA_UNDERFLOW) {  // yarım çerçeve
+      if (plInEof) {  // dosyanın sonu: şarkı bitti
+        plInLen = 0;
+        continue;
+      }
+      if (plInLen < 1600) {
+        if (starved) {  // veri gelmedi: bu tur sessizlik
+          if (plBitrate) plGaps = plGaps + 1;
+          return false;
+        }
+        continue;  // veri gelsin
+      }
     }
     if (used > 0) {
       plInPtr = p;
@@ -469,7 +552,7 @@ static int32_t plA2dpData(Frame* f, int32_t count) {
         n++;
         plPcmPos += plPcmStep;
       }
-      plFilePos = plFileRd - plInLen;
+      plFilePos = plFileRd - (plMqHead - plMqTail) - plInLen;
     }
     xSemaphoreGive(plDecMtx);
   }
@@ -481,6 +564,7 @@ static int32_t plA2dpData(Frame* f, int32_t count) {
 // Şarkıyı açar (arayüzden). Helix her şarkıda sıfırlanır (öncekinin izi kalmasın): aynı boylar hemen
 // geri alınır. false: plDecFail'de nedeni
 static bool plOpenTrack(const String& path, uint32_t start, uint32_t off) {
+  if (plRdMtx) xSemaphoreTake(plRdMtx, portMAX_DELAY);
   xSemaphoreTake(plDecMtx, portMAX_DELAY);
   if (plFile) plFile.close();
   if (plHx) MP3FreeDecoder(plHx);
@@ -497,6 +581,8 @@ static bool plOpenTrack(const String& path, uint32_t start, uint32_t off) {
   plBaseMs = 0;
   plFrames = 0;
   plEnded = false;
+  plMqHead = plMqTail = 0;
+  plMqEof = false;
   if (plFile) {
     plAudioStart = start;
     plFileSize = plFile.size();
@@ -505,9 +591,18 @@ static bool plOpenTrack(const String& path, uint32_t start, uint32_t off) {
     plFileRd = at;
     plFilePos = at;
     plStartOff = at > start ? at : 0;
+    if (plMq) {  // ilk 4 KB hemen: şarkı ön bellek dolmayı beklemeden başlasın
+      int want = (int)std::min<uint32_t>(4096, plMqSize), got = (int)plFile.read(plMq, want);
+      if (got > 0) {
+        plMqHead = got;
+        plFileRd += got;
+      }
+      if (got < want) plMqEof = true;
+    }
   }
   bool ok = plHx && plFile;
   xSemaphoreGive(plDecMtx);
+  if (plRdMtx) xSemaphoreGive(plRdMtx);
   if (!ok) plDecFail = plHx ? 3 : 1;
   plGen++;
   return ok;
@@ -721,6 +816,42 @@ static bool plArm() {
 }
 static bool plReady() { return plHx != nullptr; }
 
+// Ön bellek ve okuyucu görev: çözücüden sonra, yer kaldıkça (16, 12 ya da 8 KB; taban korunur). Yoksa
+// Bluetooth görevi SD'den doğrudan okur (fw-v95'teki gibi).
+static const uint32_t PL_RD_STACK = 3584;  // okuyucu görev (SD ve FAT ~1,5 KB)
+static void plArmPrefetch() {
+  if (plRd) return;
+  for (uint32_t kb : {16u, 12u, 8u}) {
+    uint32_t b = kb * 1024;
+    if (plHeap8() < b + PL_RD_STACK + 4096 || plHeap8Max() < b + 256 || sysHeapFree() < b + PL_RD_STACK + MEM_FLOOR) continue;
+    uint8_t* m = (uint8_t*)malloc(b);
+    if (!m) continue;
+    if (!plRdMtx) plRdMtx = xSemaphoreCreateMutex();
+    xSemaphoreTake(plRdMtx, portMAX_DELAY);
+    xSemaphoreTake(plDecMtx, portMAX_DELAY);
+    plMq = m;
+    plMqSize = b;
+    plMqHead = plMqTail = 0;
+    plMqEof = true;  // şarkı açılınca dolmaya başlar
+    xSemaphoreGive(plDecMtx);
+    xSemaphoreGive(plRdMtx);
+    TaskHandle_t t = nullptr;
+    if (xTaskCreatePinnedToCore(plReaderTask, "mp3-oku", PL_RD_STACK, nullptr, K_CORE_PRIO + 1, &t, 1) != pdPASS || !t) {
+      xSemaphoreTake(plDecMtx, portMAX_DELAY);
+      plMq = nullptr;
+      plMqSize = 0;
+      xSemaphoreGive(plDecMtx);
+      free(m);
+      return;
+    }
+    plRd = t;
+    kAdopt("mp3-oku", t, K_CORE_PRIO + 1, 1, PL_RD_STACK, "MP3 ön belleği (SD → çözücü)");
+    sysLog("bellek", "ön bellek " + String(kb) + " KB: " + plMemText());
+    return;
+  }
+  sysLog("müzik", "ön belleğe yer yok, SD'den doğrudan okunuyor: " + plMemText());
+}
+
 // ============================================================================
 // Komutlar (arayüzden ve kulaklık tuşlarından)
 // ============================================================================
@@ -732,6 +863,7 @@ static bool plCue() {
     return false;
   }
   if (plErr.startsWith("Bellek yetmedi")) plErr = "";
+  plArmPrefetch();
   plCued = false;
   plOpenTrack(plPath(plCur), plCueStart, plCueOff);  // açılamazsa nedeni plTick'te (plDecFail)
   return true;
@@ -838,6 +970,12 @@ static void plLoadPrefs() {
 static bool plBtStart() {
   if (!plBtMtx) plBtMtx = xSemaphoreCreateMutex();
   if (!plDecMtx) plDecMtx = xSemaphoreCreateMutex();
+#ifndef HOST
+  // Denetleyici kitaplıktan önce, onunla aynı yoldan (Arduino btStart, ikili kip) açılır; radyo başlamadan
+  // klasik Bluetooth gönderim gücünün üst sınırı +9 dBm'e çıkar (varsayılan daha düşük): kulaklık
+  // uzaklaşınca ya da araya beden girince kopma ve takılma azalır.
+  if (btStart()) esp_bredr_tx_power_set(ESP_PWR_LVL_N0, ESP_PWR_LVL_P9);
+#endif
   a2dp.set_local_name("DAXEN VANE");
   a2dp.set_ssid_callback(plOnFound);
   a2dp.set_auto_reconnect(!plSafe);
@@ -936,6 +1074,20 @@ static void plTick() {
       if (j >= 0) plPlay(j);
       else plPlay(plCur, 0, false);  // listenin sonu: başa sar, dur
     }
+  }
+  static uint32_t lastDiag = 0;  // dakikalık tanı: Kulaklık ekranında görünür, sorun varsa günlüğe
+  if (millis() - lastDiag >= 60000) {
+    lastDiag = millis();
+    plDiag = {plGaps, plRdMaxMs, plDecMaxUs / 1000, plMq ? plMqLow / 1024 : 0, plMqSize / 1024, true};
+    if (plPlaying && plGaps)
+      sysLog("müzik", "son dakikada " + String(plGaps) + " ses boşluğu; ön bellek " + String(plMqSize / 1024) + " KB (en az " +
+                          String(plDiag.lowKb) + " KB doluydu), SD en uzun " + String(plRdMaxMs) + " ms, çözme en uzun " +
+                          String(plDiag.decMs) + " ms");
+    plGaps = 0;
+    plRdMaxMs = 0;
+    plDecMaxUs = 0;
+    plMqLow = plMqSize;
+    if (plaScrIsBt()) plBtGen++;
   }
   static uint32_t lastSave = 0;  // kaldığın yer ara ara saklanır (elektrik kesilirse kaybolmasın)
   if (plPlaying && millis() - lastSave > 30000) {

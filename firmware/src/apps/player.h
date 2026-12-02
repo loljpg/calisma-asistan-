@@ -122,8 +122,17 @@ static void plaDrawBt(bool full) {
        : plSafe ? "Bu açılışta kendiliğinden bağlanmıyor: listeden seç"
                 : "Kulaklığı eşleşme kipine al, listeden seç",
        46, HDR_H + 30, F_XS, plSafe && !c ? C_ACC : C_TEXT2, C_BG);
-  auto ls = wrapText("Telefona bağlıysa önce telefondan ayır. Seçtiğin kulaklık sonraki açılışlarda kendiliğinden bağlanır.", F_XS, 296, 2);
-  for (size_t i = 0; i < ls.size(); i++) text(ls[i], 12, HDR_H + 50 + i * 14, F_XS, C_TEXT3, C_BG);
+  if (c && plDiag.have) {  // tanı: son tam dakika (takılmanın kaynağı burada görünür)
+    String a = "Son dakika: " + String(plDiag.gaps) + " ses boşluğu · çözme en uzun " + String(plDiag.decMs) + " ms";
+    String b = plDiag.sizeKb ? "Ön bellek " + String(plDiag.sizeKb) + " KB (en az " + String(plDiag.lowKb) + " KB dolu) · SD en uzun " +
+                                   String(plDiag.rdMs) + " ms"
+                             : "Ön bellek yok · SD en uzun " + String(plDiag.rdMs) + " ms";
+    text(fit(a, F_XS, 296), 12, HDR_H + 50, F_XS, plDiag.gaps ? C_ACC : C_TEXT3, C_BG);
+    text(fit(b, F_XS, 296), 12, HDR_H + 64, F_XS, C_TEXT3, C_BG);
+  } else {
+    auto ls = wrapText("Telefona bağlıysa önce telefondan ayır. Seçtiğin kulaklık sonraki açılışlarda kendiliğinden bağlanır.", F_XS, 296, 2);
+    for (size_t i = 0; i < ls.size(); i++) text(ls[i], 12, HDR_H + 50 + i * 14, F_XS, C_TEXT3, C_BG);
+  }
   sectionLabel(PLA_BT_Y - 20, "Bulunan cihazlar");
   if (plTarget.length()) text("Unut", 308, PLA_BT_Y - 20, F_XS, C_ACC, C_BG, TR_DATUM);
   std::vector<PlDev> list = plBtList();
@@ -250,6 +259,7 @@ static void playerOpenBt() {
   appOpen(&APP_PLAYER);
   plaGo(PS_BT);
 }
+static bool plaScrIsBt() { return curApp == &APP_PLAYER && plaScr == PS_BT; }
 static void playerOpenLib() {
   appOpen(&APP_PLAYER);
   plaGo(PS_LIB);

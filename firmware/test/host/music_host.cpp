@@ -268,6 +268,24 @@ static void testPlayer() {
   plA2dpData(f, 1);
   CHECK(f[0].channel1 == 300 && plBaseMs == 2 * HX_FRAME * 8000 / 128000);
   plSetVol(60);
+  // Ön bellek: SD gecikirse (okuyucu gelmedi) sessizlik ve boşluk sayılır; veri gelince kaldığı yerden sürer
+  CHECK(plMq && plMqSize == 16 * 1024 && plRd);
+  writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 120);  // 12 KB: ilk 4 KB açılışta, kalanı okuyucuyla
+  plPlay(0);
+  plVol = 100;
+  std::vector<Frame> big(1152 * 90);
+  plA2dpData(big.data(), 1152 * 41);  // ilk dolumda 40 çerçeve var (4 KB), 41.si yok
+  CHECK(big[1152 * 41 - 1].channel1 == 0 && big[1152 * 40 - 1].channel1 != 0 && big[0].channel1 == 100 && !plEnded && plGaps > 0);
+  uint32_t g0 = plGaps;
+  while (plReadOnce()) {
+  }
+  CHECK(plMqEof);
+  plA2dpData(f, 1152);
+  CHECK(f[0].channel1 != 0 && plGaps == g0 && !plEnded);
+  plA2dpData(big.data(), 1152 * 90);
+  CHECK(plEnded);
+  plTick();
+  plSetVol(60);
   // MP3 olmayan dosya: 64 KB okunup ses çıkmazsa bırakılır, sıradakine geçilir
   {
     File j = SD.open("/Muzik/Barış Manço - Gülpembe.mp3", FILE_WRITE);
@@ -276,7 +294,10 @@ static void testPlayer() {
     j.close();
   }
   plPlay(0);
-  for (int i = 0; i < 40 && !plEnded; i++) plA2dpData(f, 1000);
+  for (int i = 0; i < 400 && !plEnded; i++) {  // okuyucu görevin adımları elle (önizlemede görev çalışmaz)
+    plReadOnce();
+    plA2dpData(f, 1000);
+  }
   CHECK(plEnded && plDecFail == 2);
   plTick();
   CHECK(plCur == 1 && plWant && plErr.startsWith("Çözülemedi: Barış Manço"));

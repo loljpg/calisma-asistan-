@@ -99,6 +99,12 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   - fw-v95: çalar baştan yazıldı (ayrı görev ve arabellek yok, ~31 KB). Kartta açıldı, bağlandı,
     çaldı; öteki uygulamalar çalarken sorunsuzdu. İlk şarkı ~2 sn'de bir takıldı ve 2:02'de kesildi,
     ikinci şarkı temiz geldi.
-  - Ardından: kitaplık, kulaklık kendisi bağlandığında (kulaklık açılınca son kaynağına bağlanır)
+    5-10 dakika sonra takılmalar sürekli hale geldi.
+  - Ardından: (1) kitaplık, kulaklık kendisi bağlandığında (kulaklık açılınca son kaynağına bağlanır)
     kulaklık aramayı sürdürüyordu; arama radyoyu sesle bölüşüyordu. Bağlanınca arama durur
-    (`PlSource`, music/player.h). Kartta henüz denenmedi.
+    (`PlSource`, music/player.h). (2) Ses, Bluetooth görevinde doğrudan SD'den okunuyordu; ekran ya da
+    başka bir iş SD'yi tutunca ses bekliyordu. Araya MP3 ön belleği (16/12/8 KB, 128 kbps'te ~1 sn)
+    ve okuyucu görev kondu. (3) Klasik Bluetooth gönderim gücünün üst sınırı +9 dBm. Kartta henüz
+    denenmedi.
+- **Tanı:** Kulaklık ekranında, bağlıyken, son tam dakikanın ses boşlukları, ön belleğin en az
+  doluluğu, en uzun SD okuması ve en uzun çözme süresi yazar; boşluk varsa günlüğe de yazılır.
