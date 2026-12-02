@@ -58,7 +58,9 @@ struct GeoHit {
   String name, region;
   float lat = 0, lon = 0;
 };
+#ifndef DX_MUSIC
 static bool weatherSearch(const String& q, std::vector<GeoHit>& out);  // Open-Meteo şehir arama (engelleyici)
+#endif
 // --- Piyasa (sys/market.h; geçit ve biçim: docs/piyasa.md). Biçimleyiciler kart oyunlarında da. ---
 #include "marketcalc.h"
 #ifndef DX_MUSIC  // müzik oturumunda Piyasa yok
@@ -82,21 +84,27 @@ static bool webStart();
 static bool memAsk(uint8_t job, uint32_t need, uint32_t block, String* why);  // os/membudget.h
 static void webStop();
 static bool webRunning();
+#ifndef DX_MUSIC  // müzik oturumunda aktarım yok
 static String webError();  // sunucu açılamadıysa nedeni
 static String webStatus();
 static int webProgress();  // yükleme sürüyorsa yüzde, yoksa -1
 static int webUploadCount();
+#endif
 static String webCode();
 
 // --- Ağ teşhisi (sys/netdiag.h) ---
+#ifndef DX_MUSIC  // müzik oturumunda ağ araçları yok
 static bool ndStart(uint8_t job, const String& host, int arg);  // false: iş sürüyor ya da bellek yok (ndError)
-static bool ndBusy();
 static void ndCancel();
 static String ndError();
 static void ndPoll();  // bekleyen işi başlatır, biteni kapatır (saat servisi ve ekranlar çağırır)
+#endif
+static bool ndBusy();
+#ifndef DX_MUSIC
 static bool netLiveOpen();  // bulutun canlı akışı açık mı
 static void ndConnInfo(std::vector<String>& out);  // bağlı ağın ayrıntıları (anında)
 static void ndSaved(std::vector<String>& out);     // kayıtlı ağlar
+#endif
 
 // --- Arayüz kancaları ---
 static void uiToast(const String& msg);

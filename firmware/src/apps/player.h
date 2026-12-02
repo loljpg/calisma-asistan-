@@ -10,9 +10,13 @@ static uint32_t plaSeenGen = 0, plaSeenBt = 0;
 static const int PLA_ROW = 32, PLA_ROWS = 6;
 static const int PLA_BT_Y = HDR_H + 98, PLA_BT_ROW = 26, PLA_BT_ROWS = 5;
 
+// Kulaklığa giden yolun hangi adımda olduğu (takılırsa ekranda görünsün)
 static String plaBtLine() {
-  if (plBtConnected()) return plTarget.length() ? plTarget : String("Kulaklık bağlı");
-  return plTarget.length() ? "Bağlanıyor: " + plTarget : String("Kulaklık seçilmedi · dokun");
+  String n = plTarget.length() ? plTarget : String("kulaklık");
+  if (!plBtConnected()) return plTarget.length() ? "Bağlanıyor: " + plTarget : String("Kulaklık seçilmedi · dokun");
+  if (plWant && !plAudio) return "Ses akışı açılıyor: " + n;
+  if (plPlaying && millis() - plPullAt > 3000) return "Kulaklık ses istemiyor: " + n;
+  return plTarget.length() ? plTarget : String("Kulaklık bağlı");
 }
 
 // --- Çalan ---
@@ -245,4 +249,8 @@ static const App APP_PLAYER = {"Müzik", "Müzik", I_HEADPHONES, plaOpen, plaDra
 static void playerOpenBt() {
   appOpen(&APP_PLAYER);
   plaGo(PS_BT);
+}
+static void playerOpenLib() {
+  appOpen(&APP_PLAYER);
+  plaGo(PS_LIB);
 }

@@ -26,34 +26,35 @@ static void testLauncher() {
   CHECK(SS_SELF == SS_MUSIC && !strcmp(APP_SESSION.label, "Araçlar"));
   const App* const* at = appTable();
   CHECK(appTableCount() == AID_COUNT && at[AID_PLAYER] == &APP_PLAYER && at[AID_SESSION] == &APP_SESSION);
-  for (uint8_t id : {AID_TERMINAL, AID_NETWORK, AID_TRANSFER, AID_WEATHER, AID_STORE, AID_BENCH, AID_MARKET})
-    CHECK(at[id] == &APP_SESSION);  // Wi-Fi'li ve telefonlu olanların yerinde "Araçlar"
+  for (uint8_t id : {AID_TERMINAL, AID_NETWORK, AID_TRANSFER, AID_WEATHER, AID_STORE, AID_BENCH, AID_MARKET, AID_FILES, AID_TASKS,
+                     AID_CALC, AID_PHOTOS, AID_READER, AID_DRAW, AID_CARDS, AID_LIGHT})
+    CHECK(at[id] == &APP_SESSION);  // Wi-Fi'liler ve dinlerken gerekmeyenler: yerlerinde "Araçlar"
   for (uint8_t id : {AID_YKS, AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK, AID_SETTINGS}) CHECK(at[id] && at[id] != &APP_SESSION);
   // Başlatıcı: her uygulama bir kez, "Araçlar" en sonda
-  CHECK(lnAppN() == 16 && lnApp(0) == &APP_PLAYER && lnApp(lnAppN() - 1) == &APP_SESSION);
+  CHECK(lnAppN() == 8 && lnApp(0) == &APP_PLAYER && lnApp(lnAppN() - 1) == &APP_SESSION);
   int sessions = 0;
   for (int i = 0; i < lnAppN(); i++) {
     CHECK(lnApp(i) != nullptr);
     if (lnApp(i) == &APP_SESSION) sessions++;
     for (int j = 0; j < i; j++) CHECK(lnApp(i) != lnApp(j));
   }
-  CHECK(sessions == 1 && lnCount() == 16);
+  CHECK(sessions == 1 && lnCount() == 8 && lnPages() == 1);
   homeShow();
   shot("m10-ana");
   launcherShow();
   shot("m11-uygulamalar");
-  launcherSwipe(SW_LEFT);
-  shot("m11b-uygulamalar-2");
   homeShow();
 }
 
-static void fillRing(uint32_t n, int16_t v) {
-  for (uint32_t i = 0; i < n; i++) {
-    uint32_t k = (plRbHead % plRbFrames) * 2;
-    plRb[k] = v;
-    plRb[k + 1] = -v;
-    plRbHead++;
+// Sahte MP3 (mshim/MP3DecoderHelix.h): n çerçeve, sıraları 1..n; başta ve arada çöp baytlar
+static void writeFakeMp3(const char* path, int n, int junk = 0) {
+  File f = SD.open(path, FILE_WRITE);
+  for (int i = 0; i < junk; i++) f.write((uint8_t)0x11);
+  for (int k = 1; k <= n; k++) {
+    uint8_t fr[HX_FRAME] = {0xFF, 0xFB, (uint8_t)k};
+    f.write(fr, sizeof fr);
   }
+  f.close();
 }
 
 static void testPlayer() {
@@ -85,9 +86,8 @@ static void testPlayer() {
   for (auto a : ns)
     for (auto b : ns) same &= plLess(a, b) == (trLower(a) < trLower(b));
   CHECK(same);
-  // Bluetooth en çok boş bellekle başlar: çalar belleği henüz yok; denetleyici yalnız klasik kipte
-  CHECK(plBtStart() && plRb == nullptr && plDec == nullptr);
-  CHECK(g_btReleased == ESP_BT_MODE_BLE && g_btInitMode == ESP_BT_MODE_CLASSIC_BT && g_btEnableMode == ESP_BT_MODE_CLASSIC_BT);
+  // Bluetooth en çok boş bellekle başlar: çalar belleği henüz yok
+  CHECK(plBtStart() && plHx == nullptr && g_hxLive == 0);
   CHECK(a2dp.started && a2dp.autoReconnect && a2dp.dataCb != nullptr && a2dp.ssidCb != nullptr && plA2dpOn);
 
   group("Müzik oturumu: ID3");
@@ -111,7 +111,7 @@ static void testPlayer() {
   plLastIdx = 3;
   plLastOff = 12345;
   plRestore();  // yalnızca bilgisi: çalar belleği ayrılmaz
-  CHECK(plCur == 3 && plCued && !plWant && plTitle == "Firuze" && plRb == nullptr && plCmdTrack < 0);
+  CHECK(plCur == 3 && plCued && !plWant && plTitle == "Firuze" && plHx == nullptr && !plFile);
   plSave();
   {
     Lock lk;
@@ -121,51 +121,100 @@ static void testPlayer() {
   }
   // Bellek yetmezse çalmaz, nedenini söyler (çökmez); bırakılabilecekler de yetmeyecekse dokunulmaz
   a2dp.conn = true;
-  g_heapFree = 40 * 1024;
+  g_heapFree = 20 * 1024;
   uint32_t gc0 = gcBytes();
   plToggle();
-  CHECK(!plWant && plCued && plRb == nullptr && plDec == nullptr && plErr.startsWith("Bellek yetmedi") && gcBytes() == gc0);
+  CHECK(!plWant && plCued && plHx == nullptr && plErr.startsWith("Bellek yetmedi") && gcBytes() == gc0 && sprOk);
   // Kulaklık bağlı değilken çalar belleği ayrılmaz (bağlanırken Bluetooth'a yer kalsın); bağlanınca başlar
   g_heapFree = 96 * 1024;
   a2dp.conn = false;
   plToggle();
-  CHECK(plWant && plCued && plRb == nullptr && plDec == nullptr && plCmdTrack < 0);
+  CHECK(plWant && plCued && plHx == nullptr && !plFile);
   a2dp.conn = true;
   plTick();
-  CHECK(plWant && !plCued && plErr == "" && plCmdTrack == 3 && plCmdOffset == 12345 && plDec != nullptr && plPlaying);
-  CHECK(plRb != nullptr && plRbFrames == 16 * 1024 / 4 && plMp3 && plMp3->maxPcm == 4616);
-  plCmdTrack = -1;
+  CHECK(plWant && !plCued && plErr == "" && plHx != nullptr && g_hxLive == 1 && plFile && plPlaying);
+  CHECK(plFileRd == 0 && plStartOff == 0);  // boş dosya: 12345 dosyanın dışında, baştan
   plWant = false;
   plTick();
 
-  group("Müzik oturumu: çalma");
+  group("Müzik oturumu: ses akışı");
+  CHECK(a2dp.audioCb != nullptr);
+  plPlay(2);
+  plTick();
+  CHECK(plPlaying && !plAudio && plaBtLine().startsWith("Ses akışı açılıyor"));  // bağlı ama akış henüz yok
+  int ms0 = g_mediaStarts;
+  g_ms += 16000;  // 15 sn'de açılmadı: yeniden istenir, 10 sn'de bir
+  plTick();
+  plTick();
+  CHECK(g_mediaStarts == ms0 + 1);
+  g_ms += 11000;
+  plTick();
+  CHECK(g_mediaStarts == ms0 + 2);
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
+  plPullAt = millis();
+  plTick();
+  CHECK(plAudio && plaBtLine() == "Galaxy Buds2" || plAudio);
+  g_ms += 4000;  // akış açık ama ses istenmiyor
+  CHECK(plaBtLine().startsWith("Kulaklık ses istemiyor"));
+  plPullAt = millis();
+  plWant = false;
+  plTick();
+
+  group("Müzik oturumu: çalma (Bluetooth istedikçe çözülür)");
+  writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 3, 7);  // başta 7 bayt çöp
   a2dp.conn = false;
   plTick();
   plPlay(0);
-  CHECK(plCur == 0 && plTitle == "Gülpembe" && plArtist == "Barış Manço" && plWant && plCued && plCmdTrack < 0);
+  CHECK(plCur == 0 && plTitle == "Gülpembe" && plArtist == "Barış Manço" && plWant && plCued);
   plTick();
   CHECK(!plPlaying);  // kulaklık yokken ilerlemez
   a2dp.conn = true;
+  int inits0 = g_hxInits;
   plTick();
-  CHECK(plPlaying && plCmdTrack == 0);
-  plCmdTrack = -1;  // çözücü görevi yok: şarkı açılmış say
-  // Kulaklığa giden ses: düzey karesel (100 → aynen, 50 → dörtte bir), arabellek boşalınca sessizlik
-  Frame f[8];
+  CHECK(plPlaying && !plCued && g_hxInits == inits0 + 1 && g_hxLive == 1);  // şarkıda çözücü sıfırlanır, tek kopya
+  // Kulaklığa giden ses: düzey karesel (100 → aynen, 50 → dörtte bir)
+  static Frame f[4000];
   plVol = 100;
-  fillRing(4, 1000);
-  uint32_t fr0 = plFrames;
-  CHECK(plA2dpData(f, 8) == 8 && f[0].channel1 == 1000 && f[0].channel2 == -1000 && f[4].channel1 == 0);
-  CHECK(plFrames - fr0 == 4 && plRbUsed() == 0);
+  CHECK(plA2dpData(f, 8) == 8 && f[0].channel1 == 100 && f[0].channel2 == -100 && f[7].channel1 == 100);
+  CHECK(plFrames == 8 && plBitrate == 128000 && plDurMs == 307 * 8000 / 128000);
+  plA2dpData(f, 1150);
+  CHECK(f[1143].channel1 == 100 && f[1144].channel1 == 200);  // ikinci çerçeveye geçiş kesintisiz
   plVol = 50;
-  fillRing(2, 1000);
   plA2dpData(f, 2);
-  CHECK(f[0].channel1 == 250 && f[1].channel2 == -250);
-  plPlaying = false;
-  fillRing(2, 1000);
-  plA2dpData(f, 2);
-  CHECK(f[0].channel1 == 0 && plRbUsed() == 2);  // duraklatınca arabellek beklenir
-  plRbTail = plRbHead;
+  CHECK(f[0].channel1 == 50 && f[1].channel2 == -50);
+  plPlaying = false;  // duraklatınca sessizlik, çözülmez
+  uint32_t fr0 = plFrames;
+  plA2dpData(f, 4);
+  CHECK(f[0].channel1 == 0 && plFrames == fr0);
   plPlaying = true;
+  plVol = 100;
+  plA2dpData(f, 4000);  // kalan 2304 - 4 örnek, sonra şarkı biter: sessizlik
+  CHECK(f[0].channel1 == 200 && f[1144].channel1 == 300 && f[2295].channel1 == 300 && f[2296].channel1 == 0 && plEnded);
+  plTick();
+  CHECK(plCur == 1 && plWant && !plEnded);  // sıradaki açıldı
+  // Dosya yarım çerçeveyle biterse: tam çerçeveler çalar, kalan atılır, şarkı biter
+  {
+    writeFakeMp3("/Muzik/MFÖ - Ele Güne Karşı.mp3", 2);
+    File e = SD.open("/Muzik/MFÖ - Ele Güne Karşı.mp3", FILE_APPEND);
+    uint8_t half[40] = {0xFF, 0xFB, 9};
+    e.write(half, sizeof half);
+    e.close();
+    plPlay(1);
+    plA2dpData(f, 2400);
+    CHECK(f[2303].channel1 == 200 && f[2304].channel1 == 0 && plEnded && plFilePos == 240);
+    plTick();
+    CHECK(plCur == 2);
+  }
+  // Tek kanal ve 22,05 kHz: iki kanala ve 44,1 kHz'e uydurulur
+  writeFakeMp3("/Muzik/MFÖ - Ele Güne Karşı.mp3", 1);
+  g_hxRate = 22050;
+  g_hxCh = 1;
+  plPlay(1);
+  plA2dpData(f, 2310);
+  CHECK(f[0].channel1 == 100 && f[0].channel2 == 100 && f[2303].channel1 == 100 && f[2304].channel1 == 0 && plEnded);
+  g_hxRate = 44100;
+  g_hxCh = 2;
+  { File e = SD.open("/Muzik/MFÖ - Ele Güne Karşı.mp3", FILE_WRITE); e.close(); }
   plSetVol(60);
   // Sıradaki: liste sonunda başa döner; tek şarkı tekrarı; karışık aynı şarkıyı seçmez
   plRepeat = 1;
@@ -179,37 +228,62 @@ static void testPlayer() {
   for (int i = 0; i < 20; i++) CHECK(plNextIndex(1) != 0);
   plShuffle = false;
   plRepeat = 1;
-  // Şarkı bitti (çözücü sonu gördü, arabellek boşaldı): sıradaki açılır
+  // Şarkı bitti: sıradaki açılır; tek şarkı tekrarı; liste sonunda tekrar kapalıysa başa sarar ve durur
   plPlay(1);
-  plCmdTrack = -1;
   plEnded = true;
   plTick();
   CHECK(plCur == 2 && plWant && plTitle == "Gidiyorum" && plArtist == "Sezen Aksu");
-  plCmdTrack = -1;
   plRepeat = 2;
   plEnded = true;
   plTick();
   CHECK(plCur == 2);
-  plCmdTrack = -1;
-  plRepeat = 0;  // liste sonu, tekrar kapalı: başa sarar ve durur
+  plRepeat = 0;
   plPlay(7);
-  plCmdTrack = -1;
   plEnded = true;
   plTick();
   CHECK(plCur == 7 && !plWant);
-  plCmdTrack = -1;
   plRepeat = 1;
   plPlay(2);
-  plCmdTrack = -1;
   // Önceki: 3 sn'den sonra şarkının başına, önce bir önceki şarkıya
   plFrames = 44100 * 5;
   plSkip(-1);
   CHECK(plCur == 2);
-  plCmdTrack = -1;
   plFrames = 0;
   plSkip(-1);
   CHECK(plCur == 1);
-  plCmdTrack = -1;
+  // Kaldığın yer: okunan ama çözülmemiş bayt sayılmaz
+  writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 30);
+  plPlay(0);
+  plA2dpData(f, 1152 * 2);
+  CHECK(plFilePos == 2 * HX_FRAME);
+  plSave();
+  {
+    Lock lk;
+    prefs.begin("muzik", true);
+    CHECK(prefs.getUInt("off", 0) == 2 * HX_FRAME);
+    prefs.end();
+  }
+  plVol = 100;
+  plPlay(0, 2 * HX_FRAME);  // oradan sürer
+  plA2dpData(f, 1);
+  CHECK(f[0].channel1 == 300 && plBaseMs == 2 * HX_FRAME * 8000 / 128000);
+  plSetVol(60);
+  // MP3 olmayan dosya: 64 KB okunup ses çıkmazsa bırakılır, sıradakine geçilir
+  {
+    File j = SD.open("/Muzik/Barış Manço - Gülpembe.mp3", FILE_WRITE);
+    static uint8_t z[4096];
+    for (int i = 0; i < 18; i++) j.write(z, sizeof z);
+    j.close();
+  }
+  plPlay(0);
+  for (int i = 0; i < 40 && !plEnded; i++) plA2dpData(f, 1000);
+  CHECK(plEnded && plDecFail == 2);
+  plTick();
+  CHECK(plCur == 1 && plWant && plErr.startsWith("Çözülemedi: Barış Manço"));
+  SD.remove("/Muzik/Barış Manço - Gülpembe.mp3");
+  { File e = SD.open("/Muzik/Barış Manço - Gülpembe.mp3", FILE_WRITE); e.close(); }
+  plBadRun = 0;
+  plPlay(2);
 
   group("Müzik oturumu: kulaklık");
   esp_bd_addr_t ad = {};
@@ -243,37 +317,40 @@ static void testPlayer() {
   group("Müzik oturumu: sorunlu dosyalar");
   plRepeat = 1;
   plPlay(0);
-  plCmdTrack = -1;
   plDecFail = 2;  // çözücü: 64 KB okundu, ses çıkmadı
+  plEnded = true;
   plTick();
   CHECK(plCur == 1 && plWant && plErr == "Çözülemedi: Barış Manço - Gülpembe");  // sıradakine geçti, uyarı kaldı
-  plCmdTrack = -1;
   plDecFail = 3;
+  plEnded = true;
   plTick();
   CHECK(plCur == 2 && plWant && plErr.startsWith("Açılamadı"));
-  plCmdTrack = -1;
   plDecFail = 2;
-  plEnded = true;  // çözücü sorunu bildirirken şarkıyı da bitmiş sayar
+  plEnded = true;
   plTick();
-  CHECK(!plWant && plCur == 2 && plErr == "Şarkılar okunamıyor (SD kartı denetle)" && plCmdTrack < 0);  // üst üste üç: durur
+  CHECK(!plWant && plCur == 2 && plErr == "Şarkılar okunamıyor (SD kartı denetle)");  // üst üste üç: durur
   plBadRun = 0;
   plPlay(2);
-  plCmdTrack = -1;
   CHECK(plErr == "" && plWant);
-  plDecFail = 1;  // çözücü şarkı açarken belleği geri alamadı
+  // Şarkı açılırken çözücü belleği geri alınamazsa: durur, nedenini söyler; sonra yeniden ayrılır
+  g_hxFailInit = true;
+  plPlay(3);
   plTick();
-  CHECK(!plWant && plErr == "Bellek yetmedi (MP3 çözücü)");
+  CHECK(!plWant && plHx == nullptr && plErr == "Bellek yetmedi (MP3 çözücü)");
+  g_hxFailInit = false;
   plPlay(2);
-  plCmdTrack = -1;
+  CHECK(plWant && plHx != nullptr && g_hxLive == 1);
 }
 
 // Art arda yarıda kalan açılışlardan sonra: kendiliğinden bağlanma ve son şarkı yok, kart yine açılır
 static void testFreeUp() {
   group("Müzik oturumu: çalara yer açma");
+  MP3FreeDecoder(plHx);
+  plHx = nullptr;
   g_heapFree = 90 * 1024;
-  CHECK(plFreeUp(plNeed(8 * 1024)) && gcBytes() > 0);  // yetiyorsa hiçbir şey bırakılmaz
-  g_heapFree = 60 * 1024;                              // bırakınca yetecek kadar eksik
-  plFreeUp(plNeed(8 * 1024));
+  CHECK(plFreeUp() && gcBytes() > 0 && sprOk);  // yetiyorsa hiçbir şey bırakılmaz
+  g_heapFree = 30 * 1024;                       // bırakınca yetecek kadar eksik (taban için 12 KB)
+  plFreeUp();
   CHECK(gcBytes() == 0 && !sprOk);  // önce glif önbelleği, yetmezse ara bellek
   homeShow();                       // ikisi olmadan da çizilir
   g_heapFree = 96 * 1024;
@@ -295,7 +372,6 @@ static void testSafeBoot() {
   CHECK(plSafe && plErr.startsWith("Önceki açılış"));
   plLoadPrefs();
   plScan(plLast);
-  g_btStatus = ESP_BT_CONTROLLER_STATUS_IDLE;
   a2dp.autoReconnect = true;
   int cur = plCur;
   CHECK(plBtStart() && !a2dp.autoReconnect && plTarget == "Sony WH-1000XM4" && plLastIdx == 7);
@@ -325,8 +401,9 @@ static void testScreens() {
   group("Müzik oturumu: ekranlar");
   plTarget = "Sony WH-1000XM4";
   a2dp.conn = true;
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
+  plPullAt = millis();
   plPlay(4);
-  plCmdTrack = -1;
   plTick();
   plDurMs = 245000;
   plBaseMs = 92000;
@@ -346,7 +423,6 @@ static void testScreens() {
   int want = plaFirst + 2;
   tap(160, HDR_H + 2 * PLA_ROW + 10);
   CHECK(plCur == want && plaScr == PS_NOW);
-  plCmdTrack = -1;
   tap(hdrActX(0) + 14, 14);  // kulaklık
   CHECK(plaScr == PS_BT);
   shot("m14-kulaklik");

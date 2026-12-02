@@ -3,6 +3,13 @@
 #include <Arduino.h>
 typedef uint8_t esp_bd_addr_t[6];
 typedef int esp_a2d_connection_state_t;
+typedef enum { ESP_A2D_AUDIO_STATE_REMOTE_SUSPEND = 0, ESP_A2D_AUDIO_STATE_STOPPED, ESP_A2D_AUDIO_STATE_STARTED } esp_a2d_audio_state_t;
+typedef enum { ESP_A2D_MEDIA_CTRL_NONE = 0, ESP_A2D_MEDIA_CTRL_CHECK_SRC_RDY, ESP_A2D_MEDIA_CTRL_START } esp_a2d_media_ctrl_t;
+static int g_mediaStarts = 0;  // esp_a2d_media_ctrl(START) çağrısı
+inline int esp_a2d_media_ctrl(esp_a2d_media_ctrl_t c) {
+  if (c == ESP_A2D_MEDIA_CTRL_START) g_mediaStarts++;
+  return 0;
+}
 struct Frame {
   int16_t channel1, channel2;
 };
@@ -17,6 +24,8 @@ class BluetoothA2DPSource {
   void set_auto_reconnect(bool on) { autoReconnect = on; }
   void set_on_connection_state_changed(void (*)(esp_a2d_connection_state_t, void*), void* = nullptr) {}
   void set_avrc_passthru_command_callback(void (*)(uint8_t, bool)) {}
+  void (*audioCb)(esp_a2d_audio_state_t, void*) = nullptr;
+  void set_on_audio_state_changed(void (*cb)(esp_a2d_audio_state_t, void*), void* = nullptr) { audioCb = cb; }
   void start(int32_t (*cb)(Frame*, int32_t)) {
     dataCb = cb;
     started = true;

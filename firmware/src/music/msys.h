@@ -12,25 +12,13 @@ static bool wifiConnected() { return false; }
 static String wifiSsid() { return ""; }
 static String wifiIp() { return ""; }
 static int wifiRssi() { return 0; }
-static bool weatherSearch(const String&, std::vector<GeoHit>&) { return false; }
 
 // --- Web sunucusu, ağ aracı ---
 static bool webStart() { return false; }
 static void webStop() {}
 static bool webRunning() { return false; }
-static String webError() { return "Dosya aktarımı Araçlar oturumunda"; }
-static String webStatus() { return ""; }
-static int webProgress() { return -1; }
-static int webUploadCount() { return 0; }
 static String webCode() { return ""; }
-static bool ndStart(uint8_t, const String&, int) { return false; }
 static bool ndBusy() { return false; }
-static void ndCancel() {}
-static String ndError() { return "Ağ araçları Araçlar oturumunda"; }
-static void ndPoll() {}
-static bool netLiveOpen() { return false; }
-static void ndConnInfo(std::vector<String>&) {}
-static void ndSaved(std::vector<String>&) {}
 
 // --- Güncelleme ve yeniden başlatma ---
 // Bu yazılım kendini hiç "sağlam" işaretlemez (çökerse kart Araçlar'a döner). Yeniden başlarken

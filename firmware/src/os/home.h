@@ -166,8 +166,8 @@ static int lnAppN() { return AID_PLAYER; }  // tablonun sırası; AID_PLAYER Ara
 static const App* lnApp(int i) { return appTable()[i]; }
 #else
 // Müzik oturumunun başlatıcısı: yalnızca bu oturumda çalışanlar (yerlerine "Araçlar" konanlar bir kez)
-static const uint8_t LN_IDS[] = {AID_PLAYER, AID_YKS,     AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK,   AID_CALC,     AID_FILES,
-                                 AID_PHOTOS, AID_READER, AID_DRAW,  AID_CARDS, AID_LIGHT, AID_TASKS, AID_SETTINGS, AID_SESSION};
+static const uint8_t LN_IDS[] = {AID_PLAYER, AID_YKS,   AID_GAMES,    AID_NOTES,
+                                 AID_TODO,   AID_CLOCK, AID_SETTINGS, AID_SESSION};
 static int lnAppN() { return sizeof LN_IDS; }
 static const App* lnApp(int i) { return appTable()[LN_IDS[i]]; }
 #endif
@@ -528,11 +528,13 @@ static void shellTick() {
     focusOn = false;
     toast("Odak modu bitti");
   }
+#ifndef DX_MUSIC
   if (shotAt && (int32_t)(ms - shotAt) >= 0 && !ov.kind && !kbm.active) {
     shotAt = 0;
     String p = phScreenshot();
     toast(p == "-" ? String("Bu kartın ekranı okunamıyor") : p.length() ? "Ekran görüntüsü: Fotoğraflar → " + baseName(p) : String("Kaydedilemedi (SD kart?)"));
   }
+#endif
   if (assetsFresh) {  // varlık paketi indi: yazı tipleriyle baştan çiz
     assetsFresh = false;
     luaScanned = false;

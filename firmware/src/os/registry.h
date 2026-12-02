@@ -9,17 +9,18 @@ static const App* const APP_TABLE[AID_COUNT] = {
     &APP_DRAW,   &APP_CARDS,   &APP_LIGHT,  &APP_STORE,    &APP_BENCH,    &APP_MARKET,  &APP_SESSION, &APP_SESSION,
 };
 #else
-// Müzik oturumu: Wi-Fi'li uygulamaların yerinde "Araçlar" ekranı (oraya geçişi önerir). Kimlikler iki
-// oturumda aynı.
+// Müzik oturumu: yalnızca dinlerken gerekenler (çalar, YKS, notlar, yapılacaklar, saat, oyunlar, ayarlar).
+// Ötekilerin yerinde "Araçlar" ekranı (oraya geçişi önerir). Kimlikler iki oturumda aynı.
 static const App* const APP_TABLE[AID_COUNT] = {
-    &APP_YKS,     &APP_NOTES, &APP_FILES,  &APP_SETTINGS, &APP_SESSION, &APP_SESSION, &APP_SYSINFO, &APP_TASKS,
-    &APP_SESSION, &APP_CALC,  &APP_CLOCK,  &APP_SESSION,  &APP_TODO,    &APP_GAMES,   &APP_PHOTOS,  &APP_READER,
-    &APP_DRAW,    &APP_CARDS, &APP_LIGHT,  &APP_SESSION,  &APP_SESSION, &APP_SESSION, &APP_SESSION, &APP_PLAYER,
+    &APP_YKS,     &APP_NOTES,   &APP_SESSION, &APP_SETTINGS, &APP_SESSION, &APP_SESSION, &APP_SYSINFO, &APP_SESSION,
+    &APP_SESSION, &APP_SESSION, &APP_CLOCK,   &APP_SESSION,  &APP_TODO,    &APP_GAMES,   &APP_SESSION, &APP_SESSION,
+    &APP_SESSION, &APP_SESSION, &APP_SESSION, &APP_SESSION,  &APP_SESSION, &APP_SESSION, &APP_SESSION, &APP_PLAYER,
 };
 #endif
 static const App* const* appTable() { return APP_TABLE; }
 static int appTableCount() { return AID_COUNT; }
 
+#ifndef DX_MUSIC
 // Dosyayı türüne göre uygun uygulamada açar (Dosyalar'dan, Notlar'dan)
 static void openFileWith(const String& path) {
   String e = extOf(path);
@@ -56,3 +57,10 @@ static void openInReader(const String& path) {
   rdOpenPath = path;
   appOpenChild(&APP_READER);
 }
+#else
+// Müzik oturumunda dosya gezgini ve okuyucu yok: notlar kendi dosyalarını açar
+static void openInReader(const String&) {
+  alertBox("Araçlar oturumunda", "Okuyucu Araçlar oturumunda; bu oturum yalnızca müzik dinlerken gerekenleri taşır.");
+}
+static void openFileWith(const String& path) { openInReader(path); }
+#endif

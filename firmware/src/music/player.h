@@ -1,24 +1,23 @@
 #pragma once
-// Müzik oturumu · çalar: SD karttaki MP3'ler → MP3 çözücü (Helix) → halka arabellek → Bluetooth kulaklık
-// (klasik Bluetooth, A2DP kaynağı, 44,1 kHz). Kulaklığın tuşları (AVRCP) çal/duraklat, sonraki, önceki.
+// Müzik oturumu · çalar: SD karttaki MP3'ler → MP3 çözücü (Helix) → Bluetooth kulaklık (klasik Bluetooth,
+// A2DP kaynağı, 44,1 kHz). Kulaklığın tuşları (AVRCP) çal/duraklat, sonraki, önceki, ses.
 // Yalnızca müzik oturumunun yazılımında derlenir (DX_MUSIC). Arayüzü apps/player.h.
-// Çalma ilk kez eski müzik modülünde (fw-v39–v66) yazıldı; hoparlör kipi kullanıcı isteğiyle çıktı.
 //
-// Bellek sırası. fw-v89'da kart Bluetooth başlarken çöküyordu ("görev BTU_TASK, neden 29": Bluedroid
-// bellek alamayıp boş göstericiye yazdı). Sebep: son çalınan şarkı kayıtlıyken çaların ~70 KB'ı (arabellek,
-// çözücü, görev) Bluetooth'tan önce ayrılıyordu. Şimdi:
-//  1. Şarkılar taranır, sıralanır, SD'deki dizine yazılır; taramanın belleği bırakılır.
-//  2. Bluetooth (yalnız klasik; BLE'nin denetleyici belleği yığına döner) en çok boş bellekle başlar.
-//  3. Çaların belleği kulaklık bağlıyken ilk çalışta, kalana göre ayrılır (arabellek 16, 12 ya da 8 KB);
-//     gerekirse glif önbelleği ve ara bellek bırakılır. 18 KB taban kalmıyorsa çalmaz, nedenini ekranda
-//     ve günlükte söyler (çökmez). Ayrılan bırakılmaz.
+// Bellek, kartta yaşananlara göre:
+//  - fw-v89: son şarkı kayıtlıyken çaların ~70 KB'ı Bluetooth'tan önce ayrılıyordu; Bluetooth başlarken
+//    çöktü ("görev BTU_TASK, neden 29": Bluedroid bellek alamadı).
+//  - fw-v93: sıra düzeldi, çökmedi; ama çalar (çözücü görevi + 16 KB arabellek + kitaplığın tamponları,
+//    ~52 KB) Bluetooth'tan sonra sığmadı, çalmadı.
+// Şimdi: ayrı görev ve arabellek yok. Bluetooth ses istedikçe MP3 çerçevesi orada, SD'den okunup çözülür.
+// Çalar ~31 KB: Helix'in iç durumu ~24 KB (kulaklık bağlıyken ilk çalışta ayrılır, bırakılmaz) + giriş
+// 2,5 KB + çözülmüş çerçeve 4,5 KB (durağan). Sıra: şarkı taraması (belleği bırakılır) → Bluetooth →
+// kaldığın şarkının yalnızca bilgisi → ilk çalışta çözücü.
 #include "BluetoothA2DPSource.h"
-#include "MP3DecoderHelix.h"
-#include <esp_bt.h>
-#include <new>
+#include "MP3DecoderHelix.h"  // Helix'in kendi işlevleri (MP3Decode); sarmalayıcı sınıfı kullanılmıyor
 #include "../core/memcalc.h"
 
-static void playerOpenBt();  // kulaklık ekranı (apps/player.h)
+static void playerOpenBt();   // kulaklık ekranı (apps/player.h)
+static void playerOpenLib();  // kitaplık
 
 // ============================================================================
 // Şarkı listesi. Yollar açılışta bir kez taranır, sıralanır ve SD'deki dizin dosyasına yazılır; bellekte
@@ -294,42 +293,38 @@ static uint32_t plReadId3(File& f, String& title, String& artist) {
 }
 
 // ============================================================================
-// Çalma: çözücü görevi arabelleği doldurur, Bluetooth görevi (plA2dpData) boşaltır. Arabelleğin kuyruğunu
-// yalnızca Bluetooth görevi ilerletir; şarkı değişince çözücü onu "dönem" artırarak sıfırlar (kilitli).
+// Çalma. Bluetooth görevi ses istedikçe (plA2dpData, ~30 ms'de bir) gereken MP3 çerçeveleri SD'den
+// okunup çözülür (çerçeve başına ~5 ms, 26 ms'lik ses). Arayüz şarkıyı plDecMtx altında açar ya da
+// değiştirir; Bluetooth görevi kilidi o an alamazsa sessizlik verir (beklemez).
 // ============================================================================
-static uint32_t plRbFrames = 0;  // arabellek (çerçeve: sol + sağ 16 bit); ilk çalışta ayrılır
-static int16_t* plRb = nullptr;
-static volatile uint32_t plRbHead = 0, plRbTail = 0, plRbEpoch = 0;
-static portMUX_TYPE plRbMux = portMUX_INITIALIZER_UNLOCKED;
-static inline uint32_t plRbUsed() { return plRbHead - plRbTail; }
-static inline uint32_t plRbFree() { return plRbFrames - plRbUsed(); }
-static void plRbDrop() {
-  portENTER_CRITICAL(&plRbMux);
-  plRbTail = plRbHead;
-  plRbEpoch = plRbEpoch + 1;
-  portEXIT_CRITICAL(&plRbMux);
-}
-
 static BluetoothA2DPSource a2dp;
 static bool plA2dpOn = false;
-static libhelix::MP3DecoderHelix* plMp3 = nullptr;
-static TaskHandle_t plDec = nullptr;  // çözücü görevi (ilk çalışta açılır)
+static HMP3Decoder plHx = nullptr;  // Helix (~24 KB): ilk çalışta ayrılır, bırakılmaz
+static SemaphoreHandle_t plDecMtx = nullptr;
 static File plFile;
+static uint8_t plIn[2560];  // MP3 girişi: en büyük çerçeve 1441 B + bir okuma
+static uint8_t* plInPtr = plIn;
+static int plInLen = 0;
+static bool plInEof = false;
+static int16_t plPcm[1152 * 2];  // çözülmüş çerçeve: en çok 1152 örnek × 2 kanal
+static int plPcmN = 0, plPcmCh = 2;  // çerçevedeki örnek (kanal başına), kanal
+static uint32_t plPcmPos = 0, plPcmStep = 65536;  // 16.16: çerçevede okunan yer, adım (kaynak hızı / 44,1 kHz)
+static uint32_t plDry = 0;     // son sesten beri sessiz geçen bayt (MP3 değilse 64 KB'ta bırakılır)
+static uint32_t plFileRd = 0;  // dosyadan okunan son yer
 static volatile bool plPlaying = false, plWant = false;  // çalıyor / kullanıcı çalmak istiyor
-static volatile int plCmdTrack = -1;                       // çözücüye: bu şarkıyı aç
-static volatile uint32_t plCmdOffset = 0, plCmdStart = 0;  // nereden; sesin başladığı yer (ID3 sonrası)
-static volatile bool plFlush = false;
 static volatile uint32_t plFrames = 0;  // kulaklığa giden çerçeve (şarkı başından beri)
-static uint32_t plAudioStart = 0, plFileSize = 0;
+static uint32_t plAudioStart = 0, plFileSize = 0, plStartOff = 0;
 static volatile uint32_t plBaseMs = 0, plDurMs = 0;
 static volatile int plBitrate = 0;
 static volatile bool plEnded = false;
-static volatile uint8_t plDecFail = 0;  // çözücüden: 1 bellek yetmedi, 2 dosya çözülemedi, 3 dosya açılamadı
-static volatile uint32_t plFilePos = 0;  // çözücünün okuduğu yer (kaldığın yer)
-static uint32_t plRs = 0;
+static volatile uint8_t plDecFail = 0;   // 1 bellek yetmedi, 2 dosya çözülemedi, 3 dosya açılamadı
+static volatile uint32_t plFilePos = 0;  // kaldığın yer (dosyada)
+static volatile bool plAudio = false;     // A2DP ses akışı açık (kulaklık ses kabul ediyor)
+static volatile uint32_t plPullAt = 0;    // Bluetooth görevinin son ses istediği an
+static uint32_t plConnAt = 0;             // kulaklığın bağlandığı an (arayüz görevi)
 
 static int plCur = -1;
-static bool plCued = false;  // seçili şarkı çözücüye henüz verilmedi (açılışta geri yüklenen)
+static bool plCued = false;  // seçili şarkı henüz açılmadı (açılışta geri yüklenen ya da kulaklık bekleniyor)
 static uint32_t plCueOff = 0, plCueStart = 0;
 static int plVol = 60;  // 0-100
 static bool plShuffle = false;
@@ -340,128 +335,144 @@ static volatile uint32_t plBtGen = 0;  // kulaklık listesi ya da bağlantı de�
 static String plErr;                   // çalarken bir sorun (bellek, dosya)
 static uint8_t plBadRun = 0;           // art arda çözülemeyen şarkı
 
-static void plPcmOut(int16_t l, int16_t r) {
-  while (plRbFree() == 0) {
-    if (plFlush || plCmdTrack >= 0) return;
-    vTaskDelay(2);
-  }
-  uint32_t i = (plRbHead % plRbFrames) * 2;
-  plRb[i] = l;
-  plRb[i + 1] = r;
-  __sync_synchronize();  // örnek, baş ilerlemeden yazılmış olsun (öteki çekirdek okuyor)
-  plRbHead = plRbHead + 1;
-}
-
-static void plOnPcm(MP3FrameInfo& info, short* pcm, size_t len, void*) {
-  int ch = std::max(1, info.nChans);
-  int rate = info.samprate > 0 ? info.samprate : 44100;
-  if (info.bitrate > 0 && !plBitrate) {
-    plBitrate = info.bitrate;
-    if (plFileSize > plAudioStart) plDurMs = (uint32_t)((uint64_t)(plFileSize - plAudioStart) * 8000ULL / plBitrate);
-    if (plCmdOffset > plAudioStart) plBaseMs = (uint32_t)((uint64_t)(plCmdOffset - plAudioStart) * 8000ULL / plBitrate);
-    plGen++;
-  }
-  size_t frames = len / ch;
-  for (size_t k = 0; k < frames; k++) {
-    int16_t l = pcm[k * ch], r = ch > 1 ? pcm[k * ch + 1] : l;
-    if (rate == 44100) {
-      plPcmOut(l, r);
-    } else {  // basit hız uydurma (22,05 / 48 kHz dosyalar)
-      plRs += 44100;
-      while (plRs >= (uint32_t)rate) {
-        plPcmOut(l, r);
-        plRs -= rate;
-      }
-    }
-    if (plFlush || plCmdTrack >= 0) return;
-  }
-}
-
 static uint32_t plPosMs() { return plBaseMs + (uint32_t)((uint64_t)plFrames * 1000ULL / 44100ULL); }
 
-// Bluetooth görevinden çağrılır: arabellekten okur, ses düzeyini uygular (kulak için karesel eğri)
+// Bir MP3 çerçevesi çözer (Bluetooth görevinde, kilit altında). false: bu turda ses yok (dosya bitti,
+// bozuk veri ya da çözülemeyen dosya)
+static bool plDecodeNext() {
+  for (int tries = 0; tries < 8; tries++) {
+    if (plInLen < 1600 && !plInEof) {  // girişte en az bir çerçeve dursun
+      if (plInLen > 0 && plInPtr != plIn) memmove(plIn, plInPtr, plInLen);
+      plInPtr = plIn;
+      int r = plFile ? (int)plFile.read(plIn + plInLen, sizeof plIn - plInLen) : 0;
+      if (r <= 0) plInEof = true;
+      else {
+        plInLen += r;
+        plFileRd += r;
+      }
+    }
+    if (plDry > 64 * 1024) {  // 64 KB okundu, ses çıkmadı: MP3 değil ya da bozuk
+      plDecFail = 2;
+      plEnded = true;
+      return false;
+    }
+    if (plInLen <= 0) {
+      plEnded = true;
+      return false;
+    }
+    int s = MP3FindSyncWord(plInPtr, plInLen);
+    if (s < 0) {  // eşleşme yok: son bayt kalır (eşleşmenin ilk baytı olabilir)
+      int drop = plInEof ? plInLen : plInLen - 1;
+      if (drop <= 0) drop = plInLen;
+      plInPtr += drop;
+      plInLen -= drop;
+      plDry += drop;
+      continue;
+    }
+    plInPtr += s;
+    plInLen -= s;
+    plDry += s;
+    unsigned char* p = plInPtr;
+    int left = plInLen;
+    int err = MP3Decode(plHx, &p, &left, plPcm, 0);
+    int used = plInLen - left;
+    if (err == ERR_MP3_INDATA_UNDERFLOW) {
+      if (plInEof) plInLen = 0;  // dosyanın sonunda yarım çerçeve: şarkı bitti
+      if (plInEof || plInLen < 1600) continue;  // yoksa yarım çerçeve: veri gelsin
+    }
+    if (used > 0) {
+      plInPtr = p;
+      plInLen = left;
+    } else if (err != ERR_MP3_NONE) {  // ilerlemedi: bir bayt atla
+      plInPtr++;
+      plInLen--;
+      used = 1;
+    }
+    if (err == ERR_MP3_NONE) {
+      MP3FrameInfo fi;
+      MP3GetLastFrameInfo(plHx, &fi);
+      plPcmCh = fi.nChans > 1 ? 2 : 1;
+      plPcmN = fi.outputSamps / plPcmCh;
+      uint32_t rate = fi.samprate > 0 ? fi.samprate : 44100;
+      plPcmStep = (uint32_t)(((uint64_t)rate << 16) / 44100);  // 22,05/32/48 kHz: basit hız uydurma
+      plDry = 0;
+      if (fi.bitrate > 0 && !plBitrate) {
+        plBitrate = fi.bitrate;
+        if (plFileSize > plAudioStart) plDurMs = (uint32_t)((uint64_t)(plFileSize - plAudioStart) * 8000ULL / plBitrate);
+        if (plStartOff > plAudioStart) plBaseMs = (uint32_t)((uint64_t)(plStartOff - plAudioStart) * 8000ULL / plBitrate);
+        plGen++;
+      }
+      if (plPcmN > 0) return true;
+    } else {
+      plDry += used;  // biriktirme (ilk çerçeveler) ya da bozuk çerçeve
+    }
+  }
+  return false;
+}
+
+// Bluetooth görevinden: istenen çerçeveleri verir, ses düzeyini uygular (kulak için karesel eğri)
 static int32_t plA2dpData(Frame* f, int32_t count) {
   int32_t n = 0;
-  if (plPlaying && plRb) {
-    portENTER_CRITICAL(&plRbMux);
-    uint32_t ep = plRbEpoch, tail = plRbTail, avail = plRbHead - tail;
-    portEXIT_CRITICAL(&plRbMux);
-    n = std::min<int32_t>(count, (int32_t)std::min<uint32_t>(avail, plRbFrames));
-    int32_t g = plVol * plVol * 256 / 10000;
-    for (int32_t i = 0; i < n; i++) {
-      uint32_t k = ((tail + i) % plRbFrames) * 2;
-      f[i].channel1 = (int16_t)((plRb[k] * g) >> 8);
-      f[i].channel2 = (int16_t)((plRb[k + 1] * g) >> 8);
+  plPullAt = millis();
+  if (plPlaying && plDecMtx && xSemaphoreTake(plDecMtx, 0) == pdTRUE) {
+    if (plHx && plFile && !plEnded) {
+      int32_t g = plVol * plVol * 256 / 10000;
+      while (n < count) {
+        uint32_t k = plPcmPos >> 16;
+        if (k >= (uint32_t)plPcmN) {
+          plPcmPos -= (uint32_t)plPcmN << 16;
+          plPcmN = 0;
+          if (!plDecodeNext()) break;
+          continue;
+        }
+        const int16_t* s = plPcm + k * plPcmCh;
+        f[n].channel1 = (int16_t)((s[0] * g) >> 8);
+        f[n].channel2 = (int16_t)((s[plPcmCh - 1] * g) >> 8);
+        n++;
+        plPcmPos += plPcmStep;
+      }
+      plFilePos = plFileRd - plInLen;
     }
-    portENTER_CRITICAL(&plRbMux);
-    bool same = ep == plRbEpoch;  // okurken şarkı değiştiyse kuyruk yerinde kalır
-    if (same) plRbTail = tail + n;
-    portEXIT_CRITICAL(&plRbMux);
-    if (same) plFrames = plFrames + n;
+    xSemaphoreGive(plDecMtx);
   }
   for (int32_t i = n; i < count; i++) f[i].channel1 = f[i].channel2 = 0;
+  plFrames = plFrames + n;
   return count;
 }
 
-static void plDecoderTask(void*) {
-  static uint8_t buf[1024];
-  uint32_t dry = 0;  // şarkı başından beri ses çıkmadan okunan
-  for (;;) {
-    if (plCmdTrack >= 0) {
-      int t = plCmdTrack;
-      uint32_t off = plCmdOffset;
-      plCmdTrack = -1;
-      if (plFile) plFile.close();
-      plRbDrop();  // eski sesi at
-      plFrames = 0;
-      plBitrate = 0;
-      plDurMs = 0;
-      plBaseMs = 0;
-      plRs = 0;
-      plEnded = false;
-      dry = 0;
-      plMp3->end();  // iç durum sıfırlanır; aynı boylar hemen geri alınır
-      if (!plMp3->begin()) {
-        plDecFail = 1;
-      } else {
-        plFile = SD.open(plPath(t));
-        if (!plFile) plDecFail = 3;
-      }
-      if (plFile) {
-        plAudioStart = plCmdStart;
-        plFileSize = plFile.size();
-        uint32_t at = off > plAudioStart && off < plFileSize ? off : plAudioStart;
-        plFile.seek(at);
-        plFilePos = at;
-        plCmdOffset = off > plAudioStart ? off : 0;
-      }
-      plGen++;
-      plFlush = false;
-    }
-    if (!plPlaying || !plFile || plEnded) {
-      vTaskDelay(pdMS_TO_TICKS(20));
-      continue;
-    }
-    if (plRbFree() < plRbFrames / 3) {
-      vTaskDelay(pdMS_TO_TICKS(4));
-      continue;
-    }
-    int n = plFile.read(buf, sizeof buf);
-    if (n <= 0) {
-      plEnded = true;  // sıradakini plTick seçer
-      continue;
-    }
-    plFilePos += n;
-    uint32_t h0 = plRbHead;
-    plMp3->write(buf, n);
-    if (plRbHead != h0) {
-      dry = 0;
-    } else if ((dry += n) > 64 * 1024) {  // 64 KB okundu, ses çıkmadı: MP3 değil ya da bozuk
-      plDecFail = 2;
-      plEnded = true;
-    }
-    vTaskDelay(1);  // çözücü arayüzden önceliklidir: her parçadan sonra arayüz de sırasını alsın
+// Şarkıyı açar (arayüzden). Helix her şarkıda sıfırlanır (öncekinin izi kalmasın): aynı boylar hemen
+// geri alınır. false: plDecFail'de nedeni
+static bool plOpenTrack(const String& path, uint32_t start, uint32_t off) {
+  xSemaphoreTake(plDecMtx, portMAX_DELAY);
+  if (plFile) plFile.close();
+  if (plHx) MP3FreeDecoder(plHx);
+  plHx = MP3InitDecoder();
+  if (plHx) plFile = SD.open(path);
+  plInPtr = plIn;
+  plInLen = 0;
+  plInEof = false;
+  plPcmN = 0;
+  plPcmPos = 0;
+  plDry = 0;
+  plBitrate = 0;
+  plDurMs = 0;
+  plBaseMs = 0;
+  plFrames = 0;
+  plEnded = false;
+  if (plFile) {
+    plAudioStart = start;
+    plFileSize = plFile.size();
+    uint32_t at = off > start && off < plFileSize ? off : start;
+    plFile.seek(at);
+    plFileRd = at;
+    plFilePos = at;
+    plStartOff = at > start ? at : 0;
   }
+  bool ok = plHx && plFile;
+  xSemaphoreGive(plDecMtx);
+  if (!ok) plDecFail = plHx ? 3 : 1;
+  plGen++;
+  return ok;
 }
 
 // ============================================================================
@@ -504,6 +515,10 @@ static bool plOnFound(const char* ssid, esp_bd_addr_t, int rssi) {
   return pick;
 }
 static void plOnState(esp_a2d_connection_state_t, void*) { plBtGen++; }
+static void plOnAudio(esp_a2d_audio_state_t st, void*) {
+  plAudio = st == ESP_A2D_AUDIO_STATE_STARTED;
+  plBtGen++;
+}
 static void plOnAvrc(uint8_t key, bool released) {
   if (!released) plAvrc = key;
 }
@@ -596,100 +611,91 @@ static void plBtForget() {
 }
 
 // ============================================================================
-// Çalar belleği: kulaklık bağlıyken ilk çalışta bir kez ayrılır, bırakılmaz. Bağlanmadan ayrılmaz:
-// bağlanırken Bluetooth ~12 KB daha ister (ölçüm, A2DP kaynağı) ve alamazsa çöker.
+// Çalar belleği: kulaklık bağlıyken ilk çalışta ayrılır, bırakılmaz. Bağlanmadan ayrılmaz: bağlanırken
+// Bluetooth ~12 KB daha ister (başka bir projede ölçülen) ve alamazsa çöker.
 // ============================================================================
-static const uint32_t PL_DEC_STACK = 5 * 1024;  // çözücü görevi (Helix ~1 KB, FAT'ın uzun ad tamponu 0,5 KB, SD)
-static const uint32_t PL_HELIX = 31 * 1024;     // çözücü: ~24 KB iç durum (en büyük parça 8,5 KB) + 2 KB çerçeve + 4,5 KB PCM
+static const uint32_t PL_HELIX = 24 * 1024;  // Helix'in iç durumu (8 parça; en büyüğü 8,5 KB)
 static const uint32_t PL_HELIX_BLOCK = 9 * 1024;
-static const uint32_t PL_FILE = 1024;           // açık MP3 dosyası (FAT yuvası önceden ayrılı; stdio ve VFS kaydı)
-static const uint32_t PL_RB_KB[] = {16, 12, 8};  // arabellek: 16 KB ~93 ms, 12 KB ~70 ms, 8 KB ~46 ms
-// Taban (18 KB) çalarken Bluetooth'un anlık ayırmalarına kalır (Araçlar'da Wi-Fi'ninkilere kaldığı gibi)
-static uint32_t plNeed(uint32_t rb) { return PL_HELIX + PL_DEC_STACK + PL_FILE + rb + MEM_FLOOR; }
 
-static bool plMemFail(uint32_t need) {
-  uint32_t fr = sysHeapFree();
-  plErr = "Bellek yetmedi: çalar ~" + String(need / 1024) + " KB istiyor, " + String(fr / 1024) + " KB boş";
+// Ayrılabilir bellek: ESP.getFreeHeap komut belleğini (IRAM, yalnız 32 bit; ~12 KB) de sayar, çalar ondan
+// ayıramaz. Taban (18 KB) her zamanki gibi getFreeHeap ile denetlenir.
+static uint32_t plHeap8() {
+#ifndef HOST
+  return heap_caps_get_free_size(MALLOC_CAP_8BIT);
+#else
+  return sysHeapFree();
+#endif
+}
+static uint32_t plHeap8Max() {
+#ifndef HOST
+  return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+#else
+  return sysHeapMaxAlloc();
+#endif
+}
+static String plMemText() {
+  return String(sysHeapFree() / 1024) + " KB boş (ayrılabilir " + String(plHeap8() / 1024) + " KB, en büyük blok " +
+         String(plHeap8Max() / 1024) + " KB)";
+}
+
+static bool plMemFail() {
+  plErr = "Bellek yetmedi: çalar " + String(PL_HELIX / 1024) + " KB istiyor, " + String(plHeap8() / 1024) + " KB ayrılabilir";
   static uint32_t lastLog = 0;
   if (!lastLog || millis() - lastLog > 30000) {
     lastLog = millis();
-    sysLog("müzik", plErr + ", en büyük blok " + String(sysHeapMaxAlloc() / 1024) + " KB");
+    sysLog("müzik", "bellek yetmedi: " + plMemText());
   }
   plGen++;
   return false;
 }
 
+static bool plFits() {
+  return plHeap8() >= PL_HELIX + 2048 && plHeap8Max() >= PL_HELIX_BLOCK + 256 && sysHeapFree() >= PL_HELIX + MEM_FLOOR;
+}
+
 // Yetmiyorsa ve bırakınca yetecekse: önce glif önbelleği (harfler SD'den okunur, biraz yavaşlar), sonra
 // büyük rakamların ara belleği (rakamlar doğrudan çizilir). Yetmeyecekse hiçbiri bırakılmaz.
-static bool plFreeUp(uint32_t need) {
-  uint32_t fr = sysHeapFree();
-  if (fr >= need) return true;
+static bool plFreeUp() {
+  if (plFits()) return true;
   uint32_t spb = sprOk ? SPR_W * SPR_H / 2 : 0;
-  if (fr + gcBytes() + spb < need) return false;
+  uint32_t short8 = PL_HELIX + 2048 > plHeap8() ? PL_HELIX + 2048 - plHeap8() : 0;
+  uint32_t shortI = PL_HELIX + MEM_FLOOR > sysHeapFree() ? PL_HELIX + MEM_FLOOR - sysHeapFree() : 0;
+  if (gcBytes() + spb < std::max(short8, shortI)) return false;
   uint32_t got = gcRelease();
-  if (sysHeapFree() < need && sprOk) {
+  if (!plFits() && sprOk) {
     spr.deleteSprite();
     sprOk = false;
     got += spb;
   }
   sysLog("bellek", "çalara yer açıldı: " + String(got / 1024) + " KB (glif önbelleği" + String(sprOk ? "" : ", ara bellek") + ")");
-  return sysHeapFree() >= need;
+  return plFits();
 }
 
 static bool plArm() {
-  if (plDec && plRb) return true;
-  if (!plDec) {
-    uint32_t need = plNeed(PL_RB_KB[2] * 1024);  // en küçük arabellekle
-    if (!plFreeUp(need)) return plMemFail(need);
-    if (sysHeapMaxAlloc() < PL_HELIX_BLOCK + 512) return plMemFail(need);
-    if (!plMp3) plMp3 = new (std::nothrow) libhelix::MP3DecoderHelix(plOnPcm);
-    if (!plMp3) return plMemFail(need);
-    plMp3->setMaxPCMSize(1152 * 2 * 2 + 8);  // en büyük çerçeve: 1152 örnek × 2 kanal (varsayılan 5 KB)
-    if (!plMp3->begin()) return plMemFail(need);
-    // Çözücü arayüzden (çekirdek görevi, öncelik 3) önce gelir: ağır bir ekran ses arabelleğini
-    // boşaltmasın. Arabellek doluyken uyur; her parçadan sonra da arayüze sıra verir.
-    TaskHandle_t dec = nullptr;
-    if (xTaskCreatePinnedToCore(plDecoderTask, "mp3", PL_DEC_STACK, nullptr, K_CORE_PRIO + 1, &dec, 1) != pdPASS || !dec) {
-      plMp3->end();
-      return plMemFail(need);
-    }
-    plDec = dec;
-    kAdopt("mp3", dec, K_CORE_PRIO + 1, 1, PL_DEC_STACK, "MP3 çözücü (SD → kulaklık)");
-  }
-  // Arabellek: kalan belleğe göre (açılacak MP3 dosyasına ve tabana yer kalsın). Sığmazsa çözücü ve görev
-  // kalır, bir sonraki çalışta yeniden denenir.
-  for (uint32_t kb : PL_RB_KB) {
-    uint32_t b = kb * 1024;
-    if (sysHeapFree() < b + PL_FILE + MEM_FLOOR || sysHeapMaxAlloc() < b + 512) continue;
-    plRb = (int16_t*)malloc(b);
-    if (plRb) {
-      plRbFrames = b / 4;
-      break;
-    }
-  }
-  if (!plRb) return plMemFail(PL_RB_KB[2] * 1024 + PL_FILE + MEM_FLOOR);
-  sysLog("bellek", "çalar hazır: arabellek " + String(plRbFrames * 4 / 1024) + " KB (" + String(plRbFrames * 1000 / 44100) +
-                       " ms), " + String(sysHeapFree() / 1024) + " KB boş, en büyük blok " + String(sysHeapMaxAlloc() / 1024) + " KB");
+  if (plHx) return true;
+  if (!plFreeUp()) return plMemFail();
+  xSemaphoreTake(plDecMtx, portMAX_DELAY);
+  plHx = MP3InitDecoder();
+  xSemaphoreGive(plDecMtx);
+  if (!plHx) return plMemFail();
+  sysLog("bellek", "çalar hazır: " + plMemText());
   return true;
 }
-static bool plReady() { return plDec && plRb; }
+static bool plReady() { return plHx != nullptr; }
 
 // ============================================================================
 // Komutlar (arayüzden ve kulaklık tuşlarından)
 // ============================================================================
-// Seçili şarkıyı çözücüye verir (çalar belleği yoksa ayırır)
+// Seçili şarkıyı açar (çalar belleği yoksa ayırır). Kulaklık bağlı değilse bağlanınca (plTick).
 static bool plCue() {
-  if (!plBtConnected()) return true;  // kulaklık bağlanınca (plTick)
+  if (!plBtConnected()) return true;
   if (!plArm()) {
     plWant = false;
     return false;
   }
   if (plErr.startsWith("Bellek yetmedi")) plErr = "";
-  plCmdStart = plCueStart;
-  plCmdOffset = plCueOff;
-  plFlush = true;
-  plCmdTrack = plCur;
   plCued = false;
+  plOpenTrack(plPath(plCur), plCueStart, plCueOff);  // açılamazsa nedeni plTick'te (plDecFail)
   return true;
 }
 
@@ -718,11 +724,9 @@ static void plPlay(int i, uint32_t offset = 0, bool start = true) {
   plCueOff = offset;
   plCued = true;
   plWant = start;
-  if (!plReady() || !start) {  // çözücü henüz bu şarkıda değil: süre ve konum sıfırdan
-    plBaseMs = 0;
-    plDurMs = 0;
-    plFrames = 0;
-  }
+  plBaseMs = 0;  // süre ve konum şarkı açılınca hesaplanır
+  plDurMs = 0;
+  plFrames = 0;
   if (start) plCue();
   plGen++;
 }
@@ -790,33 +794,23 @@ static void plLoadPrefs() {
   }
 }
 
-// Bluetooth: yalnız klasik kipte (BLE'nin denetleyici belleği yığına döner; Arduino ikili kipte açardı).
+// Bluetooth: Arduino'nun başlattığı gibi (ikili kip; fw-v89'da kulaklık bu kipte bağlandı). fw-v93'teki
+// "yalnız klasik kip" denemesi geri alındı: kazancı ~5 KB'tı, kartta doğrulanmadı.
 // Kayıtlıysa kulaklığa kendiliğinden bağlanır, değilse yakındakiler aranır (Kulaklık ekranı).
 static bool plBtStart() {
   if (!plBtMtx) plBtMtx = xSemaphoreCreateMutex();
-  if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_IDLE) {
-    esp_bt_controller_mem_release(ESP_BT_MODE_BLE);
-    esp_bt_controller_config_t cfg = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
-    cfg.mode = ESP_BT_MODE_CLASSIC_BT;
-    esp_err_t e = esp_bt_controller_init(&cfg);
-    if (e == ESP_OK) e = esp_bt_controller_enable(ESP_BT_MODE_CLASSIC_BT);
-    if (e != ESP_OK) {
-      plErr = "Bluetooth başlatılamadı (" + String((int)e) + ")";
-      sysLog("müzik", plErr);
-      return false;
-    }
-  }
+  if (!plDecMtx) plDecMtx = xSemaphoreCreateMutex();
   a2dp.set_local_name("DAXEN VANE");
   a2dp.set_ssid_callback(plOnFound);
   a2dp.set_auto_reconnect(!plSafe);
   a2dp.set_on_connection_state_changed(plOnState);
+  a2dp.set_on_audio_state_changed(plOnAudio);
   a2dp.set_avrc_passthru_command_callback(plOnAvrc);
   a2dp.start(plA2dpData);
   plA2dpOn = true;
   sysLog("müzik", String(plCount()) + " şarkı" + (plCapped ? " (sınıra ulaşıldı)" : "") + (plMem ? " (dizin bellekte)" : "") +
                       ", kulaklık: " + (plTarget.length() ? plTarget : String("seçilmedi")) + (plSafe ? " (güvenli açılış)" : ""));
-  sysLog("bellek", "Bluetooth başladı: " + String(sysHeapFree() / 1024) + " KB boş, en büyük blok " +
-                       String(sysHeapMaxAlloc() / 1024) + " KB");
+  sysLog("bellek", "Bluetooth başladı: " + plMemText());
   return true;
 }
 
@@ -835,13 +829,33 @@ static void plTick() {
     else if (k == 0x41) plSetVol(plVol + 5);
     else if (k == 0x42) plSetVol(plVol - 5);
   }
-  static bool wasConn = false;
+  static bool wasConn = false, wasAudio = false;
+  static uint32_t lastNudge = 0;
   bool conn = plBtConnected();
   if (conn != wasConn) {
     wasConn = conn;
-    sysLog("müzik", conn ? "kulaklık bağlandı: " + String(sysHeapFree() / 1024) + " KB boş, en büyük blok " +
-                               String(sysHeapMaxAlloc() / 1024) + " KB"
-                         : String("kulaklık ayrıldı"));
+    plConnAt = millis();
+    sysLog("müzik", conn ? "kulaklık bağlandı: " + plMemText() : String("kulaklık ayrıldı"));
+  }
+  bool au = conn && plAudio;
+  if (au != wasAudio) {
+    wasAudio = au;
+    sysLog("müzik", au ? String("ses akışı açıldı") : String("ses akışı kapandı"));
+    plGen++;
+  }
+  // Kütüphane ses akışını bağlandıktan sonraki ilk "kalp atışında" (10 sn içinde) açar. 15 sn'de açılmadıysa
+  // ve çalmak isteniyorsa akış yeniden istenir (bazı kulaklıklar ilk isteği geri çevirir ya da akışı askıya alır).
+  static bool wasStall = false;  // akış açık ama Bluetooth görevi ses istemiyor (ekranda ve günlükte görünsün)
+  bool stall = plPlaying && au && millis() - plPullAt > 3000;
+  if (stall != wasStall) {
+    wasStall = stall;
+    if (stall) sysLog("müzik", "ses akışı açık ama kulaklık ses istemiyor");
+    plGen++;
+  }
+  if (conn && plWant && !plAudio && millis() - plConnAt > 15000 && millis() - lastNudge > 10000) {
+    lastNudge = millis();
+    esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_START);
+    sysLog("müzik", "ses akışı açılmadı, yeniden istendi");
   }
   // Çözücüden gelen sorun
   uint8_t fail = plDecFail;
@@ -850,7 +864,7 @@ static void plTick() {
     if (fail == 1) {
       plWant = false;
       plErr = "Bellek yetmedi (MP3 çözücü)";
-      sysLog("müzik", plErr + ": " + String(sysHeapFree() / 1024) + " KB boş");
+      sysLog("müzik", plErr + ": " + plMemText());
     } else {
       plErr = (fail == 2 ? "Çözülemedi: " : "Açılamadı: ") + plTrackName(plCur);
       sysLog("müzik", plErr);
@@ -869,14 +883,14 @@ static void plTick() {
     if (plErr.startsWith("Çözülemedi") || plErr.startsWith("Açılamadı")) plErr = "";
     plGen++;
   }
-  if (plWant && plCued && conn && plCmdTrack < 0) plCue();  // çalmak istendi, kulaklık şimdi bağlandı
+  if (plWant && plCued && conn) plCue();  // çalmak istendi, kulaklık şimdi bağlandı
   // Çalma yalnızca kulaklık bağlıyken ilerler (kopunca durur, bağlanınca sürer)
   bool should = plWant && conn && plCur >= 0 && !plCued && plReady();
   if (should != plPlaying) {
     plPlaying = should;
     plGen++;
   }
-  if (plEnded && plCmdTrack < 0 && plRbUsed() == 0) {
+  if (plEnded && plWant) {  // şarkı bitti ya da açılamadı/çözülemedi: sıradaki
     plEnded = false;
     if (plRepeat == 2 && !plBadRun) plPlay(plCur);
     else {

@@ -13,9 +13,9 @@ static const char* const MJ_NAME[MJ_N] = {"Lua uygulaması", "web sunucusu (Akta
 // Şu an çalışan ağır işler (bit)
 static uint8_t memRunning() {
   uint8_t m = 0;
-#ifndef HOST
+#if !defined(HOST)
   if (kAlive(luaPid)) m |= 1 << MJ_LUA;
-#else
+#elif !defined(DX_MUSIC)
   if (LS) m |= 1 << MJ_LUA;  // önizlemede süreç yok, durum doğrudan
 #endif
   if (webRunning()) m |= 1 << MJ_WEB;

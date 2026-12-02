@@ -7,8 +7,8 @@ aynı belleğe sığmadığı için ikiye ayrıldı: her oturum yalnızca kendi 
 | | Araçlar | Müzik |
 | --- | --- | --- |
 | Yazılım | `src/main.cpp` | `src/music/music_main.cpp` (`DX_MUSIC`) |
-| Ortak | YKS (plan, kronometre, soru sayacı, odak), oyunlar, Notlar, Yapılacaklar, Saat, Hesap makinesi, Dosyalar, Fotoğraflar, Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Görevler, Ayarlar | aynı uygulamalar, aynı kod |
-| Yalnızca burada | Wi-Fi, bulut, hava durumu, Piyasa, Ağ araçları, Terminal, Infinity testleri, Lua uygulamaları ve Mağaza, dosya aktarımı, güncelleme | **Müzik**: SD karttaki MP3'ler Bluetooth kulaklığa |
+| Ortak | YKS (plan, kronometre, soru sayacı, odak), oyunlar, Notlar, Yapılacaklar, Saat, Ayarlar, Sistem bilgisi | aynı uygulamalar, aynı kod |
+| Yalnızca burada | Wi-Fi, bulut, hava durumu, Piyasa, Ağ araçları, Terminal, Infinity testleri, Lua uygulamaları ve Mağaza, dosya aktarımı, güncelleme; Hesap makinesi, Dosyalar, Fotoğraflar, Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Görevler, ekran görüntüsü | **Müzik**: SD karttaki MP3'ler Bluetooth kulaklığa |
 | Bluetooth | yok (belleği öteki işlere kalır) | klasik Bluetooth, yalnızca kulaklık |
 | Wi-Fi | var, kapatılabilir (Ayarlar → Wi-Fi, güç simgesi) | yok |
 | Ayarlar → Oturum | öteki oturumun ekranı | aynı |
@@ -23,8 +23,10 @@ geçince buluta gider. Saat Araçlar'dan sürer (yeniden başlatmada korunur).
   *Müzik* / *Araçlar* ekranında *Açılışta oturumu sor* kapatılır; o zaman hep son kullanılan açılır.
 - **Çalışırken:** Araçlar'da Uygulamalar → **Müzik**, Müzik'te Uygulamalar → **Araçlar** (Ayarlar →
   Oturum da aynı ekranı açar). Geçiş kartı yeniden başlatır (birkaç saniye).
-- Müzik oturumunda Wi-Fi'li bir uygulamanın yerine (ör. ana ekrandan hava durumu) "Araçlar" ekranı
-  açılır.
+- Müzik oturumu yalnızca dinlerken gerekenleri taşır: Müzik, YKS, Oyunlar, Notlar, Yapılacaklar,
+  Saat, Ayarlar (Uygulamalar tek sayfa). Ötekilerin yerine (ör. ana ekrandan hava durumu) "Araçlar"
+  ekranı açılır. Sistem menüsünde Bulut yerine şarkı sayısı (dokununca kitaplık), Görevler yerine
+  Sistem bilgisi durur.
 
 ## Müzik yazılımı nerede durur
 
@@ -67,8 +69,12 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   bağlanınca sürer. Uygulamadan çıkınca da çalar: ana ekranın sağ üstünde çalan şarkı görünür.
 - Kaldığın yer (şarkı ve konumu), ses düzeyi, karışık/tekrar ve kulaklık NVS'de (`muzik` alanı)
   saklanır; elektrik kesilirse en çok 30 sn'lik konum kaybolur. Açılışta kaldığın şarkının yalnızca
-  adı ve konumu yüklenir; çaların belleği kulaklık bağlıyken ilk çalışta ayrılır
+  adı ve konumu yüklenir; çözücünün belleği kulaklık bağlıyken ilk çalışta ayrılır
   ([bellek.md](bellek.md#müzik-oturumu)). Kulaklık bağlı değilken çala basılırsa bağlanınca başlar.
+- **Kulaklığa giden yol ekranda:** şarkı adının altındaki satır hangi adımda olunduğunu söyler:
+  "Bağlanıyor: …" (kulaklık bağlanmadı), "Ses akışı açılıyor: …" (bağlandı, ses kanalı açılmadı;
+  15 sn'de açılmazsa 10 sn'de bir yeniden istenir), "Kulaklık ses istemiyor: …" (kanal açık ama
+  ses istenmiyor), ya da kulaklığın adı (çalıyor). Her adım günlüğe de yazılır.
 - **Bellek yetmezse** çalmaz, nedenini Müzik ekranında söyler ("Bellek yetmedi: …"); çökmez.
 - **Çözülemeyen dosya** (MP3 değil ya da bozuk; 64 KB okunup ses çıkmazsa) atlanır, adı ekranda
   kalır; üst üste üç sorunlu dosyada çalma durur ("Şarkılar okunamıyor").
@@ -84,7 +90,11 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
 - Müzik oturumunda kartın saati Araçlar'dan gelir. Kart elektriksiz kaldıktan sonra Araçlar saati
   Wi-Fi'den alır (en çok 10 sn bekler), sonra müziğe geçer; Wi-Fi yoksa müzik oturumu saatsiz açılır.
 - Müzik yazılımı ayrı güncellenmez; Araçlar'la aynı sürümdür.
-- fw-v89 kartta denendi: müzik oturumu bir kez açıldı, kulaklık bağlandı, sonra dokunmatik yanıt
-  vermez oldu. Son şarkı kaydedildikten sonra her açılışta Bluetooth başlarken çöktü (bellek). Bellek
-  sırası ve çaların sınırları buna göre yeniden yazıldı ([bellek.md](bellek.md#müzik-oturumu)); yeni
-  sürüm bilgisayardaki testlerle ve derlemeyle denetlendi, kartta henüz denenmedi.
+- Kartta denenenler:
+  - fw-v89: müzik oturumu bir kez açıldı, kulaklık bağlandı, sonra dokunmatik yanıt vermez oldu. Son
+    şarkı kaydedildikten sonra her açılışta Bluetooth başlarken çöktü (bellek).
+  - fw-v93: çökmedi, ama ekranda "Bağlanıyor" kaldı, süre ilerlemedi, ses yok. Bu sürümde Bluetooth
+    denetleyicisi "yalnız klasik" kipte açılıyordu (kartta denenmemişti); geri alındı, fw-v89'daki
+    gibi Arduino'nun ikili kipi.
+  - Ardından çalar baştan yazıldı (ayrı görev ve arabellek yok, ~31 KB). Bilgisayardaki testlerle ve
+    derlemeyle denetlendi, kartta henüz denenmedi.

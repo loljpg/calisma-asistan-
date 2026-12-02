@@ -27,30 +27,36 @@
 // onların yerine "Araçlar" ekranı açılır (apps/session.h). Ayrıntı: docs/oturumlar.md.
 #include "apps/yks.h"
 #include "apps/settings.h"
+#ifndef DX_MUSIC
 #include "apps/files.h"
+#endif
 #include "apps/games.h"
 #ifndef DX_MUSIC
 #include "apps/transfer.h"
 #endif
 #include "apps/todo.h"
+#ifndef DX_MUSIC
 #include "apps/calc.h"
+#endif
 #include "apps/clock.h"
 #ifndef DX_MUSIC
 #include "apps/weather.h"
 #include "apps/market.h"  // döviz, altın, borsa, kripto, TEFAS fonları
 #endif
 #include "apps/notes.h"
+#ifndef DX_MUSIC  // müzik oturumu yalnızca dinlerken gerekenleri taşır (docs/oturumlar.md)
 #include "apps/photos.h"
 #include "apps/reader.h"
 #include "apps/draw.h"
 #include "apps/cards.h"
 #include "apps/light.h"
+#endif
 #ifndef DX_MUSIC
 #include "apps/lua.h"
 #include "apps/store.h"  // isteğe bağlı Lua uygulamaları (varlık paketinden)
 #endif
-#include "apps/taskman.h"
 #ifndef DX_MUSIC
+#include "apps/taskman.h"
 #include "apps/terminal.h"
 #include "apps/network.h"
 #include "apps/bench.h"  // CYD Infinity Engine: işlemci, ekran ve bellek kıyası

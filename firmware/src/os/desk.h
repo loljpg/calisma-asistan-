@@ -81,7 +81,7 @@ static void sysMenuDraw() {
 #else  // müzik oturumu: Wi-Fi yerine kulaklık
   bool c = plBtConnected();
   smTile(0, I_HEADPHONES, "Kulaklık", c ? plTarget : plTarget.length() ? String("bağlanıyor") : String("seçilmedi"), c);
-  smTile(3, I_CLOUD, "Bulut", "Araçlar'da", false);
+  smTile(3, I_NOTE, "Şarkılar", String(plCount()), plCount() > 0);  // dokununca kitaplık
 #endif
   smTile(1, DX_SEL(I_TERMINAL, I_HEADPHONES), "Oturum", SS_NAME[SS_SELF], false);
   smTile(2, I_SD, "SD kart", sdOk ? "takılı" : "yok", sdOk);
@@ -113,17 +113,19 @@ static void sysMenuDraw() {
   }
 
   // Kronometre satırı (dokununca YKS)
-  panel(6, SM_NOTE_Y, 266, 26, C_SURF, C_LINE);
+  panel(6, SM_NOTE_Y, DX_SEL(308, 266), 26, C_SURF, C_LINE);  // müzik oturumunda ekran görüntüsü yok
   uint32_t sw = swElapsedMs() / 1000;
   drawIcon(I_STOPWATCH, 12, SM_NOTE_Y + 5, 16, swRunning ? C_ACC : C_TEXT3, C_SURF);
   String n = sw ? (swDers.length() ? swDers : String("Kronometre")) + " · " + fmtMs(sw * 1000) + (swRunning ? "" : " (duraklatıldı)")
                 : String("Kronometre durmuş · YKS");
-  text(fit(n, F_XS, 232), 34, SM_NOTE_Y + 13, F_XS, sw ? C_TEXT : C_TEXT3, C_SURF, ML_DATUM);
-  panel(276, SM_NOTE_Y, 38, 26, C_SURF, C_LINE);  // ekran görüntüsü
+  text(fit(n, F_XS, DX_SEL(274, 232)), 34, SM_NOTE_Y + 13, F_XS, sw ? C_TEXT : C_TEXT3, C_SURF, ML_DATUM);
+#ifndef DX_MUSIC
+  panel(276, SM_NOTE_Y, 38, 26, C_SURF, C_LINE);  // ekran görüntüsü (Fotoğraflar'a)
   drawIcon(I_PHOTO, 287, SM_NOTE_Y + 5, 16, C_TEXT, C_SURF);
+#endif
 
   button(6, SM_BTN_Y, 84, 30, DX_SEL("Müzik", "Terminal"), B_NORMAL, I_NONE, C_BG);
-  button(96, SM_BTN_Y, 84, 30, "Görevler", B_NORMAL, I_NONE, C_BG);
+  button(96, SM_BTN_Y, 84, 30, DX_SEL("Sistem", "Görevler"), B_NORMAL, I_NONE, C_BG);
   button(186, SM_BTN_Y, 128, 30, "Yeniden başlat", B_NORMAL, I_NONE, C_BG);
 }
 
@@ -152,14 +154,16 @@ static void sysMenuTap(int x, int y) {
     if (col == 1) return appOpen(&APP_SESSION);
 #ifdef DX_MUSIC
     if (col == 0) return playerOpenBt();
-    if (col == 3) return appOpen(&APP_SESSION);
+    if (col == 3) return playerOpenLib();
 #endif
     settingsOpenPage(PAGE[col]);
   } else if (y >= SM_APP_Y + 8 && y < SM_APP_Y + 52 && deskRecent[col]) {
     appOpen(deskRecent[col]);
+#ifndef DX_MUSIC
   } else if (y >= SM_NOTE_Y && y < SM_NOTE_Y + 28 && x >= 274) {  // menü kapanır, ekran çizilir, sonra görüntü
     shellRedraw(true);
     shotAt = millis() + 400;
+#endif
   } else if (y >= SM_NOTE_Y && y < SM_NOTE_Y + 28) {
     openApp(AID_YKS);
   } else if (y >= SM_BTN_Y - 2) {
@@ -170,7 +174,7 @@ static void sysMenuTap(int x, int y) {
         if (c == 1) sysRestart();
       }, 1);
     } else {
-      openApp(i ? AID_TASKS : DX_SEL(AID_PLAYER, AID_TERMINAL));
+      openApp(i ? DX_SEL(AID_SYSINFO, AID_TASKS) : DX_SEL(AID_PLAYER, AID_TERMINAL));
     }
   } else {
     shellRedraw(true);

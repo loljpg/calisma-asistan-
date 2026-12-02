@@ -59,35 +59,43 @@ oturumunun ilk indirmesi çalışmaz. Kayıtlı ağlar silinmez; geri açmak da 
 ## Müzik oturumu
 
 Müzik oturumu ayrı bir yazılımdır ([oturumlar.md](oturumlar.md)): Wi-Fi, web sunucusu ve Lua
-yoktur; klasik Bluetooth (Bluedroid, A2DP) ile MP3 çözücü vardır. Yerel derlemede (ST7789, 01.12.2026)
-yazılım ~1,51 MB (yuvanın %77'si), durağan değişkenler 55 KB.
+yoktur; klasik Bluetooth (Bluedroid, A2DP) ile MP3 çözücü vardır, uygulamalardan yalnızca dinlerken
+gerekenler. Yerel derlemede (ST7789, 02.12.2026) yazılım ~1,44 MB (yuvanın %73'ü), durağan değişkenler
+59 KB (MP3 girişi ve çözülmüş çerçeve dahil).
 
-fw-v89'da kart müzik oturumunda Bluetooth başlarken çöküyordu (günlükte "çökme: görev BTU_TASK, …
-neden 29": Bluedroid bellek alamayınca boş göstericiye yazdı). Son çalınan şarkı kayıtlıyken çaların
-~70 KB'ı Bluetooth'tan önce ayrılıyordu. Başka bir projede ölçülen (esp32.com forumu): A2DP kaynağının başlaması ~86 KB,
-kulaklığın bağlanması ~12 KB daha. Bu yüzden sıra:
+Kartta yaşananlar: fw-v89'da son şarkı kayıtlıyken çaların ~70 KB'ı Bluetooth'tan önce ayrılıyordu;
+Bluetooth başlarken çöktü ("çökme: görev BTU_TASK, … neden 29": Bluedroid bellek alamayınca boş
+göstericiye yazdı). fw-v93'te sıra düzeldi, ama çalar (çözücü görevi, 16 KB arabellek, kitaplığın
+kendi tamponları; ~52 KB) ağırdı. Başka bir projede ölçülen (esp32.com forumu): A2DP kaynağının
+başlaması ~86 KB, kulaklığın bağlanması ~12 KB daha.
+
+Şimdi çaların ayrı görevi ve arabelleği yok: Bluetooth görevi ses istedikçe (~30 ms'de bir) MP3
+çerçevesi SD'den okunup orada çözülür. Sıra:
 
 1. Geçici işler (YKS planı, şarkı taraması) yapılır, belleği bırakılır.
-2. Bluetooth en çok boş bellekle başlar. Denetleyici yalnız klasik kipte açılır; BLE'ye ayrılan
-   denetleyici belleği yığına döner (Arduino ikili kipte açardı).
-3. Çalar belleği **kulaklık bağlıyken ilk çalışta** ayrılır, bırakılmaz. Bağlanmadan ayrılmaz:
+2. Bluetooth en çok boş bellekle başlar (Arduino'nun ikili kipi; fw-v93'teki "yalnız klasik kip"
+   denemesi geri alındı).
+3. Çözücünün belleği **kulaklık bağlıyken ilk çalışta** ayrılır, bırakılmaz. Bağlanmadan ayrılmaz:
    bağlanırken Bluetooth'a yer kalsın.
 
 | Ne | Boy | Not |
 | --- | --- | --- |
-| MP3 çözücü | ~31 KB (Helix ~24 KB, çerçeve 2 KB, PCM 4,5 KB) + 5 KB yığın | Çözücü görevi arayüzden önce gelir (öncelik 4); her 1 KB'tan sonra arayüze sıra verir |
-| Ses arabelleği | 16 KB (~93 ms), yetmezse 12 ya da 8 KB | Kalan belleğe göre |
+| MP3 çözücü (Helix) | ~24 KB, 8 parça (en büyüğü 8,5 KB) | İlk çalışta; her şarkıda sıfırlanır (aynı boylar hemen geri alınır) |
+| MP3 girişi ve çözülmüş çerçeve | 2,5 + 4,5 KB (durağan) | Bluetooth görevi kullanır; çözücü görevi ve halka arabellek yok |
 | Şarkı listesi | SD'deki dizinde (`/daxen/sys/muzik-liste.bin`), bellekte şarkı başına 4 bayt; 1 KB'a kadarsa yollar bellekte | Önce yollar hep bellekteydi: 600 şarkı ~40 KB |
-| Glif önbelleği | 8 KB + 2 KB dizin | Çalara yer yoksa bırakılır (harfler SD'den okunur) |
+| Glif önbelleği | 8 KB + 2 KB dizin | Çözücüye yer yoksa bırakılır (harfler SD'den okunur) |
 | Bluetooth (Bluedroid, A2DP) | yığından | Önce başlar; kayıtlıysa kulaklığa bağlanır, değilse yakındakiler aranır |
 
-Çalar en az **31 + 5 + 1 + 8 KB + 18 KB taban** (~63 KB) boş bellek ister. Yetmezse önce glif önbelleği,
-o da yetmezse büyük rakamların ara belleği bırakılır (bırakınca da yetmeyecekse hiçbirine
-dokunulmaz). Yine yetmezse çalmaz, ekranda ve günlükte söyler ("Bellek yetmedi: çalar ~N KB istiyor,
-M KB boş"). Çökmez. 18 KB taban çalarken Bluetooth'un anlık ayırmalarına kalır.
+Çözücü **24 KB ayrılabilir bellek ve 18 KB taban** ister. `ESP.getFreeHeap()` komut belleğini (IRAM,
+yalnız 32 bit erişim; müzik yazılımında ~12 KB) de sayar, çalar ondan ayıramaz; çalar karar verirken
+ayrılabilir belleğe bakar (`heap_caps_get_free_size(MALLOC_CAP_8BIT)`), taban her zamanki gibi
+`getFreeHeap` ile denetlenir. Yetmezse önce glif önbelleği, o da yetmezse büyük rakamların ara
+belleği bırakılır (bırakınca da yetmeyecekse hiçbirine dokunulmaz). Yine yetmezse çalmaz, ekranda ve
+günlükte söyler ("Bellek yetmedi: çalar 24 KB istiyor, M KB ayrılabilir"). Çökmez.
 
-Günlüğe yazılanlar: "bellek: Bluetooth başladı: …", "müzik: kulaklık bağlandı: …", "bellek: çalar
-hazır: arabellek … KB, … KB boş". Bu değerler kartta henüz ölçülmedi.
+Günlüğe yazılanlar: "bellek: Bluetooth başladı: …", "müzik: kulaklık bağlandı: …", "müzik: ses akışı
+açıldı", "bellek: çalar hazır: …" (her biri boş, ayrılabilir ve en büyük blok). Bu değerler kartta
+henüz ölçülmedi.
 
 Ağır iş sayılmayanlar (kendi yığını yok, kısa ve küçük):
 
