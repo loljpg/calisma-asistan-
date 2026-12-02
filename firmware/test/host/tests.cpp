@@ -1262,6 +1262,75 @@ static void testSoru() {
   yksTap(100, 140);
   CHECK(yksHist);
   CHECK(yksBack() && !yksHist);
+
+  group("YKS: deneme netleri");
+  {
+    uint8_t d = 0, y = 0;
+    CHECK(!dnParseDY("32 5", 40, d, y) && d == 32 && y == 5);
+    CHECK(!dnParseDY(" 15/3 ", 20, d, y) && d == 15 && y == 3);
+    CHECK(!dnParseDY("12", 20, d, y) && d == 12 && y == 0);
+    CHECK(!dnParseDY("", 20, d, y) && d == 0 && y == 0);
+    CHECK(dnParseDY("18 3", 20, d, y) && dnParseDY("1 2 3", 40, d, y) && dnParseDY("a", 40, d, y) && dnParseDY("1234", 80, d, y));
+    CHECK(dnFmt(294) == "73,5" && dnFmt(-5) == "-1,25" && dnFmt(160) == "40" && dnFmt(3) == "0,75" && dnFmt(0) == "0");
+    Deneme e;
+    CHECK(dnParseLine("2026-12-02;SOZ;20/2;8/1;5/0;9/2;10/0;11/1;6/0", e) && e.type == 3 && e.d[6] == 6 && e.y[3] == 2);
+    CHECK(dnLine(e) == "2026-12-02;SOZ;20/2;8/1;5/0;9/2;10/0;11/1;6/0");
+    CHECK(!dnParseLine("2026-12-02;TYT;41/0;1/1;1/1;1/1", e) && !dnParseLine("2026-12-02;XYZ;1/1", e) &&
+          !dnParseLine("2026-12-02;TYT;1/1;1/1", e) && !dnParseLine("bozuk", e));
+    int sum = 0;
+    for (int t = 0; t < DN_NTYPES; t++) sum += dnTotalQs(t);
+    CHECK(dnTotalQs(0) == 120 && dnTotalQs(1) == 80 && dnTotalQs(2) == 80 && dnTotalQs(3) == 80 && sum == 440);
+  }
+  SD.remove(DN_FILE);
+  dnType = 0;
+  yksTap(100, YKS_SUM_Y + 4 * YKS_SUM_ROW + 10);  // Özet → Denemeler
+  CHECK(yksDn && dnList.empty());
+  yksTap(100, DN_BTN_Y + 10);  // Deneme ekle: testler sırayla
+  CHECK(kbm.active && kbm.title.startsWith("TYT · Türkçe"));
+  typePin("32 5");
+  typePin("50 1");  // Sosyal 20 soru: aşıyor, yeniden sorulur
+  CHECK(kbm.active && kbm.title.indexOf("Sosyal") >= 0);
+  typePin("15/3");
+  typePin("30 6");
+  typePin("");  // Fen boş bırakıldı
+  CHECK(!kbm.active && dnList.size() == 1 && dnTotal4(dnList[0]) == 294 && dnList[0].date == todayStr());
+  CHECK(dnLast.startsWith("TYT 73,5 net"));
+  yksTap(100, DN_BTN_Y + 10);
+  typePin("35 2");
+  typePin("16 2");
+  typePin("33 4");
+  kbmFinish(false);  // vazgeçildi: kaydedilmez
+  CHECK(!kbm.active && dnList.size() == 1);
+  yksTap(100, DN_BTN_Y + 10);
+  for (const char* v : {"35 2", "16 2", "33 4", "14 2"}) typePin(v);
+  CHECK(dnList.size() == 2 && dnTotal4(dnList[1]) == 382);
+  shot("yks-denemeler");
+  yksTap(12 + 10, DN_CH_Y + DN_CH_H - 4);  // ilk çubuk seçilir
+  CHECK(dnSel == 0);
+  yksTap(260, DN_BTN_Y + 10);  // Sil
+  CHECK(ov.kind == OV_DIALOG);
+  {
+    auto cb = ov.cb;
+    ov = Overlay();
+    cb(1);
+  }
+  CHECK(dnList.size() == 1 && dnTotal4(dnList[0]) == 382 && [] {
+          File f = SD.open(DN_FILE);
+          String t = f ? f.readString() : String();
+          if (f) f.close();
+          return t;
+        }().indexOf("32/5") < 0);
+  {  // bozuk satır atlanır, öteki türler ayrı listelenir
+    File f = SD.open(DN_FILE, FILE_APPEND);
+    f.println("çöp satır");
+    f.println("2026-11-30;SAY;30/5;10/2;9/1;8/3");
+    f.close();
+  }
+  yksTap(12 + 1 * 59 + 20, HDR_H + 14);  // SAY
+  CHECK(dnType == 1 && dnList.size() == 1 && dnList[0].line == 2 && dnLast.startsWith("SAY"));
+  yksTap(12 + 3 * 59 + 20, HDR_H + 14);  // SÖZ: boş
+  CHECK(dnType == 3 && dnList.empty());
+  CHECK(yksBack() && !yksDn);
   // odak modu: oyunlar açılmaz, 3 saat sonra biter
   focusSet(true);
   appOpen(&APP_GAMES);

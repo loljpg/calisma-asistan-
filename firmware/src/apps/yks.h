@@ -8,6 +8,7 @@
 //  - Odak modu: telefondan gelen bildirim afişleri ve oyunlar kapanır; 3 saat sonra kendiliğinden biter.
 #include "../os/shell.h"
 #include "../core/soru.h"
+#include "../core/deneme.h"
 
 static uint8_t yksTab = 0;  // 0 Plan, 1 Sayaç, 2 Soru, 3 Özet
 static int yksFirst = 0;    // plan listesinde ilk görünen satır
@@ -15,6 +16,7 @@ static std::vector<Item> yksItems;
 static const int YKS_ROW_H = 42, YKS_ROWS = 5, YKS_NTABS = 4;
 static const char* const YKS_TABS[] = {"Plan", "Sayaç", "Soru", "Özet"};
 static bool yksHist = false;  // Özet içinde çalışma geçmişi açık
+static bool yksDn = false;    // Özet içinde denemeler açık
 
 // Süre: rakamlar F_LG, birimler F_SM (ör. 2 sa 5 dk)
 static int drawDuration(int x, int y, int min, uint16_t bg = C_BG) {
@@ -413,6 +415,193 @@ static void yksDrawHist() {
   text("çok", lx + 66, y + 24, F_XS, C_TEXT3, C_BG, ML_DATUM);
 }
 
+// --- Denemeler (Özet → Denemeler): deneme sonucunu testlere göre gir, türün son 10 denemesinin gidişi ---
+// Kayıt yalnızca SD kartta (core/deneme.h); telefona ve buluta gitmez.
+static uint8_t dnType = 0;
+static int dnSel = -1;               // seçili deneme (dnList'te; -1 en sonuncusu)
+static std::vector<Deneme> dnList;   // seçili türün son DN_KEEP denemesi, eskiden yeniye
+static String dnLast;                // Özet satırı: en son girilen deneme
+static bool dnLastOk = false;
+static Deneme dnDraft;
+static const int YKS_SUM_Y = 100, YKS_SUM_ROW = 23, YKS_SUM_N = 6;
+static const int DN_BTN_Y = HDR_H + 34, DN_CH_Y = HDR_H + 66, DN_CH_H = 50, DN_INFO_Y = HDR_H + 122;
+
+static void dnLoad() {
+  dnList.clear();
+  dnLast = "—";
+  dnLastOk = true;
+  File f = sdOk ? SD.open(DN_FILE, FILE_READ) : File();
+  if (!f) return;
+  Deneme e, last;
+  bool have = false;
+  for (int line = 0; f.available(); line++) {
+    String l = f.readStringUntil('\n');
+    l.trim();
+    if (!l.length() || !dnParseLine(l, e)) continue;
+    e.line = line;
+    last = e;
+    have = true;
+    if (e.type != dnType) continue;
+    dnList.push_back(e);
+    if ((int)dnList.size() > DN_KEEP) dnList.erase(dnList.begin());
+  }
+  f.close();
+  if (have) dnLast = String(DN_TYPES[last.type].label) + " " + dnFmt(dnTotal4(last)) + " net · " + dnShortDate(last.date);
+}
+static String dnLastLine() {
+  if (!dnLastOk) dnLoad();
+  return dnLast;
+}
+static bool dnAppend(const Deneme& e) {
+  if (!sdOk) return false;
+  if (!SD.exists("/daxen/yks")) {
+    if (!SD.exists("/daxen")) SD.mkdir("/daxen");
+    SD.mkdir("/daxen/yks");
+  }
+  File f = SD.open(DN_FILE, FILE_APPEND);
+  if (!f) return false;
+  f.println(dnLine(e));
+  f.close();
+  return true;
+}
+static bool dnRemove(int line) {
+  File f = sdOk ? SD.open(DN_FILE, FILE_READ) : File();
+  if (!f) return false;
+  std::vector<String> keep;
+  for (int i = 0; f.available(); i++) {
+    String l = f.readStringUntil('\n');
+    l.trim();
+    if (i != line && l.length()) keep.push_back(l);
+  }
+  f.close();
+  File w = SD.open(DN_FILE, FILE_WRITE);
+  if (!w) return false;
+  for (auto& l : keep) w.println(l);
+  w.close();
+  return true;
+}
+
+static void dnDraw() {
+  fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+  const char* labels[DN_NTYPES];
+  for (int i = 0; i < DN_NTYPES; i++) labels[i] = DN_TYPES[i].label;
+  segmented(12, HDR_H + 4, 296, 24, labels, DN_NTYPES, dnType);
+  if (!sdOk) {
+    emptyState(HDR_H + 30, SCR_H - HDR_H - 30, I_SD, "SD kart gerekli", "Denemeler kartın SD kaydında tutulur.");
+    return;
+  }
+  button(12, DN_BTN_Y, dnList.empty() ? 296 : 204, 26, "Deneme ekle", B_PRIMARY, I_PLUS);
+  if (dnList.empty()) {
+    emptyState(DN_CH_Y, SCR_H - DN_CH_Y, I_CHART, String(DN_TYPES[dnType].label) + " denemesi yok",
+               "Sonucu testlere göre gir: doğru ve yanlış. Net, 4 yanlış 1 doğruyu götürerek hesaplanır.");
+    return;
+  }
+  button(224, DN_BTN_Y, 84, 26, "Sil", B_NORMAL, I_TRASH);
+  // Gidiş: son 10 denemenin toplam neti (soldan sağa eskiden yeniye); dokunulan seçilir
+  int n = dnList.size(), sel = dnSel < 0 || dnSel >= n ? n - 1 : dnSel, max4 = 4 * dnTotalQs(dnType);
+  const int bw = 296 / DN_KEEP;
+  hline(12, DN_CH_Y + DN_CH_H, 296);
+  for (int i = 0; i < n; i++) {
+    int v = std::max(0, dnTotal4(dnList[i])), h = std::max(2, v * DN_CH_H / std::max(1, max4));
+    int x = 12 + i * bw;
+    tft.fillRect(x + 3, DN_CH_Y + DN_CH_H - h, bw - 6, h, i == sel ? C_ACC : mix565(C_BG, C_ACC, 0.35f));
+  }
+  // Seçilen deneme: tarih, toplam, ortalamaya göre fark; testler iki sütun
+  const Deneme& e = dnList[sel];
+  int avg4 = 0;
+  for (auto& x : dnList) avg4 += dnTotal4(x);
+  avg4 /= n;
+  int diff = dnTotal4(e) - avg4;
+  text(dnShortDate(e.date) + " · " + dnFmt(dnTotal4(e)) + " net", 12, DN_INFO_Y, F_SM, C_TEXT, C_BG);
+  if (n > 1)
+    text("ort. " + dnFmt(avg4) + " (" + (diff >= 0 ? "+" : "") + dnFmt(diff) + ")", 308, DN_INFO_Y + 2, F_XS,
+         diff >= 0 ? C_ACC : C_TEXT2, C_BG, TR_DATUM);
+  const DnType& t = DN_TYPES[dnType];
+  for (int i = 0; i < t.n; i++) {
+    int x = i % 2 ? 164 : 12, y = DN_INFO_Y + 20 + (i / 2) * 16;  // SÖZ: 7 test, 4 satır
+    text(t.names[i], x, y, F_XS, C_TEXT2, C_BG);
+    text(dnFmt(dnNet4(e, i)) + " / " + String(t.qs[i]), x + 144, y, F_XS, C_TEXT, C_BG, TR_DATUM);
+  }
+}
+
+static void dnAsk(int k);
+static void dnSaveDraft() {
+  dnDraft.date = todayStr();
+  if (!dnAppend(dnDraft)) {
+    toast("SD karta yazılamadı");
+    return;
+  }
+  dnSel = -1;
+  dnLoad();
+  toast(String(DN_TYPES[dnDraft.type].label) + ": " + dnFmt(dnTotal4(dnDraft)) + " net kaydedildi");
+  if (yksTab == 3 && yksDn) dnDraw();
+}
+// Testleri sırayla sorar ("doğru yanlış"); iptal edilirse hiçbir şey kaydedilmez
+static void dnAsk(int k) {
+  const DnType& t = DN_TYPES[dnDraft.type];
+  if (k >= t.n) {
+    dnSaveDraft();
+    return;
+  }
+  textInput(String(t.label) + " · " + t.names[k] + " (" + String(t.qs[k]) + " soru)", "", [k](const String& v) {
+    const DnType& t = DN_TYPES[dnDraft.type];
+    uint8_t d, y;
+    const char* err = dnParseDY(v, t.qs[k], d, y);
+    if (err) {
+      toast(err);
+      dnAsk(k);  // aynı test yeniden
+      return;
+    }
+    dnDraft.d[k] = d;
+    dnDraft.y[k] = y;
+    dnAsk(k + 1);
+  }, false, 7, "doğru yanlış · ör. 32 5");
+}
+static void dnStartAdd() {
+  if (!timeOk()) {
+    toast("Denemenin tarihi için önce saati ayarla");
+    clkAskSet();
+    return;
+  }
+  dnDraft = Deneme();
+  dnDraft.type = dnType;
+  dnAsk(0);
+}
+static void dnTap(int x, int y) {
+  if (y >= HDR_H && y < HDR_H + 30) {
+    dnType = segmentedHit(x, 12, 296, DN_NTYPES);
+    dnSel = -1;
+    dnLoad();
+    dnDraw();
+    return;
+  }
+  if (!sdOk) return;
+  if (y >= DN_BTN_Y && y < DN_BTN_Y + 26) {
+    if (dnList.empty() || x < 214) {
+      dnStartAdd();
+    } else {
+      int n = dnList.size(), sel = dnSel < 0 || dnSel >= n ? n - 1 : dnSel;
+      int line = dnList[sel].line;
+      dialog("Deneme silinsin mi?", dnShortDate(dnList[sel].date) + " · " + dnFmt(dnTotal4(dnList[sel])) + " net", {"Vazgeç", "Sil"},
+             [line](int c) {
+               if (c != 1) return;
+               toast(dnRemove(line) ? "Silindi" : "Silinemedi");
+               dnSel = -1;
+               dnLoad();
+               if (yksTab == 3 && yksDn) dnDraw();
+             });
+    }
+    return;
+  }
+  if (y >= DN_CH_Y && y < DN_CH_Y + DN_CH_H + 4 && !dnList.empty()) {
+    int i = (x - 12) / (296 / DN_KEEP);
+    if (i >= 0 && i < (int)dnList.size()) {
+      dnSel = i;
+      dnDraw();
+    }
+  }
+}
+
 // --- Özet ---
 static void yksDrawSummary() {
   fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
@@ -444,18 +633,19 @@ static void yksDrawSummary() {
       {I_FLAME, "Çalışma serisi", v.streak > 0 ? String(v.streak) + " gün" : String("—")},
       {I_LIST, "Oturumlar", today ? String(done) + " / " + String(items.size()) + " tamam" : String("Plan yok")},
       {I_CHECK, "Soru", String(sq.last[0]) + " / " + String(sq.goal)},
+      {I_CHART, "Denemeler", dnLastLine()},
       {I_REFRESH, "Eşitleme", q ? conn + " · " + String(q) + " bekliyor" : conn},
   };
-  for (int i = 0; i < 5; i++) {
-    int y = 102 + i * 27;
+  for (int i = 0; i < YKS_SUM_N; i++) {
+    int y = YKS_SUM_Y + i * YKS_SUM_ROW;
     hline(12, y, 296);
-    drawIcon(rows[i].icon, 12, y + 5, 16, rows[i].icon == I_FLAME && v.streak > 0 ? C_ACC : C_TEXT2, C_BG);
-    text(rows[i].k, 40, y + 14, F_SM, C_TEXT, C_BG, ML_DATUM);
-    if (i == 1) {  // dokununca çalışma geçmişi
-      text(fit(rows[i].val, F_SM, 130), 290, y + 14, F_SM, C_TEXT2, C_BG, MR_DATUM);
-      drawIcon(I_RIGHT, 294, y + 7, 12, C_TEXT3, C_BG);
+    drawIcon(rows[i].icon, 12, y + 4, 16, rows[i].icon == I_FLAME && v.streak > 0 ? C_ACC : C_TEXT2, C_BG);
+    text(rows[i].k, 40, y + 12, F_SM, C_TEXT, C_BG, ML_DATUM);
+    if (i == 1 || i == 4) {  // dokununca çalışma geçmişi / denemeler
+      text(fit(rows[i].val, F_SM, 150), 290, y + 12, F_SM, C_TEXT2, C_BG, MR_DATUM);
+      drawIcon(I_RIGHT, 294, y + 6, 12, C_TEXT3, C_BG);
     } else {
-      text(fit(rows[i].val, F_SM, 150), 308, y + 14, F_SM, C_TEXT2, C_BG, MR_DATUM);
+      text(fit(rows[i].val, F_SM, 150), 308, y + 12, F_SM, C_TEXT2, C_BG, MR_DATUM);
     }
   }
 }
@@ -472,6 +662,7 @@ static void yksDraw(bool full) {
   else if (yksTab == 1) yksDrawTimer();
   else if (yksTab == 2) yksDrawSoru();
   else if (yksHist) yksDrawHist();
+  else if (yksDn) dnDraw();
   else yksDrawSummary();
 }
 
@@ -483,7 +674,7 @@ static void yksSetTab(int t) {
     if (d >= 0) sqDers = d;
   }
   yksTab = t;
-  yksHist = sqPick = false;
+  yksHist = yksDn = sqPick = false;
   yksDraw(true);
 }
 
@@ -527,11 +718,22 @@ static void yksTap(int x, int y) {
     return;
   }
   if (yksTab == 3) {
-    if (!yksHist && y >= 129 && y < 156) {  // Çalışma serisi satırı
+    if (yksDn) {
+      dnTap(x, y);
+      return;
+    }
+    if (yksHist || y < YKS_SUM_Y) return;
+    int r = (y - YKS_SUM_Y) / YKS_SUM_ROW;
+    if (r == 1) {  // Çalışma serisi satırı
       yksHist = true;
       yksDrawHist();
-    } else if (!yksHist && y >= 183 && y < 210) {  // Soru satırı
+    } else if (r == 3) {  // Soru satırı
       yksSetTab(2);
+    } else if (r == 4) {  // Denemeler
+      yksDn = true;
+      dnSel = -1;
+      dnLoad();
+      dnDraw();
     }
     return;
   }
@@ -605,16 +807,19 @@ static void yksTick() {
 
 static void yksOpen() {
   if (swRunning || swElapsedMs() > 0) yksTab = 1;
-  yksHist = sqPick = false;
+  yksHist = yksDn = sqPick = false;
+  dnLastOk = false;  // Özet'teki son deneme satırı yeniden okunur
 }
 static void yksClose() {
   sqFlush();
   yksItems.clear();
   yksItems.shrink_to_fit();
+  dnList.clear();
+  dnList.shrink_to_fit();
 }
-static bool yksBack() {  // geçmiş ya da ders seçimi açıksa önce o kapanır
-  if (yksHist || sqPick) {
-    yksHist = sqPick = false;
+static bool yksBack() {  // geçmiş, denemeler ya da ders seçimi açıksa önce o kapanır
+  if (yksHist || yksDn || sqPick) {
+    yksHist = yksDn = sqPick = false;
     yksDraw(false);
     return true;
   }
