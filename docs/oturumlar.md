@@ -96,5 +96,9 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   - fw-v93: çökmedi, ama ekranda "Bağlanıyor" kaldı, süre ilerlemedi, ses yok. Bu sürümde Bluetooth
     denetleyicisi "yalnız klasik" kipte açılıyordu (kartta denenmemişti); geri alındı, fw-v89'daki
     gibi Arduino'nun ikili kipi.
-  - Ardından çalar baştan yazıldı (ayrı görev ve arabellek yok, ~31 KB). Bilgisayardaki testlerle ve
-    derlemeyle denetlendi, kartta henüz denenmedi.
+  - fw-v95: çalar baştan yazıldı (ayrı görev ve arabellek yok, ~31 KB). Kartta açıldı, bağlandı,
+    çaldı; öteki uygulamalar çalarken sorunsuzdu. İlk şarkı ~2 sn'de bir takıldı ve 2:02'de kesildi,
+    ikinci şarkı temiz geldi.
+  - Ardından: kitaplık, kulaklık kendisi bağlandığında (kulaklık açılınca son kaynağına bağlanır)
+    kulaklık aramayı sürdürüyordu; arama radyoyu sesle bölüşüyordu. Bağlanınca arama durur
+    (`PlSource`, music/player.h). Kartta henüz denenmedi.

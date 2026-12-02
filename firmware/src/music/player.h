@@ -297,7 +297,45 @@ static uint32_t plReadId3(File& f, String& title, String& artist) {
 // okunup çözülür (çerçeve başına ~5 ms, 26 ms'lik ses). Arayüz şarkıyı plDecMtx altında açar ya da
 // değiştirir; Bluetooth görevi kilidi o an alamazsa sessizlik verir (beklemez).
 // ============================================================================
+// Kitaplığın (ESP32-A2DP 1.8.12) bir açığı kapatılır. Kulaklık kendisi bağlanırsa (açılınca son
+// kaynağına bağlanır) ve kitaplık o sırada kulaklık arıyorsa, durum makinesi bağlantıyı yok sayıyordu:
+// arama 12,8 sn'de bir yeniden başlıyor, radyo arama ile ses arasında bölünüyordu. fw-v95'te kartta ilk
+// şarkı ~2 sn'de bir takıldı, 2:02'de kesildi; sonraki şarkı temizdi. Şimdi bağlanınca arama durur,
+// durum "bağlı"ya geçer (ses akışını kitaplık açar), bağlıyken arama sonucu ve yeniden arama yok sayılır.
+#ifndef HOST
+class PlSource : public BluetoothA2DPSource {
+ public:
+  bool plLinked() const { return connection_state == ESP_A2D_CONNECTION_STATE_CONNECTED; }
+
+ protected:
+  void app_gap_callback(esp_bt_gap_cb_event_t ev, esp_bt_gap_cb_param_t* p) override {
+    if (plLinked()) {
+      if (ev == ESP_BT_GAP_DISC_RES_EVT) return;
+      if (ev == ESP_BT_GAP_DISC_STATE_CHANGED_EVT && p->disc_st_chg.state == ESP_BT_GAP_DISCOVERY_STOPPED) {
+        discovery_active = false;  // kitaplık burada aramayı yeniden başlatırdı
+        return;
+      }
+    }
+    BluetoothA2DPSource::app_gap_callback(ev, p);
+  }
+  void bt_app_av_sm_hdlr(uint16_t event, void* param) override {
+    auto* a = (esp_a2d_cb_param_t*)param;
+    bool lost = s_a2d_state == APP_AV_STATE_DISCOVERING || s_a2d_state == APP_AV_STATE_DISCOVERED ||
+                s_a2d_state == APP_AV_STATE_UNCONNECTED;
+    BluetoothA2DPSource::bt_app_av_sm_hdlr(event, param);
+    if (lost && event == ESP_A2D_CONNECTION_STATE_EVT && a && a->conn_stat.state == ESP_A2D_CONNECTION_STATE_CONNECTED) {
+      s_a2d_state = APP_AV_STATE_CONNECTED;
+      s_media_state = 0;  // boşta: bir sonraki kalp atışında (10 sn içinde) ses akışı istenir
+      memcpy(peer_bd_addr, a->conn_stat.remote_bda, ESP_BD_ADDR_LEN);
+      set_last_connection(peer_bd_addr);  // sonraki açılışta doğrudan buna bağlanır
+      if (discovery_active) esp_bt_gap_cancel_discovery();
+    }
+  }
+};
+static PlSource a2dp;
+#else
 static BluetoothA2DPSource a2dp;
+#endif
 static bool plA2dpOn = false;
 static HMP3Decoder plHx = nullptr;  // Helix (~24 KB): ilk çalışta ayrılır, bırakılmaz
 static SemaphoreHandle_t plDecMtx = nullptr;
@@ -510,7 +548,7 @@ static bool plOnFound(const char* ssid, esp_bd_addr_t, int rssi) {
     plFound.push_back({String(ssid), rssi});
     plBtGen++;
   }
-  bool pick = plTargetC[0] && !strcmp(ssid, plTargetC);  // true: bu cihaza bağlan
+  bool pick = plTargetC[0] && !strcmp(ssid, plTargetC) && !a2dp.is_connected();  // true: bu cihaza bağlan
   xSemaphoreGive(plBtMtx);
   return pick;
 }

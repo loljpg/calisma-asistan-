@@ -378,9 +378,12 @@ static void testSafeBoot() {
   plRestore();
   CHECK(plCur == cur);  // son şarkı yüklenmedi
   esp_bd_addr_t ad = {};
+  a2dp.conn = false;
   CHECK(!a2dp.ssidCb("Sony WH-1000XM4", ad, -50));  // bulununca bağlanılmaz
   plBtPick("Sony WH-1000XM4");                      // kullanıcı seçince bağlanır
   CHECK(!plSafe && a2dp.ssidCb("Sony WH-1000XM4", ad, -50) && plErr == "");
+  a2dp.conn = true;  // bağlıyken arama sonucu yeniden bağlanmaya yol açmaz (akış kesilmesin)
+  CHECK(!a2dp.ssidCb("Sony WH-1000XM4", ad, -50));
   {
     Lock lk;
     prefs.begin("muzik", true);
