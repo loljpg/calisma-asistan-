@@ -426,7 +426,29 @@ static Deneme dnDraft;
 static const int YKS_SUM_Y = 100, YKS_SUM_ROW = 23, YKS_SUM_N = 6;
 static const int DN_BTN_Y = HDR_H + 34, DN_CH_Y = HDR_H + 66, DN_CH_H = 50, DN_INFO_Y = HDR_H + 122;
 
+// Mağaza'daki Lua uygulamasının kayıtları, yerleşik kayıt yokken bir kez aktarılır (Lua dosyası kalır)
+static void dnImportLua() {
+  if (!sdOk || SD.exists(DN_FILE) || !SD.exists(DN_LUA_FILE)) return;
+  File f = SD.open(DN_LUA_FILE, FILE_READ);
+  if (!f) return;
+  std::vector<String> out;
+  Deneme e;
+  while (f.available() && out.size() < 500) {
+    String l = f.readStringUntil('\n');
+    l.trim();
+    if (dnParseLine(l, e)) out.push_back(dnLine(e));
+  }
+  f.close();
+  if (out.empty()) return;
+  if (!SD.exists("/daxen/yks")) SD.mkdir("/daxen/yks");
+  File w = SD.open(DN_FILE, FILE_WRITE);
+  if (!w) return;
+  for (auto& l : out) w.println(l);
+  w.close();
+  sysLog("yks", "denemeler: Mağaza uygulamasından " + String(out.size()) + " kayıt aktarıldı");
+}
 static void dnLoad() {
+  dnImportLua();
   dnList.clear();
   dnLast = "—";
   dnLastOk = true;

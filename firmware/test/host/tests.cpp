@@ -1281,6 +1281,20 @@ static void testSoru() {
     for (int t = 0; t < DN_NTYPES; t++) sum += dnTotalQs(t);
     CHECK(dnTotalQs(0) == 120 && dnTotalQs(1) == 80 && dnTotalQs(2) == 80 && dnTotalQs(3) == 80 && sum == 440);
   }
+  {  // Mağaza'daki Lua uygulamasının kayıtları bir kez aktarılır, Lua dosyası kalır
+    SD.remove(DN_FILE);
+    for (const char* d : {"/daxen/uygulamalar", "/daxen/uygulamalar/veri", "/daxen/uygulamalar/veri/deneme"}) SD.mkdir(d);
+    File f = SD.open(DN_LUA_FILE, FILE_WRITE);
+    f.print("2026-11-01;TYT;30,4;12,2;25,5;10,3\n2026-11-08;AYT;20,6;7,2;6,1;8,2\nbozuk\n");
+    f.close();
+    dnType = 1;
+    dnLoad();
+    CHECK(SD.exists(DN_FILE) && SD.exists(DN_LUA_FILE) && dnList.size() == 1 && dnTotal4(dnList[0]) == 4 * 41 - 11);
+    dnType = 0;
+    dnLoad();
+    CHECK(dnList.size() == 1 && dnList[0].date == "2026-11-01" && dnTotal4(dnList[0]) == 4 * 77 - 14);
+    SD.remove(DN_LUA_FILE);
+  }
   SD.remove(DN_FILE);
   dnType = 0;
   yksTap(100, YKS_SUM_Y + 4 * YKS_SUM_ROW + 10);  // Özet → Denemeler

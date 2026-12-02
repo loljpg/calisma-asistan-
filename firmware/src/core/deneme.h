@@ -8,6 +8,9 @@
 #include <vector>
 
 #define DN_FILE "/daxen/yks/denemeler.txt"
+// Mağaza'daki Lua "Deneme" uygulamasının kaydı ("tarih;TYT|AYT;d,y;…"; AYT sayısal düzende). İlk açılışta
+// buradan bir kez aktarılır, dosyaya dokunulmaz.
+#define DN_LUA_FILE "/daxen/uygulamalar/veri/deneme/denemeler.txt"
 static const int DN_MAX_TESTS = 7, DN_KEEP = 10;
 
 struct DnType {
@@ -84,7 +87,7 @@ static const char* dnParseDY(const String& in, int qs, uint8_t& d, uint8_t& y) {
 static int dnTypeOf(const String& id) {
   for (int i = 0; i < DN_NTYPES; i++)
     if (id == DN_TYPES[i].id) return i;
-  return -1;
+  return id == "AYT" ? 1 : -1;  // Lua uygulamasının AYT'si: Matematik, Fizik, Kimya, Biyoloji
 }
 static String dnLine(const Deneme& e) {
   String s = e.date + ";" + DN_TYPES[e.type].id;
@@ -107,6 +110,7 @@ static bool dnParseLine(const String& l, Deneme& e) {
     if (end < 0) end = l.length();
     String f = l.substring(pos, end);
     int sl = f.indexOf('/');
+    if (sl < 0) sl = f.indexOf(',');  // Lua uygulamasının biçimi
     if (sl <= 0) return false;
     long d = f.substring(0, sl).toInt(), y = f.substring(sl + 1).toInt();
     if (d < 0 || y < 0 || d + y > DN_TYPES[t].qs[i]) return false;

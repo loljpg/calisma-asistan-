@@ -67,6 +67,9 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
 - **Çalma:** çal/duraklat, önceki/sonraki, karışık, tekrar (liste / tek şarkı), ses düzeyi.
   İlerleme çizgisine dokununca şarkı içinde sarılır. Değişken bit hızlı (VBR) dosyalarda süre ve sarma
   dosyanın Xing/VBRI etiketinden (yoksa ilk çerçevenin bit hızından tahmin).
+- **Atla:** kitaplıkta ızgara simgesi: harf ızgarası (Türk alfabesi; şarkısı olmayan harf soluk) ya da,
+  birden çok klasör varsa, Klasör sekmesi. Favorilerde de harfe göre çalışır. Harfler ve klasör
+  başları taramada çıkarılır (şarkı başına 1 bayt), çalmaya dokunmaz.
 - **Favoriler:** çalan şarkının kapağına dokun (ya da ••• → Favorilere ekle). Kitaplıkta kalp simgesi
   yalnızca favorileri gösterir; oradan seçilince sıradaki ve karışık da favorilerden. SD'de
   `/daxen/sys/muzik-favori.txt` (yollar).
@@ -91,13 +94,17 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   60 sn dolmadan) sonraki açılışta kayıtlı kulaklığa kendiliğinden bağlanılmaz ve son şarkı
   yüklenmez. Ekranda "Önceki açılış yarıda kaldı: kulaklığı listeden seç" yazar; kulaklık listeden
   seçilince bağlanır. 60 sn sorunsuz çalışınca ya da Araçlar'a düzgün geçince sayaç sıfırlanır.
-- Kartın hoparlörü (SPEAK) kullanılmaz.
+- Müzik kartın hoparlöründen (SPEAK) çalmaz. Sokete hoparlör takılıp Ayarlar → Ekran → Hoparlör'den
+  açıldıysa yalnızca alarm, sayaç ve mola bipi ([donanim.md](donanim.md#hoparlör-speak-soketi)).
 
 ## Sınırlar
 
 - Müzik oturumunda Wi-Fi, bulut, hava durumu ve Piyasa yoktur.
 - Müzik oturumunda kartın saati Araçlar'dan gelir. Kart elektriksiz kaldıktan sonra Araçlar saati
   Wi-Fi'den alır (en çok 10 sn bekler), sonra müziğe geçer; Wi-Fi yoksa müzik oturumu saatsiz açılır.
+  Saat iki oturumda da elle ayarlanabilir (Ayarlar → Sistem → Saat, ya da "Saat yok" yazısına dokun).
+  DS3231 pilli saat takılıysa elektrik kesintisinden sonra da saat bilinir, beklenmez
+  ([donanim.md](donanim.md#ds3231-pilli-saat)).
 - Müzik yazılımı ayrı güncellenmez; Araçlar'la aynı sürümdür.
 - Kartta denenenler:
   - fw-v89: müzik oturumu bir kez açıldı, kulaklık bağlandı, sonra dokunmatik yanıt vermez oldu. Son

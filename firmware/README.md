@@ -42,10 +42,10 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 
 | Uygulama | Ne yapar |
 | --- | --- |
-| **YKS** | Plan (dokun: tamamlandı, basılı tut: başlat / ertele), Sayaç (Pomodoro ve odak modu dahil, telefondaki sayaçla ortak), Soru (günlük çözülen soru, derse göre, hedef, son 14 gün), Özet (Çalışma serisi → son 12 haftanın ısı haritası) |
+| **YKS** | Plan (dokun: tamamlandı, basılı tut: başlat / ertele), Sayaç (Pomodoro ve odak modu dahil, telefondaki sayaçla ortak), Soru (günlük çözülen soru, derse göre, hedef, son 14 gün), Özet (Çalışma serisi → son 12 haftanın ısı haritası; Denemeler → TYT, AYT SAY/EA/SÖZ ve YDT deneme netleri: testlere göre doğru/yanlış, son 10 denemenin gidişi, ortalamaya göre fark; SD'de `/daxen/yks/denemeler.txt`, Mağaza'daki Deneme uygulamasının kayıtları bir kez aktarılır) |
 | **Notlar** | Klavyeyle metin notu ve parmakla el yazısı notu (`/daxen/notlar`) |
 | **Dosyalar** | SD kart: aç, yeniden adlandır, kopyala, kes, yapıştır, sil, klasör oluştur |
-| **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı), Bulut hesabı, Depolama, Güncelleme, Sistem |
+| **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı, hoparlör), Bulut hesabı, Depolama, Güncelleme, Sistem |
 | **Müzik** | Araçlar'da müzik oturumuna geçiş ekranı; müzik oturumunda SD'den Bluetooth kulaklığa çalar ([docs/oturumlar.md](../docs/oturumlar.md)) |
 | **Hesap Mak.** | Bilimsel hesap makinesi: işlem önceliği, parantez, trigonometri (derece/radyan), Ans |
 | **Saat** | Alarm (günler, erteleme), geri sayım, kronometre (turlar), dünya saatleri |
@@ -60,7 +60,7 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Işık ölçer** | Ortam ışığı ve 1 dakikalık grafik |
 | **Mağaza** | Yazılımla gelen isteğe bağlı Lua uygulamaları (Deneme: net hesabı ve gelişim grafiği; Nefes: yönlendirmeli nefes; Mayın Tarlası; Pong). Varlık paketinde durur, flash'ta yer tutmaz; Kur / Güncelle, basılı tut: kaldır |
 | **Aktarım** | Tarayıcıdan SD karta dosya yükleme ve indirme (aynı Wi-Fi ağında, ekrandaki adresi aç ve ekrandaki 6 haneli kodla gir); sayfada ilerleme çubuğu, yükleme sürerken saat donmaz. Tarayıcıda metin dosyalarını düzenleme (`.txt`, `.md`, `.lua`, `.csv`, `.json`, `.ini`; 64 KB'a kadar, sistem klasörleri hariç), yeni metin dosyası, Yapılacaklar listesi (ekle, işaretle, sil) |
-| **Sistem** | Sürüm, çip, çalışma süresi, son açılış sebebi (önceki çökme kaydı varsa belirtilir), bellek (boş, en az, en büyük blok), Wi-Fi adresi ve sinyali |
+| **Sistem** | Sürüm, çip, saat ve kaynağı (dokun: elle ayarla), pilli saat (DS3231), çalışma süresi, son açılış sebebi ve açılış süresi (önceki çökme kaydı varsa belirtilir), bellek (boş, en az, en büyük blok), Wi-Fi adresi ve sinyali |
 | **Görevler** | Çekirdeğin süreçleri: servisler ve görevler, işlemci payı, yığın, bellek; görevleri sonlandırma. Wi-Fi ve TCP/IP sistem görevleri de görünür (yığın ve durum; işlemci payı ölçülemez, "—") |
 | **Ağ** | Bağlı Wi-Fi'nin ayrıntıları (sinyal, BSSID, kanal, adres, ağ geçidi, DNS) ve bağlantı testi (ağ geçidi, DNS, internet); çevredeki erişim noktalarının taranması (her BSSID ayrı, kanal, güvenlik) |
 | **Infinity** | Donanım kıyası (CYD Infinity Engine): kartta hesaplanan, sonsuz yakınlaşan Mandelbrot kümesi; iki işçi görev (iki çekirdek), hesap ve ekran aktarımı ayrı ölçülür. Maks. performans / Aşırı yük modları, karmaşıklık, yakınlaşma hızı, 5 palet, süre; canlı pano (FPS anlık/ort/en az/en çok, kare süresi, Mpx/s, Mit/s, bellek). Testler: işlemci (tek ve çift çekirdek; float, sabit nokta, double), ekran (doldurma, dikdörtgen, piksel, görüntü, kısmi), bellek (ayırma, yazma/okuma, doğrulama, parçalanma). Raporlar `/daxen/kiyas` ve seri porta. Ayrıntılar: [docs/benchmark.md](../docs/benchmark.md) |
@@ -112,8 +112,9 @@ Müzik, **Müzik oturumunda** Bluetooth kulaklıktan çalar (SD karttaki MP3'ler
 kitaplık, karışık/tekrar, kulaklık tuşları). İlk geçişte kart müzik yazılımını bu sürümün sayfasından
 indirir ve SD'ye saklar. Ayrıntılar: [docs/oturumlar.md](../docs/oturumlar.md).
 
-Kartın hoparlörü kullanılmaz: `SPEAK` soketindeki yükseltecin girişi (GPIO26) açılışta LOW tutulur,
-takılı bir hoparlör vızıldamaz. Eski müzik modülünün SD'de kalmış olabilecek dosyası
+Müzik kartın hoparlöründen çalmaz. `SPEAK` soketine hoparlör takılırsa Ayarlar → Ekran → Hoparlör'den
+açılır: alarm, sayaç ve Pomodoro molası bip sesiyle. Ses yokken yükseltecin girişi (GPIO26) LOW tutulur,
+takılı hoparlör vızıldamaz. Pilli saat (DS3231) ve öteki eklentiler: [docs/donanim.md](../docs/donanim.md). Eski müzik modülünün SD'de kalmış olabilecek dosyası
 (`/daxen/sys/muzik-*.bin`) artık kullanılmaz; Dosyalar'dan silinebilir.
 
 ## İlk yükleme (telefondan, OTG ile)
