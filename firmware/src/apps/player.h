@@ -8,7 +8,11 @@ static uint8_t plaScr = PS_NOW;
 static int plaFirst = 0;
 static uint32_t plaSeenGen = 0, plaSeenBt = 0;
 static const int PLA_ROW = 32, PLA_ROWS = 6;
-static const int PLA_BT_Y = HDR_H + 98, PLA_BT_ROW = 26, PLA_BT_ROWS = 5;
+static const int PLA_BT_ROW = 26;
+// Liste, bağlıyken tanının üç satırına yer açmak için 14 px aşağıda başlar
+static bool plaBtDiag() { return plBtConnected() && plDiag.have; }
+static int plaBtY() { return HDR_H + (plaBtDiag() ? 112 : 98); }
+static int plaBtRows() { return (SCR_H - plaBtY()) / PLA_BT_ROW; }
 
 // Kulaklığa giden yolun hangi adımda olduğu (takılırsa ekranda görünsün)
 static String plaBtLine() {
@@ -22,9 +26,16 @@ static String plaBtLine() {
 // --- Çalan ---
 static void plaDrawInfo() {
   fillBg(0, HDR_H, SCR_W, 88);
+  // Kapak yerine plak: oluklu disk, ortada etiket (çalarken vurgu renginde); favoriyse etikette kalp.
+  // Dokununca favori (plaTap).
   panel(12, HDR_H + 8, 72, 72, C_SURF, C_LINE);
-  drawIcon(I_NOTE, 28, HDR_H + 24, 40, plPlaying ? C_ACC : C_TEXT3, C_SURF);
-  if (plCur >= 0 && plIsFav(plCur)) drawIcon(I_HEART, 62, HDR_H + 58, 18, C_ACC, C_SURF);  // dokununca favori
+  int cx = 48, cy = HDR_H + 44;
+  tft.fillCircle(cx, cy, 31, C_BG);
+  for (int r = 28; r > 14; r -= 3) tft.drawCircle(cx, cy, r, mix565(C_BG, C_LINE, r % 2 ? 0.9f : 0.55f));
+  uint16_t lab = plPlaying ? C_ACC : C_TEXT3;
+  tft.fillCircle(cx, cy, 12, lab);
+  if (plCur >= 0 && plIsFav(plCur)) drawIcon(I_HEART, cx - 8, cy - 8, 16, C_BG, lab);
+  else tft.fillCircle(cx, cy, 2, C_BG);
   if (plCur < 0) {
     text(plCount() ? "Bir şarkı seç" : "SD kartta şarkı yok", 96, HDR_H + 12, F_MD, C_TEXT, C_BG);
     text(plCount() ? String(plCount()) + " şarkı · listeye dokun" : String("MP3'leri Muzik klasörüne koy"), 96, HDR_H + 36, F_SM,
@@ -209,23 +220,25 @@ static void plaDrawBt(bool full) {
        : plSafe ? "Bu açılışta kendiliğinden bağlanmıyor: listeden seç"
                 : "Kulaklığı eşleşme kipine al, listeden seç",
        46, HDR_H + 30, F_XS, plSafe && !c ? C_ACC : C_TEXT2, C_BG);
-  if (c && plDiag.have) {  // tanı: son tam dakika (takılmanın kaynağı burada görünür)
-    String a = "Son dakika: " + String(plDiag.gaps) + " boşluk · " + String(plDiag.stalls) + " tıkanma · Bluetooth'a en az " +
-               String(plDiag.btLowKb) + " KB · çözme " + String(plDiag.decMs) + " ms";
-    String b = plDiag.sizeKb ? "Ön bellek " + String(plDiag.sizeKb) + " KB (en az " + String(plDiag.lowKb) + " KB dolu) · SD en uzun " +
-                                   String(plDiag.rdMs) + " ms"
-                             : "Ön bellek yok · SD en uzun " + String(plDiag.rdMs) + " ms";
-    text(fit(a, F_XS, 296), 12, HDR_H + 50, F_XS, plDiag.gaps || plDiag.stalls ? C_ACC : C_TEXT3, C_BG);
-    text(fit(b, F_XS, 296), 12, HDR_H + 64, F_XS, C_TEXT3, C_BG);
+  if (plaBtDiag()) {  // tanı: son tam dakika (takılmanın kaynağı burada görünür)
+    bool bad = plDiag.gaps || plDiag.stalls || plDiag.hiccups;
+    String a = "Son dakika: " + String(plDiag.hiccups) + " kısa kesinti · " + String(plDiag.gaps) + " boşluk · " +
+               String(plDiag.stalls) + " tıkanma";
+    String b = "Bluetooth'a en az " + String(plDiag.btLowKb) + " KB · en uzun ara " + String(plDiag.pullMaxMs) + " ms";
+    String d = (plDiag.sizeKb ? "Ön bellek " + String(plDiag.sizeKb) + " KB (en az " + String(plDiag.lowKb) + ") · " : String("Ön bellek yok · ")) +
+               "SD " + String(plDiag.rdMs) + " · çözme " + String(plDiag.decMs) + " ms";
+    text(fit(a, F_XS, 296), 12, HDR_H + 47, F_XS, bad ? C_ACC : C_TEXT2, C_BG);
+    text(fit(b, F_XS, 296), 12, HDR_H + 61, F_XS, C_TEXT3, C_BG);
+    text(fit(d, F_XS, 296), 12, HDR_H + 75, F_XS, C_TEXT3, C_BG);
   } else {
     auto ls = wrapText("Telefona bağlıysa önce telefondan ayır. Seçtiğin kulaklık sonraki açılışlarda kendiliğinden bağlanır.", F_XS, 296, 2);
     for (size_t i = 0; i < ls.size(); i++) text(ls[i], 12, HDR_H + 50 + i * 14, F_XS, C_TEXT3, C_BG);
   }
-  sectionLabel(PLA_BT_Y - 20, "Bulunan cihazlar");
-  if (plTarget.length()) text("Unut", 308, PLA_BT_Y - 20, F_XS, C_ACC, C_BG, TR_DATUM);
+  sectionLabel(plaBtY() - 20, "Bulunan cihazlar");
+  if (plTarget.length()) text("Unut", 308, plaBtY() - 20, F_XS, C_ACC, C_BG, TR_DATUM);
   std::vector<PlDev> list = plBtList();
-  for (int i = 0; i < (int)list.size() && i < PLA_BT_ROWS; i++) {
-    int y = PLA_BT_Y + i * PLA_BT_ROW;
+  for (int i = 0; i < (int)list.size() && i < plaBtRows(); i++) {
+    int y = plaBtY() + i * PLA_BT_ROW;
     bool on = list[i].name == plTarget;
     drawIcon(I_HEADPHONES, 14, y + 5, 16, on ? C_ACC : C_TEXT2, C_BG);
     text(fit(list[i].name, F_SM, 200), 40, y + PLA_BT_ROW / 2, F_SM, C_TEXT, C_BG, ML_DATUM);
@@ -233,7 +246,8 @@ static void plaDrawBt(bool full) {
          MR_DATUM);
     hline(40, y + PLA_BT_ROW - 1, 268);
   }
-  if (list.empty()) text("Aranıyor…", 160, PLA_BT_Y + 40, F_SM, C_TEXT3, C_BG, MC_DATUM);
+  if (list.empty())
+    text(c ? "Bağlıyken yeni cihaz aranmaz" : "Aranıyor…", 160, plaBtY() + 40, F_SM, C_TEXT3, C_BG, MC_DATUM);
 }
 
 static void plaDraw(bool full) {
@@ -344,15 +358,15 @@ static void plaTap(int x, int y) {
       plaGo(PS_NOW);
     }
   } else {
-    if (y >= PLA_BT_Y - 24 && y < PLA_BT_Y - 2 && x >= 250 && plTarget.length()) {
+    if (y >= plaBtY() - 24 && y < plaBtY() - 2 && x >= 250 && plTarget.length()) {
       dialog("Kulaklık unutulsun mu?", plTarget + " bir daha kendiliğinden bağlanmaz.", {"Vazgeç", "Unut"}, [](int c) {
         if (c == 1) plBtForget();
       });
       return;
     }
-    int i = (y - PLA_BT_Y) / PLA_BT_ROW;
+    int i = (y - plaBtY()) / PLA_BT_ROW;
     std::vector<PlDev> list = plBtList();  // ekrandaki sırayla aynı
-    if (y >= PLA_BT_Y && i >= 0 && i < (int)list.size() && i < PLA_BT_ROWS) {
+    if (y >= plaBtY() && i >= 0 && i < (int)list.size() && i < plaBtRows()) {
       plBtPick(list[i].name);
       plaDrawBt(false);
     }

@@ -96,8 +96,8 @@ müzik oturumunda Bluetooth başladıktan sonra ~50 KB). Bu yüzden ilk çalış
 rakamların ara belleği her zaman bırakılır (bırakınca da çözücü sığmayacaksa dokunulmaz), ön bellek
 Bluetooth'a 28 KB pay kalacak boyda seçilir (12 ya da 8 KB; pay azsa 4 KB, en az 16 KB kalırsa) ve
 çözücü her şarkıda yerinde sıfırlanır (bırakılıp yeniden ayrılmaz: parçaları ses paketlerinin arasına
-dağılmasın; `music/hxreset.c`). SD'de aynı anda açık dosya sınırı müzik oturumunda 4 (Araçlar'da 5): ~4 KB
-daha. Kulaklık ekranı son dakikada Bluetooth'a kalan en az belleği gösterir.
+dağılmasın; `music/hxreset.c`). SD'de aynı anda açık dosya sınırı müzik oturumunda 3 (Araçlar'da 5; şarkı dizini her okumada açılıp
+kapanır): ~8 KB daha. Kulaklık ekranı son dakikada Bluetooth'a kalan en az belleği gösterir.
 
 Çözücü **24 KB ayrılabilir bellek ve 18 KB taban** ister. `ESP.getFreeHeap()` komut belleğini (IRAM,
 yalnız 32 bit erişim; müzik yazılımında ~12 KB) de sayar, çalar ondan ayıramaz; çalar karar verirken

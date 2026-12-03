@@ -647,6 +647,9 @@ static void yksDrawSummary() {
     Lock l;
     conn = netMsg;
   }
+#ifdef DX_MUSIC
+  conn = "Araçlar oturumunda";  // müzik oturumunda ağ yok; kayıtlar orada eşitlenir
+#endif
   int q = queueCount();
   sqLoad();
   sqRoll(sq, sqToday());

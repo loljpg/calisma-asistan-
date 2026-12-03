@@ -602,9 +602,9 @@ static void testScreens() {
   tap(hdrActX(0) + 14, 14);  // kulaklık
   CHECK(plaScr == PS_BT);
   shot("m14-kulaklik");
-  tap(160, PLA_BT_Y + PLA_BT_ROW + 10);  // ikinci satır
+  tap(160, plaBtY() + PLA_BT_ROW + 10);  // ikinci satır
   CHECK(plTarget == plBtList()[0].name && plTarget != "Sony WH-1000XM4");
-  tap(290, PLA_BT_Y - 12);  // unut
+  tap(290, plaBtY() - 12);  // unut
   CHECK(ov.kind == OV_DIALOG);
   auto cb = ov.cb;
   ov = Overlay();
@@ -690,6 +690,35 @@ static void testAfh() {
   CHECK(g_afhCalls == c0 + 1);  // kanal yoksa dokunulmaz
 }
 
+static void testLook() {
+  group("Müzik oturumu: kısa ad, kısa kesinti, ekranlar");
+  CHECK(plShortTitle("Ben Anlamam (Prod. by dj.young.mes)") == "Ben Anlamam");
+  CHECK(plShortTitle("Yalan (feat. X) [Official Video]") == "Yalan" && plShortTitle("(Intro)") == "(Intro)" &&
+        plShortTitle("Firuze") == "Firuze" && plShortTitle("Kuzu Kuzu (Remix") == "Kuzu Kuzu (Remix");
+  static Frame f[64];
+  plPlaying = true;
+  plFrames = 50000;
+  plHiccups = plPullMaxMs = 0;
+  plPullAt = millis();
+  g_ms += 30;
+  plA2dpData(f, 8);
+  g_ms += 400;  // 400 ms istenmedi: kısa kesinti
+  plA2dpData(f, 8);
+  CHECK(plHiccups == 1 && plPullMaxMs == 400);
+  plPlaying = false;
+  plHiccups = plPullMaxMs = 0;
+  plDiag = {2, 30, 9, 3, 4, 21, 0, 5, 420, true};
+  a2dp.conn = true;
+  openApp(AID_PLAYER);
+  plaGo(PS_BT);
+  shot("m32-kulaklik-tani");
+  plaGo(PS_NOW);
+  shot("m33-calan-plak");
+  homeShow();
+  shot("m34-ana-ekran");
+  plDiag.have = false;
+}
+
 static void testJump() {
   group("Müzik oturumu: kitaplıkta harfe ve klasöre atlama");
   plFavOnly = false;
@@ -734,6 +763,7 @@ int main() {
   testFreeUp();
   testJump();
   testAfh();
+  testLook();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

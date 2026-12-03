@@ -41,7 +41,7 @@ static void homeDrawStatus() {
 }
 
 static void homeDrawClock() {
-  bigText(clockStr(), 8, 28, 206, 50, C_TEXT, C_BG, TL_DATUM);
+  bigText(clockStr(), 8, 28, 206, 50, timeOk() ? C_TEXT : C_TEXT3, C_BG, TL_DATUM);  // saat yoksa soluk (dokun: ayarla)
 }
 
 #ifdef DX_MUSIC
@@ -50,12 +50,12 @@ static void homeDrawWeather() {
   fillBg(214, 26, 106, 70);
   bool c = plBtConnected();
   drawIcon(plPlaying ? I_PLAY : I_HEADPHONES, 218, 32, 24, plPlaying ? C_ACC : c ? C_TEXT2 : C_TEXT3, C_BG);
-  if (plCur >= 0) {
-    auto ls = wrapText(plTitle, F_XS, 96, 2);
+  if (plCur >= 0) {  // kısa ad (eksiz) iki satıra kadar, altında sanatçı
+    auto ls = wrapText(plShortTitle(plTitle), F_XS, 96, 2);
     for (size_t i = 0; i < ls.size(); i++) text(ls[i], 310, 34 + i * 15, F_XS, C_TEXT, C_BG, TR_DATUM);
+    if (plArtist.length() && ls.size() < 3) text(fit(plArtist, F_XS, 96), 310, 34 + ls.size() * 15, F_XS, C_TEXT2, C_BG, TR_DATUM);
   }
-  text(fit(c ? (plTarget.length() ? plTarget : String("Kulaklık")) : String("Kulaklık yok"), F_XS, 96), 310, 79, F_XS, C_TEXT3, C_BG,
-       TR_DATUM);
+  if (!c) text("Kulaklık yok", 310, 79, F_XS, C_TEXT3, C_BG, TR_DATUM);
 }
 #else
 static void homeDrawWeather() {
@@ -134,6 +134,7 @@ static void homeTap(int x, int y) {
   }
   if (y < 100) {
     if (x >= 214) openApp(DX_SEL(AID_PLAYER, AID_WEATHER));
+    else if (x < 210 && !timeOk()) clkAskSet();  // soluk "--:--": saati ayarla
     else if (x < 210) openApp(AID_CLOCK);
     return;
   }

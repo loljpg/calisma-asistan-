@@ -88,8 +88,9 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   15 sn'de açılmazsa 10 sn'de bir yeniden istenir), "Bağlantı tıkandı: …" (kanal açık ama kulaklık
   paketleri almıyor ya da Bluetooth'un ses sırasına bellek kalmadı; 5 sn sürerse akış askıya alınıp
   yeniden başlatılır, en çok 20 sn'de bir), ya da kulaklığın adı (çalıyor). Her adım günlüğe de yazılır.
-  Kulaklık ekranında son dakikanın tanısı: boşluk ve tıkanma sayısı, Bluetooth'a kalan en az bellek,
-  çözme süresi, ön bellek ve SD.
+  Kulaklık ekranında son dakikanın tanısı: kısa kesinti (Bluetooth 150 ms'den uzun ses istemedi; duyulan
+  takılma), boşluk (ön bellek boşaldı) ve tıkanma sayısı, Bluetooth'a kalan en az bellek, en uzun ara,
+  ön bellek, SD ve çözme süresi.
 - **Wi-Fi kanalından kaçınma:** Araçlar'dan Müzik'e geçerken bağlı olunan ev ağının kanalı saklanır
   (NVS `muzik`/`wch`). Müzik oturumunda Bluetooth o kanalın frekanslarını (merkez ±11 MHz, 79 kanalın
   en çok 23'ü) "kötü" işaretler (AFH) ve oraya atlamaz; telefonlar Wi-Fi açıkken bunu kendileri yapar.

@@ -35,7 +35,9 @@ static const uint32_t PL_BLOB_MAX = 40 * 1024;  // taramada yolların toplam boy
 static const int PL_PATH_MAX = 320;             // tek yolun sınırı (bayt; daha uzunu listeye alınmaz)
 static std::vector<uint32_t> plOff;             // sıralı; dizin dosyasındaki (ya da plMem'deki) yer
 static char* plMem = nullptr;                   // dizin yazılamadıysa yollar burada
-static File plIdx;                              // dizin dosyası (okuma; plIdxMtx ile)
+// Dizin dosyası her okumada açılıp kapanır (sürekli açık durmaz): müzik oturumunda SD'de aynı anda açık
+// dosya sınırı 3 (sys/sdlog.h), her yuva ~4 KB; o bellek Bluetooth'un ses sırasına gider.
+static bool plIdx = false;                      // dizin SD'de hazır (yollar oradan; plIdxMtx ile okunur)
 static SemaphoreHandle_t plIdxMtx = nullptr;
 static bool plCapped = false;  // sınır aşıldı, bazı şarkılar listede yok
 static int plLastIdx = -1;     // taramada bulunan, kayıtlı son şarkının yeri
@@ -52,7 +54,11 @@ static String plPath(int i) {
   char b[PL_PATH_MAX + 1];
   size_t n = 0;
   xSemaphoreTake(plIdxMtx, portMAX_DELAY);
-  if (plIdx && plIdx.seek(plOff[i])) n = plIdx.read((uint8_t*)b, PL_PATH_MAX);
+  if (plIdx) {
+    File f = SD.open(PL_IDX_FILE, FILE_READ);
+    if (f && f.seek(plOff[i])) n = f.read((uint8_t*)b, PL_PATH_MAX);
+    if (f) f.close();
+  }
   xSemaphoreGive(plIdxMtx);
   b[n] = 0;
   return String(b);
@@ -63,6 +69,20 @@ static String plTrackName(int i) {
   return d > 0 ? n.substring(0, d) : n;
 }
 static String plFolderOf(int i) { return baseName(dirName(plPath(i))); }
+// Kısa ad (ana ekran): sondaki "(Prod. by …)", "(feat. …)", "[Official Video]" gibi ekler atılır
+static String plShortTitle(const String& t) {
+  String s = t;
+  for (;;) {
+    s.trim();
+    int n = s.length();
+    if (n < 2 || (s[n - 1] != ')' && s[n - 1] != ']')) break;
+    int o = s.lastIndexOf(s[n - 1] == ')' ? '(' : '[');
+    if (o <= 0) break;
+    s = s.substring(0, o);
+  }
+  s.trim();
+  return s.length() ? s : t;
+}
 
 // Kitaplıkta atlama: her şarkının ilk harfi (1 bayt) ve klasörlerin ilk şarkısı. Taramada, yollar hâlâ
 // bellekteyken çıkarılır (sonradan SD'deki dizinden tek tek okumak gerekmesin).
@@ -200,7 +220,7 @@ static void plScanDir(const String& dir, int depth) {
 // Muzik (ya da Müzik, Music, MP3) klasörleri; hiçbiri yoksa kökten iki kat aşağısı. Ada göre sıralanır,
 // dizine yazılır. last: kayıtlı son şarkının yolu (yeri plLastIdx'e).
 static void plScan(const String& last = String()) {
-  if (plIdx) plIdx.close();
+  plIdx = false;
   free(plMem);
   plMem = nullptr;
   plOff.clear();
@@ -272,8 +292,8 @@ static void plScan(const String& last = String()) {
       f.close();
     }
     if (ok) {
-      plIdx = SD.open(PL_IDX_FILE, FILE_READ);
-      ok = (bool)plIdx;
+      plIdx = SD.exists(PL_IDX_FILE);
+      ok = plIdx;
     }
   }
   if (ok) {
@@ -522,11 +542,14 @@ static TaskHandle_t plRd = nullptr;
 // Tanı (Kulaklık ekranı ve günlük): son dakikanın boşlukları, en uzun SD okuması ve çözme
 static volatile uint32_t plGaps = 0, plRdMaxMs = 0, plDecMaxUs = 0, plMqLow = 0;
 static uint32_t plBtLow = UINT32_MAX, plStalls = 0;  // çalarken en az ayrılabilir bellek; tıkanma sayısı
+// Kısa kesinti: Bluetooth görevi normalde ~30 ms'de bir ses ister; 150 ms'den uzun ara kulaklıkta
+// duyulabilir takılmadır (radyo aksaması ya da ses sırası doldu). 3 sn'yi aşan "tıkanma" ayrıca sayılır.
+static volatile uint32_t plHiccups = 0, plPullMaxMs = 0;
 struct PlDiag {
-  uint32_t gaps, rdMs, decMs, lowKb, sizeKb, btLowKb, stalls;
+  uint32_t gaps, rdMs, decMs, lowKb, sizeKb, btLowKb, stalls, hiccups, pullMaxMs;
   bool have;
 };
-static PlDiag plDiag = {0, 0, 0, 0, 0, 0, 0, false};  // son tam dakika
+static PlDiag plDiag = {0, 0, 0, 0, 0, 0, 0, 0, 0, false};  // son tam dakika
 static bool plaScrIsBt();                        // apps/player.h
 
 // Okuyucunun bir adımı: yer varsa SD'den en çok 2 KB. Okunan bayt (0: yer yok, dosya yok ya da bitti)
@@ -666,7 +689,12 @@ static bool plDecodeNext() {
 // Bluetooth görevinden: istenen çerçeveleri verir, ses düzeyini uygular (kulak için karesel eğri)
 static int32_t plA2dpData(Frame* f, int32_t count) {
   int32_t n = 0;
-  plPullAt = millis();
+  uint32_t now = millis(), gap = now - plPullAt;
+  if (plPlaying && plFrames > 44100 && gap < 3000) {  // çalarken (tıkanma ayrıca sayılır)
+    if (gap > plPullMaxMs) plPullMaxMs = gap;
+    if (gap > 150) plHiccups = plHiccups + 1;
+  }
+  plPullAt = now;
   if (plPlaying && plDecMtx && xSemaphoreTake(plDecMtx, 0) == pdTRUE) {
     if (plHx && plFile && !plEnded) {
       int32_t g = (plVol * plVol * 256 / 10000) * plFade >> 8;
@@ -1136,9 +1164,11 @@ static void plSeek(float frac) {
 static bool plIsFav(int i) { return std::binary_search(plFav.begin(), plFav.end(), (uint16_t)i); }
 static void plFavSave() {
   if (!sdOk) return;
+  String all;  // yollar önce toplanır: dizin okunurken başka dosya açık kalmasın (aynı anda 3 dosya sınırı)
+  for (uint16_t i : plFav) all += plPath(i) + "\n";
   File f = SD.open(PL_FAV_FILE, FILE_WRITE);
   if (!f) return;
-  for (uint16_t i : plFav) f.println(plPath(i));
+  f.print(all);
   f.close();
 }
 static bool plFavToggle(int i) {  // true: şimdi favori
@@ -1423,15 +1453,18 @@ static void plTick() {
   static uint32_t lastDiag = 0;  // dakikalık tanı: Kulaklık ekranında görünür, sorun varsa günlüğe
   if (millis() - lastDiag >= 60000) {
     lastDiag = millis();
-    plDiag = {plGaps,  plRdMaxMs, plDecMaxUs / 1000, plMq ? plMqLow / 1024 : 0, plMqSize / 1024,
-              plBtLow == UINT32_MAX ? 0 : plBtLow / 1024, plStalls, true};
-    if (plPlaying && (plGaps || plStalls))
-      sysLog("müzik", "son dakikada " + String(plGaps) + " ses boşluğu, " + String(plStalls) + " tıkanma; ön bellek " +
+    plDiag = {plGaps,   plRdMaxMs, plDecMaxUs / 1000, plMq ? plMqLow / 1024 : 0, plMqSize / 1024,
+              plBtLow == UINT32_MAX ? 0 : plBtLow / 1024, plStalls, plHiccups, plPullMaxMs, true};
+    if (plPlaying && (plGaps || plStalls || plHiccups))
+      sysLog("müzik", "son dakikada " + String(plGaps) + " ses boşluğu, " + String(plHiccups) + " kısa kesinti (en uzun " +
+                          String(plPullMaxMs) + " ms), " + String(plStalls) + " tıkanma; ön bellek " +
                           String(plMqSize / 1024) + " KB (en az " + String(plDiag.lowKb) + " KB doluydu), SD en uzun " +
                           String(plRdMaxMs) + " ms, çözme en uzun " + String(plDiag.decMs) + " ms, Bluetooth'a en az " +
                           String(plDiag.btLowKb) + " KB kaldı");
     plGaps = 0;
     plStalls = 0;
+    plHiccups = 0;
+    plPullMaxMs = 0;
     plBtLow = UINT32_MAX;
     plRdMaxMs = 0;
     plDecMaxUs = 0;
