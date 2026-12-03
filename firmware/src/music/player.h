@@ -804,6 +804,40 @@ static void plOnAvrc(uint8_t key, bool released) {
 
 static bool plBtConnected() { return plA2dpOn && a2dp.is_connected(); }
 
+// Evdeki Wi-Fi ağının frekansları (kanal merkezi ±11 MHz) Bluetooth'un 79 kanalından "kötü" işaretlenir
+// (AFH, uyarlanır frekans atlama): müzik oturumunda kartın Wi-Fi'si kapalı ama ev ağı yayında; Bluetooth
+// o kanallara atlayınca paketler bozulur, yeniden gönderilir, ses sırası şişer. Telefonlar bunu Wi-Fi
+// açıkken kendileri yapar (Bluetooth'a Wi-Fi'nin kanalını söyler). Kanal Araçlar'dan gelir
+// (sys/session.h, NVS "muzik"/"wch"). Bluetooth kanalı n: 2402 + n MHz; Wi-Fi kanalı c: 2407 + 5c MHz
+// (14: 2484). Harita HCI düzeninde: n. kanal n/8. baytın n%8. biti; 79. bit ayrılmış (0).
+static uint8_t plWifiCh = 0;
+static int plAfhMap(uint8_t wch, uint8_t m[10]) {
+  memset(m, 0xFF, 9);
+  m[9] = 0x7F;
+  if (wch < 1 || wch > 14) return 0;
+  int fc = wch == 14 ? 2484 : 2407 + 5 * wch, bad = 0;
+  for (int n = 0; n < 79; n++) {
+    int f = 2402 + n;
+    if (f >= fc - 11 && f <= fc + 11) {
+      m[n / 8] &= (uint8_t)~(1u << (n % 8));
+      bad++;
+    }
+  }
+  return bad;  // en çok 23; geriye en az 56 kanal kalır (standart en az 20 ister)
+}
+static void plApplyAfh() {
+  uint8_t m[10];
+  int bad = plAfhMap(plWifiCh, m);
+  if (!bad) return;
+  int e = esp_bt_gap_set_afh_channels(m);
+  static bool logged = false;
+  if (!logged || e) {
+    logged = true;
+    sysLog("müzik", "Bluetooth, Wi-Fi kanalı " + String(plWifiCh) + " frekanslarından kaçınıyor (" + String(bad) + " kanal)" +
+                        (e ? " — olmadı: " + String(e) : String("")));
+  }
+}
+
 // Seçili kulaklık önce, sonra güçlü sinyaller (yakındakiler)
 static std::vector<PlDev> plBtList() {
   std::vector<PlDev> list;
@@ -1206,6 +1240,7 @@ static void plLoadPrefs() {
   plAutoPlay = prefs.getBool("otc", false);
   plFocusPlay = prefs.getBool("odk", false);
   plFavOnly = prefs.getBool("fav", false);
+  plWifiCh = prefs.getUChar("wch", 0);
   String k = prefs.getString("kul", "");
   prefs.end();
   plSetTarget(k);
@@ -1236,6 +1271,7 @@ static bool plBtStart() {
   a2dp.set_avrc_passthru_command_callback(plOnAvrc);
   a2dp.start(plA2dpData);
   plA2dpOn = true;
+  plApplyAfh();  // bağlanmadan önce: kulaklıkla kurulan bağlantı baştan bu haritayla
   sysLog("müzik", String(plCount()) + " şarkı" + (plCapped ? " (sınıra ulaşıldı)" : "") + (plMem ? " (dizin bellekte)" : "") +
                       ", kulaklık: " + (plTarget.length() ? plTarget : String("seçilmedi")) + (plSafe ? " (güvenli açılış)" : ""));
   sysLog("bellek", "Bluetooth başladı: " + plMemText());
@@ -1265,6 +1301,7 @@ static void plTick() {
     wasConn = conn;
     plConnAt = millis();
     sysLog("müzik", conn ? "kulaklık bağlandı: " + plMemText() : String("kulaklık ayrıldı"));
+    if (conn) plApplyAfh();  // bağlantıya da (denetleyici yeniden kurmuş olabilir)
     if (conn && plAutoPlay && !plWant && plCount()) plToggle();  // bağlanınca kaldığın yerden
   }
   // YKS odak modu: başlayınca çal, bitince dur (Seçenekler'den açılır)

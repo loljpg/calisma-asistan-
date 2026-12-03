@@ -669,6 +669,27 @@ static void testScreens() {
   homeShow();
 }
 
+static void testAfh() {
+  group("Müzik oturumu: Bluetooth Wi-Fi kanalından kaçınır (AFH)");
+  uint8_t m[10];
+  auto bad = [&](int n) { return !(m[n / 8] & (1 << (n % 8))); };
+  CHECK(plAfhMap(0, m) == 0 && m[0] == 0xFF && m[9] == 0x7F);  // kanal bilinmiyor: hepsi açık
+  CHECK(plAfhMap(6, m) == 23 && bad(24) && bad(46) && !bad(23) && !bad(47) && !bad(0) && !bad(78));  // 2426–2448 MHz
+  CHECK(plAfhMap(1, m) == 22 && bad(0) && bad(21) && !bad(22));
+  CHECK(plAfhMap(13, m) == 20 && bad(59) && bad(78) && !bad(58) && !(m[9] & 0x80));
+  CHECK(plAfhMap(14, m) == 8 && bad(71) && bad(78) && !bad(70));
+  int open = 0;
+  for (int n = 0; n < 79; n++) open += !bad(n);
+  CHECK(open >= 20);
+  plWifiCh = 11;
+  int c0 = g_afhCalls;
+  plApplyAfh();
+  CHECK(g_afhCalls == c0 + 1 && !(g_afh[49 / 8] & (1 << (49 % 8))) && (g_afh[48 / 8] & (1 << (48 % 8))));
+  plWifiCh = 0;
+  plApplyAfh();
+  CHECK(g_afhCalls == c0 + 1);  // kanal yoksa dokunulmaz
+}
+
 static void testJump() {
   group("Müzik oturumu: kitaplıkta harfe ve klasöre atlama");
   plFavOnly = false;
@@ -712,6 +733,7 @@ int main() {
   testFeatures();
   testFreeUp();
   testJump();
+  testAfh();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

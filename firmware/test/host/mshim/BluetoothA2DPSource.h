@@ -11,6 +11,15 @@ typedef enum {
   ESP_A2D_MEDIA_CTRL_STOP,
   ESP_A2D_MEDIA_CTRL_SUSPEND
 } esp_a2d_media_ctrl_t;
+#define ESP_BT_GAP_AFH_CHANNELS_LEN 10
+typedef uint8_t esp_bt_gap_afh_channels[ESP_BT_GAP_AFH_CHANNELS_LEN];
+static uint8_t g_afh[ESP_BT_GAP_AFH_CHANNELS_LEN];  // son verilen AFH kanal haritası
+static int g_afhCalls = 0;
+inline int esp_bt_gap_set_afh_channels(esp_bt_gap_afh_channels c) {
+  memcpy(g_afh, c, ESP_BT_GAP_AFH_CHANNELS_LEN);
+  g_afhCalls++;
+  return 0;
+}
 static int g_mediaStarts = 0, g_mediaSuspends = 0;  // esp_a2d_media_ctrl(START / SUSPEND) çağrısı
 inline int esp_a2d_media_ctrl(esp_a2d_media_ctrl_t c) {
   if (c == ESP_A2D_MEDIA_CTRL_START) g_mediaStarts++;

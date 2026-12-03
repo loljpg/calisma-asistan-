@@ -97,9 +97,22 @@ static void ssProgress(const String& title, int pct) {
   if (pct >= 0) text("%" + String(pct), 160, 205, F_XS, C_TEXT2, C_BG, MC_DATUM);
 }
 
+// Ev ağının Wi-Fi kanalı müzik oturumuna bırakılır: orada Wi-Fi yok, Bluetooth bu kanalın frekanslarından
+// kaçınır (music/player.h, plApplyAfh). Değişmediyse yazılmaz (flash yıpranmasın).
+static void ssNoteWifiCh() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  uint8_t ch = WiFi.channel();
+  if (ch < 1 || ch > 14) return;
+  Lock l;
+  prefs.begin("muzik", false);
+  if (prefs.getUChar("wch", 0) != ch) prefs.putUChar("wch", ch);
+  prefs.end();
+}
+
 // Yuvadaki müzik yazılımından başlar (dönmez). Önce bu yazılım "sağlam" işaretlenir: müzik çökerse
 // ya da kapanırsa kart buraya döner.
 static void ssBootSlot(const esp_partition_t* next) {
+  ssNoteWifiCh();
   esp_ota_mark_app_valid_cancel_rollback();
   ssSetOnce(SS_MUSIC);  // müzik yazılımı bir daha sormasın
   esp_err_t e = esp_ota_set_boot_partition(next);
@@ -294,6 +307,7 @@ static void ssSwitchTo(uint8_t s) {
   if (s != SS_MUSIC) return;
   ssErr = "";
   ssSetOnce(SS_MUSIC);
+  ssNoteWifiCh();
   sysLog("oturum", "Müzik oturumu istendi, yeniden başlatılıyor");
   sysRestart();
 }

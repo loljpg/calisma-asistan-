@@ -90,6 +90,10 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   yeniden başlatılır, en çok 20 sn'de bir), ya da kulaklığın adı (çalıyor). Her adım günlüğe de yazılır.
   Kulaklık ekranında son dakikanın tanısı: boşluk ve tıkanma sayısı, Bluetooth'a kalan en az bellek,
   çözme süresi, ön bellek ve SD.
+- **Wi-Fi kanalından kaçınma:** Araçlar'dan Müzik'e geçerken bağlı olunan ev ağının kanalı saklanır
+  (NVS `muzik`/`wch`). Müzik oturumunda Bluetooth o kanalın frekanslarını (merkez ±11 MHz, 79 kanalın
+  en çok 23'ü) "kötü" işaretler (AFH) ve oraya atlamaz; telefonlar Wi-Fi açıkken bunu kendileri yapar.
+  Günlükte "Bluetooth, Wi-Fi kanalı N frekanslarından kaçınıyor".
 - **Bellek yetmezse** çalmaz, nedenini Müzik ekranında söyler ("Bellek yetmedi: …"); çökmez.
 - **Çözülemeyen dosya** (MP3 değil ya da bozuk; 64 KB okunup ses çıkmazsa) atlanır, adı ekranda
   kalır; üst üste üç sorunlu dosyada çalma durur ("Şarkılar okunamıyor").
