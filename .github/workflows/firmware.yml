@@ -94,6 +94,17 @@ jobs:
           MMAP=$(find . -name 'muzik_cyd.map' -not -path './node_modules/*' | head -n 1)
           [ -n "$MMAP" ] && { echo "--- müzik oturumu ($MMAP)"; python3 tools/size_report.py "$MMAP" --top 30; }
 
+      - name: Müzik oturumunun durağan belleği (en büyük değişkenler; yığından yer alır)
+        working-directory: firmware
+        continue-on-error: true
+        run: |
+          NM=$(find ~/.platformio/packages -name 'xtensa-esp32-elf-nm' -type f | head -n 1)
+          ELF=.pio/build/muzik_cyd/firmware.elf
+          echo "nm: $NM"
+          "$NM" -S --size-sort -t d "$ELF" | awk '$3 ~ /^[bBdD]$/' | tail -n 40
+          echo "--- toplam (.data + .bss, bayt):"
+          "$NM" -S -t d "$ELF" | awk '$3 ~ /^[bBdD]$/ {s += $2} END {print s}'
+
       - name: Dosyaları hazırla
         working-directory: firmware
         run: |
