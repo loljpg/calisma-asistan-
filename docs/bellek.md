@@ -82,11 +82,21 @@ başlaması ~86 KB, kulaklığın bağlanması ~12 KB daha.
 | --- | --- | --- |
 | MP3 çözücü (Helix) | ~24 KB, 8 parça (en büyüğü 8,5 KB) | İlk çalışta; her şarkıda sıfırlanır (aynı boylar hemen geri alınır) |
 | MP3 girişi ve çözülmüş çerçeve | 2,5 + 4,5 KB (durağan) | Bluetooth görevi kullanır; çözücü görevi ve çözülmüş ses arabelleği yok |
-| MP3 ön belleği + okuyucu görev | 16, 12 ya da 8 KB + 3,5 KB yığın | Çözücüden sonra, yer kaldıkça (taban korunur); sıkıştırılmış veri: 16 KB, 128 kbps'te ~1 sn. Yer yoksa Bluetooth görevi SD'den doğrudan okur |
+| MP3 ön belleği + okuyucu görev | 12, 8 ya da 4 KB + 3,5 KB yığın | Çözücüden sonra, Bluetooth'a pay kalacak boyda; sıkıştırılmış veri: 12 KB, 128 kbps'te ~750 ms. Yer yoksa Bluetooth görevi SD'den doğrudan okur |
 | Şarkı listesi | SD'deki dizinde (`/daxen/sys/muzik-liste.bin`), bellekte şarkı başına 4 bayt; 1 KB'a kadarsa yollar bellekte | Önce yollar hep bellekteydi: 600 şarkı ~40 KB |
 | Kitaplıkta atlama | Şarkı başına 1 bayt (ilk harf) + en çok 40 klasör başı × 2 bayt; 600 şarkıda ~0,7 KB | Taramada çıkarılır; sonradan SD'den tek tek okunmaz |
-| Glif önbelleği | 8 KB + 2 KB dizin | Çözücüye yer yoksa bırakılır (harfler SD'den okunur) |
+| Glif önbelleği | 8 KB + 2 KB dizin | İlk çalışta bırakılır (harfler SD'den okunur): Bluetooth'a pay |
 | Bluetooth (Bluedroid, A2DP) | yığından | Önce başlar; kayıtlıysa kulaklığa bağlanır, değilse yakındakiler aranır |
+
+**Bluetooth'un payı (fw-v100 sonrası):** ESP-IDF 4.4'ün A2DP kaynağı her ses paketi (~20 ms ses,
+~0,9 KB veri) için 4 KB'lık blok ayırır (`BTC_MEDIA_AA_BUF_SIZE`) ve kulaklık yavaş aldıkça 27 pakete
+kadar sıraya koyar (`btc_a2dp_source.c`). Sıra dolunca ya da blok ayrılamayınca ses istemez: kartta
+"Kulaklık ses istemiyor" ve sürekli takılma böyle görüldü (Araçlar'da Wi-Fi kapalıyken ~100 KB boş,
+müzik oturumunda Bluetooth başladıktan sonra ~50 KB). Bu yüzden ilk çalışta glif önbelleği ve büyük
+rakamların ara belleği her zaman bırakılır (bırakınca da çözücü sığmayacaksa dokunulmaz), ön bellek
+Bluetooth'a 28 KB pay kalacak boyda seçilir (12 ya da 8 KB; pay azsa 4 KB, en az 16 KB kalırsa) ve
+çözücü her şarkıda yerinde sıfırlanır (bırakılıp yeniden ayrılmaz: parçaları ses paketlerinin arasına
+dağılmasın; `music/hxreset.c`). Kulaklık ekranı son dakikada Bluetooth'a kalan en az belleği gösterir.
 
 Çözücü **24 KB ayrılabilir bellek ve 18 KB taban** ister. `ESP.getFreeHeap()` komut belleğini (IRAM,
 yalnız 32 bit erişim; müzik yazılımında ~12 KB) de sayar, çalar ondan ayıramaz; çalar karar verirken

@@ -85,8 +85,11 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   ([bellek.md](bellek.md#müzik-oturumu)). Kulaklık bağlı değilken çala basılırsa bağlanınca başlar.
 - **Kulaklığa giden yol ekranda:** şarkı adının altındaki satır hangi adımda olunduğunu söyler:
   "Bağlanıyor: …" (kulaklık bağlanmadı), "Ses akışı açılıyor: …" (bağlandı, ses kanalı açılmadı;
-  15 sn'de açılmazsa 10 sn'de bir yeniden istenir), "Kulaklık ses istemiyor: …" (kanal açık ama
-  ses istenmiyor), ya da kulaklığın adı (çalıyor). Her adım günlüğe de yazılır.
+  15 sn'de açılmazsa 10 sn'de bir yeniden istenir), "Bağlantı tıkandı: …" (kanal açık ama kulaklık
+  paketleri almıyor ya da Bluetooth'un ses sırasına bellek kalmadı; 5 sn sürerse akış askıya alınıp
+  yeniden başlatılır, en çok 20 sn'de bir), ya da kulaklığın adı (çalıyor). Her adım günlüğe de yazılır.
+  Kulaklık ekranında son dakikanın tanısı: boşluk ve tıkanma sayısı, Bluetooth'a kalan en az bellek,
+  çözme süresi, ön bellek ve SD.
 - **Bellek yetmezse** çalmaz, nedenini Müzik ekranında söyler ("Bellek yetmedi: …"); çökmez.
 - **Çözülemeyen dosya** (MP3 değil ya da bozuk; 64 KB okunup ses çıkmazsa) atlanır, adı ekranda
   kalır; üst üste üç sorunlu dosyada çalma durur ("Şarkılar okunamıyor").

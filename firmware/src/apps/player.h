@@ -15,7 +15,7 @@ static String plaBtLine() {
   String n = plTarget.length() ? plTarget : String("kulaklık");
   if (!plBtConnected()) return plTarget.length() ? "Bağlanıyor: " + plTarget : String("Kulaklık seçilmedi · dokun");
   if (plWant && !plAudio) return "Ses akışı açılıyor: " + n;
-  if (plPlaying && millis() - plPullAt > 3000) return "Kulaklık ses istemiyor: " + n;
+  if (plPlaying && millis() - plPullAt > 3000) return "Bağlantı tıkandı: " + n;
   return plTarget.length() ? plTarget : String("Kulaklık bağlı");
 }
 
@@ -210,11 +210,12 @@ static void plaDrawBt(bool full) {
                 : "Kulaklığı eşleşme kipine al, listeden seç",
        46, HDR_H + 30, F_XS, plSafe && !c ? C_ACC : C_TEXT2, C_BG);
   if (c && plDiag.have) {  // tanı: son tam dakika (takılmanın kaynağı burada görünür)
-    String a = "Son dakika: " + String(plDiag.gaps) + " ses boşluğu · çözme en uzun " + String(plDiag.decMs) + " ms";
+    String a = "Son dakika: " + String(plDiag.gaps) + " boşluk · " + String(plDiag.stalls) + " tıkanma · Bluetooth'a en az " +
+               String(plDiag.btLowKb) + " KB · çözme " + String(plDiag.decMs) + " ms";
     String b = plDiag.sizeKb ? "Ön bellek " + String(plDiag.sizeKb) + " KB (en az " + String(plDiag.lowKb) + " KB dolu) · SD en uzun " +
                                    String(plDiag.rdMs) + " ms"
                              : "Ön bellek yok · SD en uzun " + String(plDiag.rdMs) + " ms";
-    text(fit(a, F_XS, 296), 12, HDR_H + 50, F_XS, plDiag.gaps ? C_ACC : C_TEXT3, C_BG);
+    text(fit(a, F_XS, 296), 12, HDR_H + 50, F_XS, plDiag.gaps || plDiag.stalls ? C_ACC : C_TEXT3, C_BG);
     text(fit(b, F_XS, 296), 12, HDR_H + 64, F_XS, C_TEXT3, C_BG);
   } else {
     auto ls = wrapText("Telefona bağlıysa önce telefondan ayır. Seçtiğin kulaklık sonraki açılışlarda kendiliğinden bağlanır.", F_XS, 296, 2);

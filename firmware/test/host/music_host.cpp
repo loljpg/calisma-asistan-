@@ -154,11 +154,25 @@ static void testPlayer() {
   plPullAt = millis();
   plTick();
   CHECK(plAudio && plaBtLine() == "Galaxy Buds2" || plAudio);
-  g_ms += 4000;  // akış açık ama ses istenmiyor
-  CHECK(plaBtLine().startsWith("Kulaklık ses istemiyor"));
+  g_ms += 4000;  // akış açık ama ses istenmiyor: tıkanma
+  CHECK(plaBtLine().startsWith("Bağlantı tıkandı"));
+  plTick();
+  CHECK(plStalls == 1 && g_mediaSuspends == 0);
+  int st0 = g_mediaStarts;
+  g_ms += 2000;  // 5 sn sürdü: askıya alınıp yeniden başlatılır
+  plTick();
+  CHECK(g_mediaSuspends == 1);
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_REMOTE_SUSPEND, nullptr);
+  plTick();
+  CHECK(!plAudio && g_mediaStarts == st0 + 1);
+  g_ms += 3000;
+  plTick();
+  CHECK(g_mediaSuspends == 1);  // 20 sn dolmadan yeniden askıya alınmaz
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
   plPullAt = millis();
   plWant = false;
   plTick();
+  plStalls = 0;
 
   group("Müzik oturumu: çalma (Bluetooth istedikçe çözülür)");
   writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 3, 7);  // başta 7 bayt çöp
@@ -269,7 +283,7 @@ static void testPlayer() {
   CHECK(f[0].channel1 == 300 && plBaseMs == 2 * HX_FRAME * 8000 / 128000);
   plSetVol(60);
   // Ön bellek: SD gecikirse (okuyucu gelmedi) sessizlik ve boşluk sayılır; veri gelince kaldığı yerden sürer
-  CHECK(plMq && plMqSize == 16 * 1024 && plRd);
+  CHECK(plMq && plMqSize == 12 * 1024 && plRd);  // Bluetooth'a 28 KB pay kalacak en büyüğü
   writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 120);  // 12 KB: ilk 4 KB açılışta, kalanı okuyucuyla
   plPlay(0);
   plVol = 100;
@@ -500,15 +514,18 @@ static void testFeatures() {
 }
 
 static void testFreeUp() {
-  group("Müzik oturumu: çalara yer açma");
+  group("Müzik oturumu: çalara ve Bluetooth'a yer açma");
   MP3FreeDecoder(plHx);
   plHx = nullptr;
-  g_heapFree = 90 * 1024;
-  CHECK(plFreeUp() && gcBytes() > 0 && sprOk);  // yetiyorsa hiçbir şey bırakılmaz
-  g_heapFree = 30 * 1024;                       // bırakınca yetecek kadar eksik (taban için 12 KB)
-  plFreeUp();
-  CHECK(gcBytes() == 0 && !sprOk);  // önce glif önbelleği, yetmezse ara bellek
-  homeShow();                       // ikisi olmadan da çizilir
+  gcTried = false;  // glif önbelleği ve ara bellek yeniden (önceki çalışta bırakılmışlardı)
+  if (!sprOk) sprInit();
+  homeShow();
+  CHECK(gcBytes() > 0 && sprOk);
+  g_heapFree = 20 * 1024;  // bırakınca da çözücü sığmaz: dokunulmaz
+  CHECK(!plMakeRoom() && gcBytes() > 0 && sprOk);
+  g_heapFree = 60 * 1024;  // sığıyor: yine de ikisi bırakılır (Bluetooth'un ses sırasına pay)
+  CHECK(plMakeRoom() && gcBytes() == 0 && !sprOk);
+  homeShow();  // ikisi olmadan da çizilir
   g_heapFree = 96 * 1024;
 }
 

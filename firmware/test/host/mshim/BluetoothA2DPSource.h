@@ -4,10 +4,17 @@
 typedef uint8_t esp_bd_addr_t[6];
 typedef int esp_a2d_connection_state_t;
 typedef enum { ESP_A2D_AUDIO_STATE_REMOTE_SUSPEND = 0, ESP_A2D_AUDIO_STATE_STOPPED, ESP_A2D_AUDIO_STATE_STARTED } esp_a2d_audio_state_t;
-typedef enum { ESP_A2D_MEDIA_CTRL_NONE = 0, ESP_A2D_MEDIA_CTRL_CHECK_SRC_RDY, ESP_A2D_MEDIA_CTRL_START } esp_a2d_media_ctrl_t;
-static int g_mediaStarts = 0;  // esp_a2d_media_ctrl(START) çağrısı
+typedef enum {
+  ESP_A2D_MEDIA_CTRL_NONE = 0,
+  ESP_A2D_MEDIA_CTRL_CHECK_SRC_RDY,
+  ESP_A2D_MEDIA_CTRL_START,
+  ESP_A2D_MEDIA_CTRL_STOP,
+  ESP_A2D_MEDIA_CTRL_SUSPEND
+} esp_a2d_media_ctrl_t;
+static int g_mediaStarts = 0, g_mediaSuspends = 0;  // esp_a2d_media_ctrl(START / SUSPEND) çağrısı
 inline int esp_a2d_media_ctrl(esp_a2d_media_ctrl_t c) {
   if (c == ESP_A2D_MEDIA_CTRL_START) g_mediaStarts++;
+  if (c == ESP_A2D_MEDIA_CTRL_SUSPEND) g_mediaSuspends++;
   return 0;
 }
 struct Frame {
