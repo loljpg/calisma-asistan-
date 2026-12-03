@@ -19,13 +19,15 @@ static SPIClass sdSPI(VSPI);
 // Aynı anda açık dosya sınırı 5: biri varlık paketi (sürekli açık, ui/font.h), dördü günlük, yükleme,
 // Lua ve uygulamalar için. Yuvalar SD bağlanırken ayrılır ve hep durur: her biri ~4,1 KB (FAT'ın
 // dosya başına 4 KB sektör tamponu; ESP-IDF 4.4, kitaplıktan hesaplandı), hepsi ~27 KB. Dosya açmak ayrıca bellek istemez.
+// Müzik oturumunda 4: sürekli açık üç dosya (varlık paketi, şarkı dizini, çalan şarkı) ve bir geçici
+// (günlük, notlar, YKS; hepsi arayüz görevinde, sırayla). Kalan ~4 KB Bluetooth'un ses sırasına gider.
 // Hız: SD yuvası VSPI'nin kendi bacaklarında (kısa yol): 20 MHz (80/4) denenir, olmazsa 10, sonra 4 MHz.
 // Eski müzik modülü aynı kartta 25 MHz'te çalışıyordu.
 static bool sdBegin() {
   sdSPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
   bool ok = false;
   for (uint32_t hz : {20000000u, 10000000u, 4000000u}) {
-    ok = SD.begin(SD_CS, sdSPI, hz, "/sd", 5);
+    ok = SD.begin(SD_CS, sdSPI, hz, "/sd", DX_SEL(4, 5));
     if (ok) break;
     SD.end();
   }
