@@ -686,6 +686,9 @@ static bool plDecodeNext() {
   return false;
 }
 
+#include "synth.h"  // Stylophone ve odak sesleri: çalarken MP3'ün yerine
+static void syStop();  // aşağıda (MP3 çalınca ses üreteci durur)
+
 // Bluetooth görevinden: istenen çerçeveleri verir, ses düzeyini uygular (kulak için karesel eğri)
 static int32_t plA2dpData(Frame* f, int32_t count) {
   int32_t n = 0;
@@ -695,6 +698,10 @@ static int32_t plA2dpData(Frame* f, int32_t count) {
     if (gap > 150) plHiccups = plHiccups + 1;
   }
   plPullAt = now;
+  if (syMode != SY_OFF) {  // Stylophone ya da odak sesi (music/synth.h); MP3 bu sırada duraklatılmıştır
+    syFill(f, count, (plVol * plVol * 256 / 10000) * plFade >> 8);
+    return count;
+  }
   if (plPlaying && plDecMtx && xSemaphoreTake(plDecMtx, 0) == pdTRUE) {
     if (plHx && plFile && !plEnded) {
       int32_t g = (plVol * plVol * 256 / 10000) * plFade >> 8;
@@ -1125,6 +1132,7 @@ static void plPlay(int i, uint32_t offset = 0, bool start = true) {
     uint32_t bytes = plX.bytes ? plX.bytes : 0;
     if (bytes) plBaseMs = (uint32_t)((uint64_t)(offset - audio) * plX.durMs / bytes);
   }
+  if (start && syMode) syStop();
   if (start) plCue();
   plGen++;
 }
@@ -1229,11 +1237,33 @@ static int plNextIndex(int dir) {
   return j;
 }
 
+// Ses üreteci (Stylophone, odak sesi) ile MP3 aynı anda çalmaz: biri başlayınca öteki durur
+static uint32_t syEndAt = 0;  // odak sesinin bitişi (millis); 0: süresiz
+static void syStop() {
+  syMode = SY_OFF;
+  syInc = 0;
+  syEndAt = 0;
+  plGen++;
+}
+static void syStart(uint8_t mode) {
+  if (plWant) {
+    plWant = false;
+    plSave();
+  }
+  syMode = SY_OFF;  // önce durdur: sıfırlanırken Bluetooth görevi eski durumu okumasın
+  syReset();
+  syInc = 0;
+  syFadeQ = 256;
+  syMode = mode;
+  plGen++;
+}
+
 static void plToggle() {
   if (plCur < 0) {
     if (plCount()) plPlay(0);
   } else {
     plWant = !plWant;
+    if (plWant && syMode) syStop();
     if (plWant && plCued) plCue();
   }
   plGen++;
@@ -1318,7 +1348,8 @@ static void plTick() {
   uint8_t k = plAvrc;
   if (k) {
     plAvrc = 0;
-    if (k == 0x44 || k == 0x46 || k == 0x45) plToggle();  // çal, duraklat, dur
+    if ((k == 0x44 || k == 0x46 || k == 0x45) && syMode == SY_NOISE) syStop();  // odak sesi: durdur
+    else if (k == 0x44 || k == 0x46 || k == 0x45) plToggle();                    // çal, duraklat, dur
     else if (k == 0x4B) plSkip(1);
     else if (k == 0x4C) plSkip(-1);
     else if (k == 0x41) plSetVol(plVol + 5);
@@ -1351,8 +1382,9 @@ static void plTick() {
     if (left <= 0) {
       plSleepAt = 0;
       plFade = 256;
-      if (plWant) {
+      if (plWant || syMode) {
         plWant = false;
+        if (syMode) syStop();
         plSave();
         sysLog("müzik", "uyku zamanlayıcısı: durdu");
       }
@@ -1397,7 +1429,17 @@ static void plTick() {
     flushAt = 0;
     esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_START);
   }
-  if (conn && plWant && !plAudio && millis() - plConnAt > 15000 && millis() - lastNudge > 10000) {
+  // Odak sesi süresi: son 30 sn'de azalır, dolunca durur
+  if (syMode == SY_NOISE && syEndAt) {
+    int32_t left = (int32_t)(syEndAt - millis());
+    if (left <= 0) {
+      syStop();
+      sysLog("müzik", "odak sesi: süre doldu");
+    } else {
+      syFadeQ = left < 30000 ? left * 256 / 30000 : 256;
+    }
+  }
+  if (conn && (plWant || syMode) && !plAudio && millis() - plConnAt > 15000 && millis() - lastNudge > 10000) {
     lastNudge = millis();
     esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_START);
     sysLog("müzik", "ses akışı açılmadı, yeniden istendi");

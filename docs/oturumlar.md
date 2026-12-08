@@ -103,7 +103,33 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   yüklenmez. Ekranda "Önceki açılış yarıda kaldı: kulaklığı listeden seç" yazar; kulaklık listeden
   seçilince bağlanır. 60 sn sorunsuz çalışınca ya da Araçlar'a düzgün geçince sayaç sıfırlanır.
 - Müzik kartın hoparlöründen (SPEAK) çalmaz. Sokete hoparlör takılıp Ayarlar → Ekran → Hoparlör'den
-  açıldıysa yalnızca alarm, sayaç ve mola bipi ([donanim.md](donanim.md#hoparlör-speak-soketi)).
+  açıldıysa yalnızca alarm, sayaç ve mola bipi ([donanim.md](donanim.md#hoparlör-speak-soketi)) ve
+  kulaklık yokken Stylophone.
+
+### Odak sesleri
+
+Ders çalışırken çevredeki sesi bastıran beş ses: **Beyaz** (düz hışırtı), **Pembe** (yumuşak),
+**Kahverengi** (derin uğultu), **Yağmur** (çisenti ve rastgele damlalar), **Dalga** (12 sn'de kabarıp
+çekilen). Dosya değil: kartta, Bluetooth görevinde örnek örnek üretilir (`music/synth.h`; bellek
+ayırmaz, SD okumaz). Sol ve sağ kulak ayrı gürültü alır. Ses düzeyi müzikle ortaktır.
+
+- Kulaklıktan çalar (kulaklık yoksa "önce kulaklığı bağla" der). Başlarken ~0,75 sn'de yükselir.
+- **Süre:** Kapalı / 25 / 50 / 90 dk. Son 30 sn'de azalarak durur. Seçilen ses ve süre NVS'de
+  (`muzik`/`nz`, `nzd`).
+- Uygulamadan çıkınca sürer: ana ekranın sağ üstünde "Odak sesi · Yağmur" (dokununca Odak'a döner).
+- Şarkıyla aynı anda çalmaz: odak sesi başlarken şarkı duraklar; şarkı çalınınca odak sesi durur.
+  Kulaklığın çal/duraklat tuşu odak sesini durdurur (şarkıyı başlatmaz).
+
+### Stylophone
+
+1967'deki cep çalgısı gibi: ekrandaki metal tuş şeridine parmakla ya da kalemle dokunup gezdirerek
+çalınır. 20 yarım ses (La'dan bir buçuk oktav üstteki Mi'ye), üç oktav (Pes La2, Orta La3, İnce La4),
+tek ses, yumuşatılmış kare dalga, istenirse ~6 Hz titreşim (vibrato). Ekranda basılan notanın adı.
+
+- **Kulaklık bağlıysa** Bluetooth'tan çalar. Bluetooth'un kendi gecikmesi vardır (kulaklığa göre
+  ~0,1–0,3 sn): tuş ile ses arasında fark edilir; hızlı ezgide zorlar.
+- **Kulaklık yoksa** ve SPEAK'te hoparlör açıksa oradan çalar (gecikmesiz, kare dalga).
+- Açılınca çalan şarkı ya da odak sesi durur; çıkınca ses kesilir.
 
 ## Sınırlar
 

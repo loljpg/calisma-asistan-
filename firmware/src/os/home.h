@@ -49,11 +49,20 @@ static void homeDrawClock() {
 static void homeDrawWeather() {
   fillBg(214, 26, 106, 70);
   bool c = plBtConnected();
+  if (syMode == SY_NOISE) {  // odak sesi çalıyor: şarkının yerine sesin adı
+    drawIcon(syNoise == NZ_RAIN ? I_RAIN : I_WAVE, 218, 32, 24, C_ACC, C_BG);
+    text("Odak sesi", 310, 34, F_XS, C_TEXT2, C_BG, TR_DATUM);
+    text(NZ_NAMES[syNoise], 310, 49, F_XS, C_TEXT, C_BG, TR_DATUM);
+  } else if (syMode == SY_STYLO) {
+    drawIcon(I_STYLO, 218, 32, 24, C_ACC, C_BG);
+    text("Stylophone", 310, 34, F_XS, C_TEXT, C_BG, TR_DATUM);
+  } else {
   drawIcon(plPlaying ? I_PLAY : I_HEADPHONES, 218, 32, 24, plPlaying ? C_ACC : c ? C_TEXT2 : C_TEXT3, C_BG);
   if (plCur >= 0) {  // kısa ad (eksiz) iki satıra kadar, altında sanatçı
     auto ls = wrapText(plShortTitle(plTitle), F_XS, 96, 2);
     for (size_t i = 0; i < ls.size(); i++) text(ls[i], 310, 34 + i * 15, F_XS, C_TEXT, C_BG, TR_DATUM);
     if (plArtist.length() && ls.size() < 3) text(fit(plArtist, F_XS, 96), 310, 34 + ls.size() * 15, F_XS, C_TEXT2, C_BG, TR_DATUM);
+  }
   }
   if (!c) text("Kulaklık yok", 310, 79, F_XS, C_TEXT3, C_BG, TR_DATUM);
 }
@@ -133,7 +142,11 @@ static void homeTap(int x, int y) {
     return;
   }
   if (y < 100) {
-    if (x >= 214) openApp(DX_SEL(AID_PLAYER, AID_WEATHER));
+#ifdef DX_MUSIC
+    if (x >= 214) openApp(syMode == SY_NOISE ? AID_FOCUS : syMode == SY_STYLO ? AID_STYLO : AID_PLAYER);
+#else
+    if (x >= 214) openApp(AID_WEATHER);
+#endif
     else if (x < 210 && !timeOk()) clkAskSet();  // soluk "--:--": saati ayarla
     else if (x < 210) openApp(AID_CLOCK);
     return;
@@ -168,8 +181,8 @@ static int lnAppN() { return AID_PLAYER; }  // tablonun sırası; AID_PLAYER Ara
 static const App* lnApp(int i) { return appTable()[i]; }
 #else
 // Müzik oturumunun başlatıcısı: yalnızca bu oturumda çalışanlar (yerlerine "Araçlar" konanlar bir kez)
-static const uint8_t LN_IDS[] = {AID_PLAYER, AID_YKS,   AID_GAMES,    AID_NOTES,
-                                 AID_TODO,   AID_CLOCK, AID_SETTINGS, AID_SESSION};
+static const uint8_t LN_IDS[] = {AID_PLAYER, AID_FOCUS, AID_STYLO,    AID_YKS,     AID_GAMES,
+                                 AID_NOTES,  AID_TODO,  AID_CLOCK,    AID_SETTINGS, AID_SESSION};
 static int lnAppN() { return sizeof LN_IDS; }
 static const App* lnApp(int i) { return appTable()[LN_IDS[i]]; }
 #endif

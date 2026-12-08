@@ -870,7 +870,8 @@ static void testNet() {
   CHECK(at[AID_TRANSFER] == &APP_TRANSFER && at[AID_CALC] == &APP_CALC && at[AID_PLAYER] == &APP_SESSION);
   CHECK(at[AID_CLOCK] == &APP_CLOCK && at[AID_WEATHER] == &APP_WEATHER && at[AID_TODO] == &APP_TODO && at[AID_GAMES] == &APP_GAMES);
   CHECK(at[AID_PHOTOS] == &APP_PHOTOS && at[AID_READER] == &APP_READER && at[AID_DRAW] == &APP_DRAW && at[AID_CARDS] == &APP_CARDS);
-  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && at[AID_MARKET] == &APP_MARKET && at[AID_SESSION] == &APP_SESSION && appTableCount() == 24);
+  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && at[AID_MARKET] == &APP_MARKET && at[AID_SESSION] == &APP_SESSION && appTableCount() == 26);
+  CHECK(at[AID_STYLO] == &APP_SESSION && at[AID_FOCUS] == &APP_SESSION);  // müzik uygulamaları Araçlar'da oturum geçişi
 
   group("terminal ağ komutları");
   ndConsented = false;

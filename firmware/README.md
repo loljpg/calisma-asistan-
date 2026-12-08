@@ -47,6 +47,8 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Dosyalar** | SD kart: aç, yeniden adlandır, kopyala, kes, yapıştır, sil, klasör oluştur |
 | **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı, hoparlör), Bulut hesabı, Depolama, Güncelleme, Sistem |
 | **Müzik** | Araçlar'da müzik oturumuna geçiş ekranı; müzik oturumunda SD'den Bluetooth kulaklığa çalar ([docs/oturumlar.md](../docs/oturumlar.md)) |
+| **Odak** | Müzik oturumunda: kulaklıktan beyaz/pembe/kahverengi gürültü, yağmur, dalga; 25/50/90 dk sonra azalarak durur |
+| **Stylophone** | Müzik oturumunda: dokunup gezdirerek çalınan tuş şeridi (3 oktav, titreşim); kulaklıktan ya da hoparlörden |
 | **Hesap Mak.** | Bilimsel hesap makinesi: işlem önceliği, parantez, trigonometri (derece/radyan), Ans |
 | **Saat** | Alarm (günler, erteleme), geri sayım, kronometre (turlar), dünya saatleri |
 | **Hava** | Şimdi, 24 saatlik grafik, 7 günlük tahmin, şehir arama (Open-Meteo) |
@@ -109,11 +111,12 @@ kayıttaki kronometre oturumlarından hesaplanır (telefonda tutulan süreler da
 ## Ses
 
 Müzik, **Müzik oturumunda** Bluetooth kulaklıktan çalar (SD karttaki MP3'ler; kulaklık seçimi,
-kitaplık, karışık/tekrar, kulaklık tuşları). İlk geçişte kart müzik yazılımını bu sürümün sayfasından
+kitaplık, karışık/tekrar, kulaklık tuşları). Aynı oturumda **Odak sesleri** (kartta üretilen beyaz,
+pembe, kahverengi gürültü, yağmur, dalga; süreli) ve dokunmatik tuş şeritli **Stylophone** var. İlk geçişte kart müzik yazılımını bu sürümün sayfasından
 indirir ve SD'ye saklar. Ayrıntılar: [docs/oturumlar.md](../docs/oturumlar.md).
 
 Müzik kartın hoparlöründen çalmaz. `SPEAK` soketine hoparlör takılırsa Ayarlar → Ekran → Hoparlör'den
-açılır: alarm, sayaç ve Pomodoro molası bip sesiyle. Ses yokken yükseltecin girişi (GPIO26) LOW tutulur,
+açılır: alarm, sayaç ve Pomodoro molası bip sesiyle; kulaklık yokken Stylophone da buradan. Ses yokken yükseltecin girişi (GPIO26) LOW tutulur,
 takılı hoparlör vızıldamaz. Pilli saat (DS3231) ve öteki eklentiler: [docs/donanim.md](../docs/donanim.md). Eski müzik modülünün SD'de kalmış olabilecek dosyası
 (`/daxen/sys/muzik-*.bin`) artık kullanılmaz; Dosyalar'dan silinebilir.
 

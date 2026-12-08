@@ -29,16 +29,16 @@ static void testLauncher() {
   for (uint8_t id : {AID_TERMINAL, AID_NETWORK, AID_TRANSFER, AID_WEATHER, AID_STORE, AID_BENCH, AID_MARKET, AID_FILES, AID_TASKS,
                      AID_CALC, AID_PHOTOS, AID_READER, AID_DRAW, AID_CARDS, AID_LIGHT})
     CHECK(at[id] == &APP_SESSION);  // Wi-Fi'liler ve dinlerken gerekmeyenler: yerlerinde "Araçlar"
-  for (uint8_t id : {AID_YKS, AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK, AID_SETTINGS}) CHECK(at[id] && at[id] != &APP_SESSION);
+  for (uint8_t id : {AID_YKS, AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK, AID_SETTINGS, AID_STYLO, AID_FOCUS}) CHECK(at[id] && at[id] != &APP_SESSION);
   // Başlatıcı: her uygulama bir kez, "Araçlar" en sonda
-  CHECK(lnAppN() == 8 && lnApp(0) == &APP_PLAYER && lnApp(lnAppN() - 1) == &APP_SESSION);
+  CHECK(lnAppN() == 10 && lnApp(0) == &APP_PLAYER && lnApp(1) == &APP_FOCUS && lnApp(2) == &APP_STYLO && lnApp(lnAppN() - 1) == &APP_SESSION);
   int sessions = 0;
   for (int i = 0; i < lnAppN(); i++) {
     CHECK(lnApp(i) != nullptr);
     if (lnApp(i) == &APP_SESSION) sessions++;
     for (int j = 0; j < i; j++) CHECK(lnApp(i) != lnApp(j));
   }
-  CHECK(sessions == 1 && lnCount() == 8 && lnPages() == 1);
+  CHECK(sessions == 1 && lnCount() == 10 && lnPages() == 1);
   homeShow();
   shot("m10-ana");
   launcherShow();
@@ -719,6 +719,204 @@ static void testLook() {
   plDiag.have = false;
 }
 
+// Ses üreteci: düzeyler (RMS), kırpılma, başlat/durdur ve MP3 ile birbirini durdurma
+static double synthRms(uint8_t mode, uint8_t kind, int64_t* peak, int secs = 3) {
+  static Frame f[512];
+  syStart(mode);
+  syNoise = kind;
+  if (mode == SY_STYLO) syInc = syIncForMidi(57 + 7);  // Mi4
+  double sum = 0;
+  int64_t n = 0, pk = 0;
+  for (int b = 0; b < secs * 44100 / 512; b++) {
+    syFill(f, 512, 256);
+    if (b < 44100 / 512) continue;  // ilk saniye: yükselme
+    for (auto& x : f) {
+      sum += (double)x.channel1 * x.channel1;
+      pk = std::max<int64_t>(pk, std::abs((int)x.channel1));
+      n++;
+    }
+  }
+  if (peak) *peak = pk;
+  return std::sqrt(sum / n);
+}
+
+static void testSynth() {
+  group("Ses üreteci: düzeyler, kırpılma, iki kanal");
+  for (int k = 0; k < NZ_COUNT; k++) {
+    int64_t pk;
+    double r = synthRms(SY_NOISE, k, &pk);
+    CHECK(r > 2500 && r < 6000);  // aşağı yukarı eşit ses (dalga kabarıp çekildiği için biraz düşük)
+    CHECK(pk < 32000);            // kırpılmaz
+  }
+  {
+    int64_t pk;
+    double r = synthRms(SY_STYLO, 0, &pk);
+    CHECK(r > 5000 && r < 8000 && pk <= 7100);
+    static Frame f[256];
+    syInc = 0;  // tuş bırakıldı: kısa sönüm, sonra sessizlik
+    for (int b = 0; b < 40; b++) syFill(f, 256, 256);
+    bool quiet = true;
+    for (auto& x : f) quiet &= std::abs((int)x.channel1) < 40;
+    CHECK(quiet);
+    syStart(SY_NOISE);
+    syNoise = NZ_PINK;
+    for (int b = 0; b < 200; b++) syFill(f, 256, 256);
+    int same = 0;
+    for (auto& x : f) same += x.channel1 == x.channel2;
+    CHECK(same < 32);  // sol ve sağ ayrı gürültü: kafanın içinde değil, çevrede
+    syFill(f, 256, 0);
+    bool zero = true;
+    for (auto& x : f) zero &= x.channel1 == 0 && x.channel2 == 0;
+    CHECK(zero);  // ses düzeyi 0
+    CHECK(syIncForMidi(69) > 0 && std::abs(syFreqForMidi(69) - 440.0f) < 0.01f && std::abs(syFreqForMidi(57) - 220.0f) < 0.01f);
+    syStop();
+  }
+
+  group("Ses üreteci: şarkıyla birbirini durdurma, süre");
+  a2dp.conn = true;
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
+  plPullAt = millis();
+  plPlay(0);
+  plTick();
+  CHECK(plWant && syMode == SY_OFF);
+  syStart(SY_NOISE);
+  CHECK(!plWant && syMode == SY_NOISE);
+  {
+    static Frame f[512];
+    for (int b = 0; b < 100; b++) plA2dpData(f, 512);  // şarkı duraklamışken de ses verir
+    int nz = 0;
+    for (auto& x : f) nz += x.channel1 != 0;
+    CHECK(nz > 400);
+  }
+  plToggle();  // şarkıya dönünce gürültü durur
+  CHECK(plWant && syMode == SY_OFF);
+  syStart(SY_NOISE);
+  plPlay(1);
+  CHECK(syMode == SY_OFF && plWant);
+  syStart(SY_NOISE);
+  plAvrc = 0x46;  // kulaklıktaki duraklat düğmesi: gürültüyü durdurur, şarkıyı başlatmaz
+  plTick();
+  CHECK(syMode == SY_OFF && !plWant);
+  syStart(SY_NOISE);
+  syEndAt = millis() + 60000;
+  g_ms += 45000;
+  plTick();
+  CHECK(syMode == SY_NOISE && syFadeQ > 0 && syFadeQ < 256);  // son 30 sn: azalıyor
+  g_ms += 16000;
+  plTick();
+  CHECK(syMode == SY_OFF && syEndAt == 0);
+}
+
+static void testSynthApps() {
+  group("Odak sesleri ekranı");
+  a2dp.conn = true;
+  plPlay(0);
+  plTick();
+  homeShow();
+  openApp(AID_FOCUS);
+  CHECK(curApp == &APP_FOCUS);
+  tap(150, FOC_Y + NZ_PINK * FOC_ROW + 15);
+  CHECK(syMode == SY_NOISE && syNoise == NZ_PINK && !plWant && syEndAt == 0);
+  tap(FOC_DUR_X + (SCR_W - 12 - FOC_DUR_X) * 5 / 8, FOC_DUR_Y + 14);  // 50 dk
+  CHECK(focDur == 2 && syEndAt - millis() > 49 * 60000UL && syEndAt - millis() <= 50 * 60000UL);
+  tap(150, FOC_Y + NZ_RAIN * FOC_ROW + 15);  // başka ses: geçer, süre yeniden
+  CHECK(syMode == SY_NOISE && syNoise == NZ_RAIN && syEndAt - millis() > 49 * 60000UL);
+  int v = plVol;
+  tap(294, HDR_H + 15);
+  CHECK(plVol == std::min(100, v + 5));
+  step(100);
+  shot("m35-odak");
+  appBack();  // ekran kapanınca ses sürer
+  CHECK(curApp == nullptr && syMode == SY_NOISE);
+  homeShow();
+  step(100);
+  shot("m37-ana-odak");
+  tap(260, 50);  // ana ekranda sağ üst: Odak'a döner
+  CHECK(curApp == &APP_FOCUS);
+  tap(150, FOC_Y + NZ_RAIN * FOC_ROW + 15);  // çalana dokun: durur
+  CHECK(syMode == SY_OFF);
+  {
+    Preferences p;
+    p.begin("muzik", true);
+    CHECK(p.getUChar("nz", 9) == NZ_RAIN && p.getUChar("nzd", 9) == 2);
+    p.end();
+  }
+  a2dp.conn = false;
+  plTick();
+  toastUntil = 0;
+  tap(150, FOC_Y + NZ_WHITE * FOC_ROW + 15);
+  CHECK(syMode == SY_OFF && toastUntil > millis());  // kulaklıksız çalmaz, söyler
+  appBack();
+
+  group("Stylophone");
+  a2dp.conn = true;
+  plTick();
+  plPlay(0);
+  openApp(AID_STYLO);
+  CHECK(curApp == &APP_STYLO && styOut == 1 && syMode == SY_STYLO && !plWant);  // açılınca şarkı duraklar
+  CHECK(styKeyAt(STY_X0 + 3 * STY_WW + 13, STY_KB_Y + 100) == 5);   // 4. beyaz: Re
+  CHECK(styKeyAt(STY_X0 + STY_WW, STY_KB_Y + 20) == 1);             // La ile Si arası siyah: La#
+  CHECK(styKeyAt(STY_X0 + 2 * STY_WW - 3, STY_KB_Y + 20) == 2);     // Si-Do arası siyah yok: Si
+  CHECK(styKeyAt(318, STY_KB_Y + 100) == 19 && styKeyAt(100, STY_KB_Y - 2) == -1);
+  CHECK(styNoteName(0) == "La 3" && styNoteName(3) == "Do 4" && styNoteName(19) == "Mi 5");
+  int x5 = STY_X0 + 3 * STY_WW + 13, y5 = STY_KB_Y + 100;
+  shellTouch(true, x5, y5);
+  g_ms += 20;
+  shellTouch(true, x5, y5);
+  CHECK(styKey == 5 && syInc == syIncForMidi(57 + 5));
+  for (int i = 1; i <= 8; i++) {  // kalemi sağa gezdir: tuştan tuşa (dokunmatik yumuşatılır)
+    g_ms += 20;
+    shellTouch(true, x5 + std::min(i, 3) * STY_WW, y5);
+  }
+  CHECK(styKey == STY_WHITE[6] && syInc == syIncForMidi(57 + STY_WHITE[6]));
+  step(40);
+  shot("m36-stylophone");
+  g_ms += 60;
+  shellTouch(false, 0, 0);
+  g_ms += 50;
+  shellTouch(false, 0, 0);
+  CHECK(styKey == -1 && syInc == 0 && syMode == SY_STYLO);
+  tap(12 + 170 / 6, HDR_H + 64);  // Pes
+  CHECK(styOct == 0 && styNoteName(0) == "La 2");
+  tap(290, HDR_H + 62);  // titreşim kapalı
+  CHECK(!syVib);
+  tap(290, HDR_H + 62);
+  CHECK(syVib);
+  tap(12 + 170 / 2, HDR_H + 64);  // Orta
+  CHECK(styOct == 1);
+  plAvrc = 0x44;  // kulaklıktan "çal": şarkı başlar; tuşa basınca yeniden Stylophone
+  plTick();
+  CHECK(plWant && syMode == SY_OFF);
+  tap(x5, y5);
+  CHECK(syMode == SY_STYLO && !plWant);
+  // Kulaklık yoksa hoparlör (açıksa), gecikmesiz
+  a2dp.conn = false;
+  plTick();
+  bool spk = cfg.speaker;
+  cfg.speaker = true;
+  step(40);
+  CHECK(styOut == 2 && syMode == SY_OFF);
+  shellTouch(true, x5, y5);
+  g_ms += 20;
+  shellTouch(true, x5, y5);
+  step(20);
+  CHECK(std::abs(g_tone - (int)syFreqForMidi(62)) <= 6);  // Re 4 ±titreşim
+  g_ms += 60;
+  shellTouch(false, 0, 0);
+  g_ms += 50;
+  shellTouch(false, 0, 0);
+  CHECK(g_tone == 0);
+  cfg.speaker = false;
+  step(40);
+  CHECK(styOut == 0);
+  step(40);
+  shot("m38-stylophone-sessiz");
+  appBack();
+  CHECK(curApp == nullptr && styOut == 0 && syMode == SY_OFF);
+  cfg.speaker = spk;
+  homeShow();
+}
+
 static void testJump() {
   group("Müzik oturumu: kitaplıkta harfe ve klasöre atlama");
   plFavOnly = false;
@@ -764,6 +962,8 @@ int main() {
   testJump();
   testAfh();
   testLook();
+  testSynth();
+  testSynthApps();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

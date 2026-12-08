@@ -63,6 +63,8 @@
 #include "apps/bench.h"  // CYD Infinity Engine: işlemci, ekran ve bellek kıyası
 #else
 #include "apps/player.h"  // SD'den Bluetooth kulaklığa müzik
+#include "apps/focus.h"   // odak sesleri (kartta üretilen gürültüler)
+#include "apps/stylo.h"   // Stylophone (dokunmatik tuş şeridi)
 #endif
 #include "apps/session.h"  // öteki oturuma geçiş (Araçlar ↔ Müzik, docs/oturumlar.md)
 #ifdef DX_MUSIC
