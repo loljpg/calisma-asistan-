@@ -77,6 +77,14 @@ static void spkTone(uint16_t hz) {
     spkOn = false;
   }
 }
+// Stylophone: dar darbe (~%12: vızıltılı, asıl çalgıya yakın; kısıkta ~%4). Frekans zamanlayıcı
+// sıfırlanmadan değişir: titreşimdeki sık değişimler tıklamasın.
+static void spkVoice(uint16_t hz) {
+  if (!hz || !cfg.speaker) return spkTone(0);
+  if (!spkOn) spkTone(hz);
+  else ledcChangeFrequency(4, hz, 10);
+  ledcWrite(4, cfg.speaker == 1 ? 40 : 123);
+}
 static void sysBeep(uint8_t n) {
   if (!cfg.speaker || !n) return;
   spkBeeps = n * 2;

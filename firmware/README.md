@@ -48,7 +48,7 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı, hoparlör), Bulut hesabı, Depolama, Güncelleme, Sistem |
 | **Müzik** | Araçlar'da müzik oturumuna geçiş ekranı; müzik oturumunda SD'den Bluetooth kulaklığa çalar ([docs/oturumlar.md](../docs/oturumlar.md)) |
 | **Odak** | Müzik oturumunda: kulaklıktan beyaz/pembe/kahverengi gürültü, yağmur, dalga; 25/50/90 dk sonra azalarak durur |
-| **Stylophone** | Müzik oturumunda: dokunup gezdirerek çalınan tuş şeridi (3 oktav, titreşim); kulaklıktan ya da hoparlörden |
+| **Stylophone** | Müzik oturumunda: asıl çalgı gibi 20 tuş (La2-Mi4, tuşlarda 1-12 numaraları), vızıltılı ses, titreşim, 3 oktav; kulaklıktan ya da hoparlörden |
 | **Hesap Mak.** | Bilimsel hesap makinesi: işlem önceliği, parantez, trigonometri (derece/radyan), Ans |
 | **Saat** | Alarm (günler, erteleme), geri sayım, kronometre (turlar), dünya saatleri |
 | **Hava** | Şimdi, 24 saatlik grafik, 7 günlük tahmin, şehir arama (Open-Meteo) |

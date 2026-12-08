@@ -123,12 +123,19 @@ ayırmaz, SD okumaz). Sol ve sağ kulak ayrı gürültü alır. Ses düzeyi müz
 ### Stylophone
 
 1967'deki cep çalgısı gibi: ekrandaki metal tuş şeridine parmakla ya da kalemle dokunup gezdirerek
-çalınır. 20 yarım ses (La'dan bir buçuk oktav üstteki Mi'ye), üç oktav (Pes La2, Orta La3, İnce La4),
-tek ses, yumuşatılmış kare dalga, istenirse ~6 Hz titreşim (vibrato). Ekranda basılan notanın adı.
+çalınır. Asıl çalgının aralığı: 20 yarım ses, La2 (110 Hz) - Mi4 (330 Hz). Tuşlarda asıl çalgının
+numaraları (beyazlar 1-12; siyah tuş soldakinin buçuğu: 7 → 7½), Stylophone notaları bu numaralarla
+yazılır; basılan tuşun numarası ve notası üstte. Oktav: Pes / Normal (asıl) / İnce, asıl çalgının yeni
+sürümlerindeki 1-2-3 ayarı gibi. Titreşim (~7 Hz) asıl çalgıdaki gibi başta kapalı; oktav ve titreşim
+NVS'de (`muzik`/`sto`, `stv`).
 
+- **Ses:** asıl çalgının gevşeme osilatörünün vızıltılı dar darbesi (%12, örtüşmesiz) ve küçük
+  hoparlörünün rengi (pes kısık, ~1,5 kHz öne çıkık), ~5 ms vuruş, ~2 ms bırakış.
+- Sürüklerken tuş sınırında dokunmatiğin titremesi notayı oynatmaz (yeni tuşun 3 px içine girilmeli).
 - **Kulaklık bağlıysa** Bluetooth'tan çalar. Bluetooth'un kendi gecikmesi vardır (kulaklığa göre
   ~0,1–0,3 sn): tuş ile ses arasında fark edilir; hızlı ezgide zorlar.
-- **Kulaklık yoksa** ve SPEAK'te hoparlör açıksa oradan çalar (gecikmesiz, kare dalga).
+- **Kulaklık yoksa** ve SPEAK'te hoparlör açıksa oradan çalar (gecikmesiz, dar darbe; titreşimde
+  frekans zamanlayıcı sıfırlanmadan değişir).
 - Açılınca çalan şarkı ya da odak sesi durur; çıkınca ses kesilir.
 
 ## Sınırlar

@@ -3,8 +3,10 @@
 // üretilir: Bluetooth görevinde, plA2dpData'dan (music/player.h). Bellek ayırmaz, SD'ye dokunmaz;
 // durum birkaç değişken. Çözücü ve ön bellek gerekmez.
 //
-// Stylophone: kare dalga, yumuşatma (tek kutuplu alçak geçiren), ~6 Hz titreşim (±%1,5), tıklamasız
-// zarf (~1 ms vuruş, ~12 ms bırakış). Odak sesleri: beyaz, pembe (Paul Kellet'in ekonomik süzgeci),
+// Stylophone: 1967'deki Stylophone'un PUT gevşeme osilatörü dar, vızıltılı bir darbe verir ("eşek arısı");
+// küçük hoparlörü pesi kısar, 1-2 kHz çevresini öne çıkarır. Burada: dar darbe (%12, PolyBLEP ile
+// örtüşmesiz), hoparlör benzetimi (yüksek geçiren ~280 Hz, ~1,5 kHz tepe, ~5 kHz alçak geçiren), ~5 ms
+// vuruş, ~2 ms bırakış, ~7 Hz titreşim (±%2,5; asıl devre ~7 Hz ölçülmüş). Odak sesleri: beyaz, pembe (Paul Kellet'in ekonomik süzgeci),
 // kahverengi (sızıntılı toplayıcı), yağmur (pembe gürültü + rastgele damlalar), dalga (kahverengi
 // gürültü × ~12 sn'lik yavaş kabarma). İki kanal ayrı gürültüden: geniş ses.
 #include <Arduino.h>
@@ -18,18 +20,37 @@ static const char* const NZ_INFO[NZ_COUNT] = {"Düz hışırtı", "Yumuşak hı�
 static volatile uint8_t syMode = SY_OFF;
 static volatile uint8_t syNoise = NZ_BROWN;
 static volatile uint32_t syInc = 0;   // Stylophone: basılı notanın faz artışı (0: tuşa dokunulmuyor)
-static volatile bool syVib = true;    // titreşim
+static volatile bool syVib = false;   // titreşim (asıl çalgıda düğmeyle açılır)
 static volatile int32_t syFadeQ = 0;  // odak: 0-256 bitiş azalması (256 tam)
 
 // Bluetooth görevinin durumu
-static uint32_t syPhase = 0, syCur = 0, syLfo = 0;
-static int32_t syEnv = 0, syLp = 0;
+static uint32_t syCur = 0;  // çalan notanın faz artışı (bırakınca sönüm için)
+static int32_t syEnv = 0;   // odak sesi: başlangıç yükselmesi
 static uint32_t syRnd[2] = {0x9E3779B9u, 0x7F4A7C15u};
 struct SyCh {
   int32_t b0, b1, b2, br, hp, drop;
 };
 static SyCh sySt[2];
 static uint32_t sySea = 0;
+struct SyStylo {
+  float ph, env, lfo, hp, hpx, lo, bd, lp;
+};
+static SyStylo syS;
+static const float SY_DUTY = 0.12f;  // darbe genişliği
+static const float SY_LEVEL = 13000;  // ses düzeyi (RMS ~5500, tepe ~24000; host testi)
+
+// PolyBLEP: darbenin kenarlarındaki örtüşmeyi (vızıltıya karışan yanlış frekansları) giderir
+static inline float syBlep(float t, float dt) {
+  if (t < dt) {
+    t /= dt;
+    return t + t - t * t - 1.f;
+  }
+  if (t > 1.f - dt) {
+    t = (t - 1.f) / dt;
+    return t * t + t + t + 1.f;
+  }
+  return 0.f;
+}
 
 static inline int32_t syWhite(int c) {  // -32768..32767
   uint32_t x = syRnd[c];
@@ -87,27 +108,40 @@ static inline int32_t syNoiseSample(int c, uint8_t kind) {
 static void syFill(Frame* f, int32_t count, int32_t gain) {
   if (syMode == SY_STYLO) {
     uint32_t want = syInc;
+    bool vib = syVib;
+    SyStylo s = syS;
+    if (want) syCur = want;
+    float dt0 = syCur * 2.3283064e-10f;  // faz artışı / 2^32: frekans / 44100
+    float k = SY_LEVEL * gain / 256;
     for (int32_t i = 0; i < count; i++) {
-      if (want) {
-        syCur = want;
-        syEnv += (32767 - syEnv) >> 5;
-      } else {
-        syEnv -= (syEnv >> 9) + (syEnv > 0);
-        if (syEnv < 0) syEnv = 0;
+      if (want) s.env += (1.f - s.env) * 0.015f;  // vuruş ~5 ms
+      else s.env -= s.env * 0.025f;              // bırakış ~2 ms
+      float dt = dt0;
+      s.lfo += 7.f / 44100;  // titreşim ~7 Hz, sinüse yakın
+      if (s.lfo >= 1.f) s.lfo -= 1.f;
+      if (vib) {
+        float x = s.lfo * 2 - 1;
+        dt *= 1.f + 0.025f * 4 * x * (1.f - fabsf(x));
       }
-      uint32_t inc = syCur;
-      if (syVib) {
-        syLfo += 584000;  // ~6 Hz (2^32 / 44100 × 6)
-        int32_t t = (int32_t)(syLfo >> 16);
-        t = (t < 32768 ? t : 65535 - t) - 16384;  // -16384..16383
-        inc += (int32_t)((int64_t)(syCur >> 6) * t >> 14);
-      }
-      syPhase += inc;
-      int32_t sq = (syPhase & 0x80000000u) ? 7000 : -7000;
-      syLp += (sq - syLp) >> 1;
-      int32_t v = (int32_t)((int64_t)syLp * syEnv >> 15) * gain >> 8;
+      s.ph += dt;
+      if (s.ph >= 1.f) s.ph -= 1.f;
+      float y = s.ph < SY_DUTY ? 1.f : -1.f;  // dar darbe
+      y += syBlep(s.ph, dt);
+      float t2 = s.ph - SY_DUTY;
+      if (t2 < 0) t2 += 1.f;
+      y -= syBlep(t2, dt);
+      // Küçük hoparlör: pes kısılır (~280 Hz), ~1,5 kHz öne çıkar (SVF bant geçiren, Q 2), tiz yumuşar
+      s.hp = 0.961f * (s.hp + y - s.hpx);
+      s.hpx = y;
+      s.lo += 0.2129f * s.bd;
+      float hi = s.hp - s.lo - 0.5f * s.bd;
+      s.bd += 0.2129f * hi;
+      float o = s.hp + 0.6f * s.bd;
+      s.lp += (o - s.lp) * 0.5f;
+      int32_t v = (int32_t)(s.lp * s.env * k);
       f[i].channel1 = f[i].channel2 = (int16_t)sySat(v);
     }
+    syS = s;
     return;
   }
   // Odak sesi: başta ~0,75 sn'de yükselir, sonunda syFadeQ ile azalır
@@ -126,9 +160,10 @@ static void syFill(Frame* f, int32_t count, int32_t gain) {
 
 // Arayüzden (çekirdek 1). Başlatırken durum sıfırlanır: önceki sesin izi ve tıklama kalmasın.
 static void syReset() {
-  syPhase = syLfo = 0;
-  syEnv = syLp = 0;
+  syEnv = 0;
+  syCur = 0;
   memset(sySt, 0, sizeof sySt);
+  memset(&syS, 0, sizeof syS);
   sySea = 0;
 }
 // Notanın faz artışı: f × 2^32 / 44100. midi: 69 = La4 (440 Hz)

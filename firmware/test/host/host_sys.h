@@ -143,6 +143,7 @@ static void sysBeep(uint8_t n) {
   if (cfg.speaker) g_beeps += n;
 }
 static void spkTone(uint16_t hz) { g_tone = cfg.speaker ? hz : 0; }
+static void spkVoice(uint16_t hz) { g_tone = cfg.speaker ? hz : 0; }
 static void sysCalibrate() {}
 static uint32_t g_heapFree = 96 * 1024, g_heapMax = 52 * 1024;  // testler düşük belleği taklit edebilir
 static uint32_t sysHeapFree() { return g_heapFree; }

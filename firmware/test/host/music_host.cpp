@@ -724,7 +724,7 @@ static double synthRms(uint8_t mode, uint8_t kind, int64_t* peak, int secs = 3) 
   static Frame f[512];
   syStart(mode);
   syNoise = kind;
-  if (mode == SY_STYLO) syInc = syIncForMidi(57 + 7);  // Mi4
+  if (mode == SY_STYLO) syInc = syIncForMidi(45 + 7);  // Mi3 (asıl aralık La2-Mi4)
   double sum = 0;
   int64_t n = 0, pk = 0;
   for (int b = 0; b < secs * 44100 / 512; b++) {
@@ -751,7 +751,7 @@ static void testSynth() {
   {
     int64_t pk;
     double r = synthRms(SY_STYLO, 0, &pk);
-    CHECK(r > 5000 && r < 8000 && pk <= 7100);
+    CHECK(r > 4500 && r < 7500 && pk < 30000);  // vızıltılı dar darbe: tepe yüksek ama kırpılmaz
     static Frame f[256];
     syInc = 0;  // tuş bırakıldı: kısa sönüm, sonra sessizlik
     for (int b = 0; b < 40; b++) syFill(f, 256, 256);
@@ -858,17 +858,31 @@ static void testSynthApps() {
   CHECK(styKeyAt(STY_X0 + STY_WW, STY_KB_Y + 20) == 1);             // La ile Si arası siyah: La#
   CHECK(styKeyAt(STY_X0 + 2 * STY_WW - 3, STY_KB_Y + 20) == 2);     // Si-Do arası siyah yok: Si
   CHECK(styKeyAt(318, STY_KB_Y + 100) == 19 && styKeyAt(100, STY_KB_Y - 2) == -1);
-  CHECK(styNoteName(0) == "La 3" && styNoteName(3) == "Do 4" && styNoteName(19) == "Mi 5");
+  CHECK(styNoteName(0) == "La 2" && styNoteName(3) == "Do 3" && styNoteName(19) == "Mi 4");  // asıl çalgının aralığı
+  CHECK(std::abs(syFreqForMidi(styMidi(0)) - 110.0f) < 0.01f && std::abs(syFreqForMidi(styMidi(19)) - 329.63f) < 0.01f);
+  CHECK(styNum(0) == "1" && styNum(1) == "1½" && styNum(2) == "2" && styNum(3) == "3" && styNum(16) == "10½" &&
+        styNum(18) == "11½" && styNum(19) == "12");  // Stylophone notalarındaki numaralar
   int x5 = STY_X0 + 3 * STY_WW + 13, y5 = STY_KB_Y + 100;
   shellTouch(true, x5, y5);
   g_ms += 20;
   shellTouch(true, x5, y5);
-  CHECK(styKey == 5 && syInc == syIncForMidi(57 + 5));
+  CHECK(styKey == 5 && syInc == syIncForMidi(45 + 5));
+  auto holdAt = [](int x, int y) {
+    for (int i = 0; i < 8; i++) {
+      g_ms += 20;
+      shellTouch(true, x, y);
+    }
+  };
+  holdAt(STY_X0 + 4 * STY_WW + 1, y5);  // sınırı 1 px geçti: titreme sayılır, nota değişmez
+  CHECK(styKey == 5);
+  holdAt(STY_X0 + 4 * STY_WW + 6, y5);
+  CHECK(styKey == 7);
+  holdAt(x5, y5);
   for (int i = 1; i <= 8; i++) {  // kalemi sağa gezdir: tuştan tuşa (dokunmatik yumuşatılır)
     g_ms += 20;
     shellTouch(true, x5 + std::min(i, 3) * STY_WW, y5);
   }
-  CHECK(styKey == STY_WHITE[6] && syInc == syIncForMidi(57 + STY_WHITE[6]));
+  CHECK(styKey == STY_WHITE[6] && syInc == syIncForMidi(45 + STY_WHITE[6]));
   step(40);
   shot("m36-stylophone");
   g_ms += 60;
@@ -876,13 +890,19 @@ static void testSynthApps() {
   g_ms += 50;
   shellTouch(false, 0, 0);
   CHECK(styKey == -1 && syInc == 0 && syMode == SY_STYLO);
-  tap(12 + 170 / 6, HDR_H + 64);  // Pes
-  CHECK(styOct == 0 && styNoteName(0) == "La 2");
-  tap(290, HDR_H + 62);  // titreşim kapalı
-  CHECK(!syVib);
-  tap(290, HDR_H + 62);
+  tap(12 + 186 / 6, HDR_H + 64);  // 1 Pes
+  CHECK(styOct == 0 && styNoteName(0) == "La 1");
+  tap(290, HDR_H + 62);  // titreşim: asıl çalgıdaki gibi başta kapalı
   CHECK(syVib);
-  tap(12 + 170 / 2, HDR_H + 64);  // Orta
+  {
+    Preferences p;
+    p.begin("muzik", true);
+    CHECK(p.getUChar("sto", 9) == 0 && p.getUChar("stv", 9) == 1);
+    p.end();
+  }
+  tap(290, HDR_H + 62);
+  CHECK(!syVib);
+  tap(12 + 186 / 2, HDR_H + 64);  // 2 Normal
   CHECK(styOct == 1);
   plAvrc = 0x44;  // kulaklıktan "çal": şarkı başlar; tuşa basınca yeniden Stylophone
   plTick();
@@ -900,7 +920,7 @@ static void testSynthApps() {
   g_ms += 20;
   shellTouch(true, x5, y5);
   step(20);
-  CHECK(std::abs(g_tone - (int)syFreqForMidi(62)) <= 6);  // Re 4 ±titreşim
+  CHECK(std::abs(g_tone - (int)syFreqForMidi(50)) <= 1);  // Re 3
   g_ms += 60;
   shellTouch(false, 0, 0);
   g_ms += 50;
