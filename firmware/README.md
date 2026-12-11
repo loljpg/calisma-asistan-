@@ -54,7 +54,7 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Hava** | Şimdi, 24 saatlik grafik, 7 günlük tahmin, şehir arama (Open-Meteo) |
 | **Piyasa** | Döviz, altın (gram, ons, gümüş), borsa endeksleri (BIST 100/30, S&P 500, Nasdaq, DAX), kripto (BTC, ETH, SOL), TEFAS fonları (takip ettiklerin ve son 1 ay / 1 yılın en iyileri): fiyat, günlük değişim, gün içi eğri. Wi-Fi'den; geçit Vercel'de (`gateway/piyasa`). Ayrıntılar: [docs/piyasa.md](../docs/piyasa.md) |
 | **Yapılacaklar** | Basit yapılacaklar listesi |
-| **Oyunlar** | Smaç (sapanla potadan potaya: geri çek, bırak; Mükemmel ve Bant bonusları, kayan potalar), Blok Patlat, Yılan, 2048, Mayın Tarlası, Sudoku, Satranç (3 zorluk); Kart oyunları: 21 (blackjack, sanal çip; ikiye katlama), Pişti (DAXEN'e karşı, 101'e kadar; DAXEN gördüğü kartları sayar), Klondike (dokun-taşı, geri al, Bitir) |
+| **Oyunlar** | Smaç (sapanla potadan potaya: geri çek, bırak; Mükemmel ve Bant bonusları, kayan potalar), Blok Patlat, Yılan, 2048, Mayın Tarlası, Sudoku, Satranç (tam ekran tahta, sürükle-bırak; Kolay, Orta, Zor, İmkansız; ipucu, değerlendirme çubuğu, hamle hamle analiz); Kart oyunları: 21 (blackjack, sanal çip; ikiye katlama), Pişti (DAXEN'e karşı, 101'e kadar; DAXEN gördüğü kartları sayar), Klondike (dokun-taşı, geri al, Bitir) |
 | **Fotoğraflar** | SD'deki JPEG ve BMP resimleri (`/daxen/foto`, `/DCIM`, `/Resimler`, `/Pictures`) |
 | **Okuyucu** | Metin kitapları, kaldığı sayfayı hatırlar (`/daxen/kitaplar`) |
 | **Çizim** | Vektör çizim: kalem (titreme sabitleyicili), çizgi, dikdörtgen, elips (boş/dolu), yazı, silgi, damlalık; 20 renk, 1-20 px; geri al/yinele; ayna, kılavuz (şekiller ızgaraya yaslanır), kağıt rengi; resim olarak kaydetme (`/daxen/foto/*.bmp`); küçük resimli liste (`/daxen/cizim`) |
@@ -91,7 +91,7 @@ hesap yaparken saat, dokunma ve alarmlar donmaz.
 | web | görev, çekirdek 1 | — | Aktarım ve hesap sayfası sunucusu, yalnızca o ekran açıkken (üstünde başka ekran açık kalırsa 10 dk istek gelmeyince kapanır) |
 | ağ-araç | görev, çekirdek 1 | — | Terminal ağ araçları (ping, dns, tcp, traceroute, test), iş bitince kapanır |
 | lua:… | görev, çekirdek 1 | — | Açık (ya da arka plandaki) Lua uygulaması |
-| satranç | görev, çekirdek 1 | — | Satranç motoru, yalnızca düşünürken |
+| satranç | görev, çekirdek 1 | — | Satranç motoru: DAXEN'in hamlesi, ipucu, analiz; İmkansız'da sen düşünürken de (tahmin) |
 
 Servisler çekirdek görevinde (öncelik 3) çalışır ve ekrana serbestçe çizer. Görevlerin kendi yığını
 vardır (öncelik 1), ekrana yalnızca ekran kilidiyle çizer. Sonlandırma işbirliklidir: süreç isteği
@@ -150,7 +150,9 @@ USB-C → USB-A OTG çevirici takıp normal kablo bağla. Powerbank'te de USB-A 
 3. **Bulut hesabı:** Ayarlar → Bulut hesabı. Alanları ekran klavyesiyle doldurabilir ya da
    *Tarayıcıdan gir*'e basıp telefonda ekrandaki adresi açabilirsin.
 
-**BOOT tuşu:** kısa bas → ana ekran, 2 saniye → Ayarlar, 6 saniye → Wi-Fi ayarları.
+**BOOT tuşu:** kısa bas → ekranı kapat / aç (yalnızca görüntü: kulaklık, müzik, odak sesi, sayaç ve
+alarm sürer; ekrana dokunmak da açar, açan dokunuş hiçbir şeye basmaz; alarm çalınca kendiliğinden açılır),
+2 saniye → Ayarlar, 6 saniye → Wi-Fi ayarları. Ana ekrana sol üstteki ‹ ya da soldan kaydırarak dönülür.
 
 **Açılışta BOOT** (logo ekranındaki 2 saniye): kısa bas → dokunmatik ayarı, 3 saniye basılı tut →
 **kurtarma kipi**. Art arda 3 çökmeden sonra kurtarma kipi kendiliğinden açılır. Seçenekler: normal
@@ -218,7 +220,9 @@ Kart telefona Bluetooth'la bağlanmaz.
   `os/` çekirdek ve kabuk (ana ekran, başlatıcı, dokunma), `apps/` uygulamalar. Yeni uygulama: `apps/` altına
   bir `App` tanımı yaz, `os/shell.h` içindeki `AppId` ve `os/registry.h` tablosuna ekle.
 - Renkler `ui/theme.h`, simgeler `ui/icons.h` (48'lik ızgarada vektör), logo `tools/make_logo.py`,
-  yazı tipleri `tools/make_fonts.py` (Inter, SIL Open Font License 1.1) → `assets/`. Varlık paketi
+  yazı tipleri `tools/make_fonts.py` (Inter, SIL Open Font License 1.1) → `assets/`. Satranç taşları
+  `tools/chess_pieces.py` → `src/apps/games/chess_pieces.h` (Chessnut takımı, Alexis Luengas, Apache
+  License 2.0: [docs/lisanslar](../docs/lisanslar/chessnut-apache-2.0.txt)). Varlık paketi
   `tools/make_assets.py` (`assets/`, `lua/` → `varlik.bin` ve beklenen sürüm `src/core/varlik.h`;
   `--check` ile denetler); okuma `ui/font.h`, indirme `sys/assets.h`. Lua dosyası, yazı tipi ya da
   logo değişince `make_assets.py` çalıştırılıp `varlik.h` işlenmeli, yoksa CI geçmez. Mağaza

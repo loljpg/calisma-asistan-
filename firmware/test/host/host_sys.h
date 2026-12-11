@@ -234,7 +234,21 @@ static bool weatherSearch(const String& q, std::vector<GeoHit>& out) {
 }
 static void uiSplash(const String&) {}
 static void uiOtaProgress() {}
-static bool sysWake() { return false; }
+// Ekran kapatma: kartta sys/power.h (ışık ve panel komutu); burada aynı durum geçişleri
+static void sysScreenOff() {
+  scrOff = true;
+  tft.writecommand(0x28);
+}
+static void sysScreenOn() {
+  if (!scrOff) return;
+  scrOff = false;
+  tft.writecommand(0x29);
+}
+static bool sysWake() {
+  if (!scrOff) return false;
+  sysScreenOn();
+  return true;
+}
 
 #include "core/touch.h"
 #include "os/calibrate.h"

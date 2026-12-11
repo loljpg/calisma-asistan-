@@ -51,7 +51,9 @@ static void sysBeep(uint8_t n);     // hoparlör açıksa n kısa bip (sys/power
 static void spkTone(uint16_t hz);   // sürekli ses (0: sus); alarm çalarken
 static void spkVoice(uint16_t hz);  // Stylophone: dar darbe, tıklamasız frekans değişimi (0: sus)
 static void sysCalibrate();
-static bool sysWake();  // gece kısıkken ekranı açar; kısıktıysa true
+static bool sysWake();  // gece kısıkken ya da kapalıyken ekranı açar; öyleyse true
+static void sysScreenOff();  // BOOT kısa basış: yalnızca görüntü kapanır (sys/power.h)
+static void sysScreenOn();
 static uint32_t sysHeapFree();
 static uint32_t sysHeapMin();
 static uint32_t sysHeapMaxAlloc();

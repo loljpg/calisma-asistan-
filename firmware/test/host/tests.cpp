@@ -197,10 +197,225 @@ static void testChess() {
   // motor: matı bir hamlede görür (Qh5xf7#)
   ChPos m;
   CHECK(fenPos("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", m));
-  ChMove best;
-  chNodeLimit = 60000;
-  CHECK(chBest(m, 2, 0, best));
-  CHECK(best.from == 31 && best.to == 13);  // h5 → f7
+  int sc = 0;
+  uint16_t best = chQuickBest(m, 3, 60000, sc);
+  CHECK(CM_F(best) == 31 && CM_T(best) == 13 && sc > CH_MATE - 10);  // h5 → f7, mat
+}
+
+static void chTapSq(int sq) {
+  int x, y;
+  chSqCenter(sq, x, y);
+  tap(x, y);
+}
+static int chSqOf(const char* n) { return (8 - (n[1] - '0')) * 8 + (n[0] - 'a'); }
+static uint16_t chMv(const char* f, const char* t, int pr = 0) { return chM16(chSqOf(f), chSqOf(t), pr); }
+
+static void testChessEngine() {
+  group("satranç motoru: karma, notasyon, tekrar, mat");
+  // Rastgele oyunlarda artımlı karma ve şah yeri baştan hesaplananla aynı
+  srand(7);
+  bool keyOk = true, kOk = true;
+  for (int g = 0; g < 20; g++) {
+    ChPos p;
+    chInit(p);
+    for (int i = 0; i < 120; i++) {
+      std::vector<ChMove> lg;
+      chLegal(p, lg);
+      if (lg.empty()) break;
+      ChPos n;
+      chMake(p, lg[rand() % lg.size()], n);
+      keyOk &= n.key == chHashFull(n);
+      kOk &= n.ksq[0] == chKing(n, 1) && n.ksq[1] == chKing(n, -1);
+      p = n;
+    }
+  }
+  CHECK(keyOk && kOk);
+  ChPos p;
+  chInit(p);
+  CHECK(chSan(p, chMv("e2", "e4")) == "e4" && chSan(p, chMv("g1", "f3")) == "Af3");
+  CHECK(fenPos("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", p));
+  chFix(p);
+  CHECK(chSan(p, chMv("e1", "g1")) == "O-O" && chSan(p, chMv("e1", "c1")) == "O-O-O");
+  CHECK(chSan(p, chMv("a1", "d1")) == "Kd1" && chSan(p, chMv("a1", "a8")) == "Kxa8+");  // h1'in yolunu şah kesiyor
+  CHECK(fenPos("4k3/8/8/8/8/8/R6R/4K3 w - - 0 1", p));
+  chFix(p);
+  CHECK(chSan(p, chMv("a2", "d2")) == "Kad2" && chSan(p, chMv("h2", "h8")) == "Kh8+");
+  CHECK(fenPos("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", p));
+  chFix(p);
+  CHECK(chSan(p, chMv("a7", "a8", CP_Q)) == "a8=V+");
+  CHECK(fenPos("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", p));  // arka sıra matı
+  chFix(p);
+  CHECK(chSan(p, chMv("a1", "a8")) == "Ka8#");
+  int sc = 0;
+  uint16_t m = chQuickBest(p, 6, 50000, sc);
+  CHECK(m == chMv("a1", "a8") && sc > CH_MATE - 5);
+  // İki hamlede mat (Vh5-f7 değil: önce şah çekip sonra mat)
+  CHECK(fenPos("r1b1kb1r/pppp1ppp/5q2/4n3/3KP3/2N3PN/PPP4P/R1BQ1B1R b kq - 0 1", p));
+  chFix(p);
+  m = chQuickBest(p, 8, 200000, sc);
+  CHECK(sc > CH_MATE - 10);  // mat buldu
+  // Pat ve yetersiz taş
+  CHECK(fenPos("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", p));
+  chFix(p);
+  std::vector<ChMove> lg;
+  chLegal(p, lg);
+  CHECK(lg.empty() && !chInCheck(p, p.side));
+  CHECK(fenPos("8/8/4k3/8/8/2N5/8/4K3 w - - 0 1", p));
+  CHECK(chInsufficient(p) && chEval(p) == 0);
+  // Değerlendirme simetrik: renkleri değiştirilmiş konumda aynı değer
+  CHECK(fenPos("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", p));
+  ChPos mir;
+  memset(&mir, 0, sizeof mir);
+  for (int i = 0; i < 64; i++) mir.b[i ^ 56] = (int8_t)-p.b[i];
+  mir.side = (int8_t)-p.side;
+  mir.ep = -1;
+  chFix(p);
+  chFix(mir);
+  CHECK(chEval(p) == chEval(mir));
+  CHECK(chScoreStr(123) == "+1,2" && chScoreStr(-50) == "-0,5" && chScoreStr(CH_MATE - 3) == "+M2");
+  CHECK(chWinPct(0) == 50 && chWinPct(300) > 70 && chWinPct(-300) < 30);
+}
+
+static void testChessUi() {
+  group("satranç: büyük tahta, sürükleme, geri alma, ipucu, analiz, kayıt");
+  homeShow();
+  openApp(AID_GAMES);
+  appOpenChild(&APP_CHESS);
+  chLevel = 1;
+  chHuman = 1;
+  chNewGame();
+  chDraw(true);
+  step(40);
+  CHECK(curApp == &APP_CHESS && APP_CHESS.full && chMvs.empty());
+  chTapSq(chSqOf("a8"));  // sol üst kare: eskiden "geri" bölgesiydi; tam ekranda tahtanın karesi
+  CHECK(curApp == &APP_CHESS && chSel == -1);
+  chTapSq(chSqOf("e2"));
+  CHECK(chSel == chSqOf("e2"));
+  chTapSq(chSqOf("e4"));  // bas-oyna
+  CHECK(chMvs.size() >= 1 && chMvs[0] == chMv("e2", "e4"));
+  step(60);  // DAXEN yanıt verir (bilgisayarda süreç hemen biter)
+  CHECK(chMvs.size() == 2 && chP.side == 1 && !chAiBusy);
+  int x0, y0, x1, y1;
+  chSqCenter(chSqOf("d2"), x0, y0);
+  chSqCenter(chSqOf("d4"), x1, y1);
+  drag(x0, y0, x1, y1);  // sürükle-bırak
+  CHECK(chMvs.size() >= 3 && chMvs[2] == chMv("d2", "d4"));
+  step(60);
+  CHECK(chMvs.size() == 4 && chEvalOk);
+  shot("a6-satranc-oyun");
+  tap(CH_PX + 30, CH_BTN_Y + 10);  // Geri al: senin ve DAXEN'in son hamlesi
+  CHECK(chMvs.size() == 2 && chP.side == 1);
+  tap(CH_PX + 30, CH_BTN_Y + CH_BTN_GAP + 10);  // İpucu
+  step(40);
+  std::vector<ChMove> lg;
+  chLegal(chP, lg);
+  bool hintLegal = false;
+  for (auto& m : lg) hintLegal |= chM16(m) == chHint;
+  CHECK(chHint && hintLegal);
+  shot("a7-satranc-ipucu");
+  // Kayıt: kapatıp açınca hamleler ve geri alma yerinde
+  uint64_t key = chP.key;
+  size_t n = chMvs.size();
+  chSave();
+  chLoaded = false;
+  chP = ChPos();
+  chLoad();
+  CHECK(chP.key == key && chMvs.size() == n && chKeyHist.size() == n);
+  // Seviye seçimi
+  tap(CH_PX + 50, 14);
+  CHECK(ov.kind == OV_MENU && ov.opts.size() == 4 && ov.opts[3] == "İmkansız");
+  {
+    auto cb = ov.cb;
+    ov = Overlay();
+    cb(3);
+  }
+  CHECK(chLevel == 3);
+  chLevel = 2;
+  // Bir hata yapıp analiz: vezir boşa
+  chNewGame();
+  chThinkReq = false;
+  for (const char* mv : {"e2e4", "e7e5", "d1h5", "b8c6", "h5f7", "e8f7", "g1f3", "d7d6"}) {
+    char a[3] = {mv[0], mv[1], 0}, b[3] = {mv[2], mv[3], 0};
+    CHECK(chPlay(chMv(a, b)));
+  }
+  chDraw(true);
+  tap(CH_PX + 30, CH_BTN_Y + 2 * CH_BTN_GAP + 10);  // Analiz
+  step(400);
+  CHECK(chMode == 2 && chAnDone == (int)chMvs.size() + 1);
+  // Vxf7 büyük hata olarak bulunur ve ilk o gösterilir
+  CHECK(chAnPly == 4 && chAnLoss(4) > 22 && chArrow1 == chMv("h5", "f7") && chArrow2 && chArrow2 != chArrow1);
+  shot("a8-satranc-analiz");
+  tap(CH_PX + CH_PW - 10, CH_BTN_Y + 2 * CH_BTN_GAP + 10);  // sonraki hamle
+  CHECK(chAnPly == 5);
+  chTapSq(chSqOf("a1"));  // tahtanın solu: önceki
+  CHECK(chAnPly == 4);
+  tap(CH_PX + 30, CH_BTN_Y + 3 * CH_BTN_GAP + 10);  // Oyuna dön
+  CHECK(chMode == 0 && chShowPos == nullptr);
+  // Görünüm: İmkansız düşünürken (derinlik, konum sayısı) ve şah
+  chNewGame();
+  chThinkReq = false;
+  for (const char* mv : {"e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6"}) {
+    char a[3] = {mv[0], mv[1], 0}, b[3] = {mv[2], mv[3], 0};
+    chPlay(chMv(a, b));
+  }
+  chLevel = 3;
+  chDraw(true);
+  chPlay(chMv("h5", "f7"));  // mat
+  chLastFrom = chSqOf("h5");
+  chLastTo = chSqOf("f7");
+  chEvalW = CH_MATE;
+  chEvalOk = true;
+  chDraw(true);
+  CHECK(chOver && chMsg == "Mat! Kazandın");
+  shot("a9-satranc-mat");
+  chUndo();
+  chDraw(true);
+  chAiBusy = true;
+  chJob = CJ_MOVE;
+  chInfoDepth = 9;
+  chInfoNodes = 1400000;
+  chP.side = -1;
+  chDrawPanel();
+  shot("a10-satranc-dusunuyor");
+  chAiBusy = false;
+  chJob = CJ_NONE;
+  chLevel = 2;
+  // Tekrar: atlar gidip gelince üçüncüde berabere
+  chNewGame();
+  chThinkReq = false;
+  for (int r = 0; r < 2; r++)
+    for (const char* mv : {"g1f3", "g8f6", "f3g1", "f6g8"}) {
+      char a[3] = {mv[0], mv[1], 0}, b[3] = {mv[2], mv[3], 0};
+      chPlay(chMv(a, b));
+    }
+  chUpdateStatus();
+  CHECK(chOver && chMsg == "Berabere: üç kez tekrar");
+  // Önceki sürümün kaydından (yalnız konum) devam
+  {
+    uint8_t pack[70];
+    ChPos q;
+    chInit(q);
+    memcpy(pack, q.b, 64);
+    pack[64] = 0;
+    pack[65] = 15;
+    pack[66] = 0xFF;
+    pack[67] = 2;
+    pack[68] = 1;
+    pack[69] = 0xC5;
+    Preferences pr;
+    pr.begin("chess", false);
+    pr.remove("g");
+    pr.putBytes("p", pack, sizeof pack);
+    pr.end();
+  }
+  chLoaded = false;
+  chLoad();
+  CHECK(chP.side == -1 && chLevel == 2 && chMvs.empty() && chStart.side == -1);
+  chNewGame();
+  chDraw(true);
+  tap(CH_PX + 4, 12);  // ‹: oyunlar listesine
+  CHECK(curApp == &APP_GAMES && chCtx == nullptr);
+  homeShow();
 }
 
 // ---------------------------------------------------------------------------
@@ -1651,6 +1866,19 @@ static void testDesk() {
   CHECK(ov.kind == OV_PANEL);
   ov = Overlay();
   homeShow();
+
+  group("BOOT: ekranı kapatma (ses ve Bluetooth sürer)");
+  openApp(AID_CALC);
+  sysScreenOff();
+  CHECK(scrOff && tft.lastCmd == 0x28);
+  tap(10, 10);  // kapalıyken dokunuş: yalnızca açar, geri düğmesine basmaz
+  CHECK(!scrOff && tft.lastCmd == 0x29 && curApp == &APP_CALC);
+  tap(10, 10);  // açıkken: geri
+  CHECK(curApp != &APP_CALC);
+  sysScreenOff();
+  drag(160, 10, 160, 150);  // kapalıyken kaydırma da menü açmaz
+  CHECK(!scrOff && ov.kind == OV_NONE);
+  homeShow();
 }
 
 // CYD Infinity Engine: hesap çekirdekleri, yakınlaşma yolu, ölçüm ve uygulama akışı (apps/bench.h)
@@ -2439,6 +2667,7 @@ int main() {
   setupState();
   testCalib();
   testChess();
+  testChessEngine();
   testCalc();
   testText();
   testSudoku();
@@ -2450,6 +2679,7 @@ int main() {
   testCmd();
   testNet();
   testDesk();
+  testChessUi();
   testAuth();
   testGizli();
   testMem();

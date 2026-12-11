@@ -3,7 +3,7 @@
 // main.cpp'den sırayla eklenir (tek çeviri birimi); kendinden önceki dosyalardaki tanımları kullanır.
 
 // ============================================================================
-// BOOT tuşu: kısa basış ana ekran, 2 sn Ayarlar, 6 sn Wi-Fi ayarı
+// BOOT tuşu: kısa basış ekranı kapatır / açar, 2 sn Ayarlar, 6 sn Wi-Fi ayarı
 // ============================================================================
 static void handleBoot() {
   static bool down = false;
@@ -29,8 +29,8 @@ static void handleBoot() {
   } else if (!pressed && down) {
     down = false;
     if (stage == 0 && millis() - downAt > 40) {
-      if (sysWake()) return;
-      shellBoot(0);
+      if (scrOff) sysScreenOn();
+      else sysScreenOff();
     }
   }
 }
@@ -134,6 +134,26 @@ static int sysLightPct() {
 }
 
 static int blLevel = -1;
+// Ekranı kapatır: ışık söner, panel görüntüyü keser. Kulaklık, müzik, odak sesi, sayaç ve alarm
+// çalışmaya devam eder (yalnızca görüntü). BOOT ya da dokunuş açar; açan dokunuş hiçbir şeye basmaz.
+static void sysScreenOff() {
+  if (scrOff) return;
+  scrOff = true;
+  blLevel = 0;
+  ledcWrite(0, 0);
+  tft.writecommand(0x28);  // DISPOFF
+  sysLog("ekran", "BOOT: ekran kapandı");
+}
+static void updateBacklight();
+static void sysScreenOn() {
+  if (!scrOff) return;
+  scrOff = false;
+  tft.writecommand(0x29);  // DISPON
+  blLevel = -1;
+  blDim = false;
+  wakeUntil = millis() + 30000;  // gece kısıksa da 30 sn tam parlak
+  updateBacklight();
+}
 static void sysSetBacklight(int level) {
   level = constrain(level, 4, 255);
   if (level != blLevel) {
@@ -144,6 +164,7 @@ static void sysSetBacklight(int level) {
 
 // Gece kısma (22:00-07:00, dokununca 30 sn açılır) ve ışığa göre parlaklık
 static void updateBacklight() {
+  if (scrOff) return;  // kapalıyken ışık sönük kalır
   static uint32_t lastLdr = 0;
   static float ldrAvg = -1;
   uint32_t ms = millis();
@@ -166,6 +187,10 @@ static void updateBacklight() {
 
 // Gece kısıkken ilk dokunuş yalnızca ekranı açar.
 static bool sysWake() {
+  if (scrOff) {
+    sysScreenOn();
+    return true;
+  }
   bool wasDim = blDim;
   wakeUntil = millis() + 30000;
   if (wasDim) {

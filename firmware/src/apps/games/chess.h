@@ -1,539 +1,459 @@
 #pragma once
-// Satranç: DAXEN'e karşı. Bütün kurallar (rok, geçerken alma, terfi, şah, mat, pat).
-// Motor: alfa-beta arama + taş alma devamı, malzeme ve konum tabloları. Üç zorluk.
+// Satranç: arayüz (büyük tahta, sürükle-bırak, ipucu, analiz). Motor ve kurallar: chess_engine.h
 #include "../../os/shell.h"
+#include "chess_pieces.h"
+#include "chess_engine.h"
 
 // ---------------------------------------------------------------------------
-// Motor
+// Oyun durumu
 // ---------------------------------------------------------------------------
-enum { CP_P = 1, CP_N, CP_B, CP_R, CP_Q, CP_K };
-struct ChPos {
-  int8_t b[64];      // + beyaz, - siyah; satır 0 = 8. sıra (üst)
-  int8_t side;       // 1 beyaz, -1 siyah
-  uint8_t castle;    // 1 beyaz kısa, 2 beyaz uzun, 4 siyah kısa, 8 siyah uzun
-  int8_t ep;         // geçerken alma karesi ya da -1
+struct ChLevel {
+  const char* name;
+  int depth;
+  uint32_t ms;
+  int noise;
+  bool ponder;
 };
-struct ChMove {
-  uint8_t from, to;
-  int8_t promo;  // 0 ya da taş türü
-  uint8_t flags; // 1 alma, 2 geçerken, 4 rok
+static const ChLevel CH_LEVELS[4] = {
+    {"Kolay", 2, 400, 180, false},
+    {"Orta", 3, 1000, 40, false},
+    {"Zor", 7, 3000, 0, false},
+    {"İmkansız", CH_MAXPLY - 2, 20000, 0, true},
 };
+static ChPos chStart;                // oyunun başladığı konum (eski kayıtlarda başlangıç olmayabilir)
+static ChPos chP;                    // şimdiki konum
+static std::vector<uint16_t> chMvs;  // oynanan hamleler
+static std::vector<uint64_t> chKeyHist;  // her hamleden önceki konumun karması (tekrar için)
+// Konumlar saklanmaz (uzun oyunda büyük, bitişik bellek isterdi): gerekince baştan oynanır
+static int chSel = -1, chLastFrom = -1, chLastTo = -1;
+static uint8_t chLevel = 1;  // 0 kolay … 3 imkansız
+static int8_t chHuman = 1;   // oyuncunun rengi
+static bool chLoaded = false, chThinkReq = false;
+static std::vector<ChMove> chMoves;  // sıradaki tarafın yasal hamleleri
+static String chMsg;                 // durum ("Şah!", oyun sonu)
+static bool chOver = false;
+static int chEvalW = 0;          // son değerlendirme (beyaz açısından)
+static bool chEvalOk = false;
+static uint16_t chHint = 0;      // ipucu oku (0 yok)
+static uint16_t chPredict = 0;   // İmkansız: senin için beklediği hamle
+static int8_t chDragFrom = -1;
 
-static const int CH_VAL[7] = {0, 100, 320, 330, 500, 900, 0};
-// Konum tabloları (beyaz açısından, satır 0 = 8. sıra)
-static const int8_t PST_P[64] = {0,  0,  0,  0,   0,   0,  0,  0,  50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10,
-                                 5,  5,  10, 25,  25,  10, 5,  5,  0,  0,  0,  20, 20, 0,  0,  0,  5,  -5, -10, 0, 0, -10, -5, 5,
-                                 5,  10, 10, -20, -20, 10, 10, 5,  0,  0,  0,  0,  0,  0,  0,  0};
-static const int8_t PST_N[64] = {-50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0,   0,   0,   0,   -20, -40,
-                                 -30, 0,   10,  15,  15,  10,  0,   -30, -30, 5,   15,  20,  20,  15,  5,   -30,
-                                 -30, 0,   15,  20,  20,  15,  0,   -30, -30, 5,   10,  15,  15,  10,  5,   -30,
-                                 -40, -20, 0,   5,   5,   0,   -20, -40, -50, -40, -30, -30, -30, -30, -40, -50};
-static const int8_t PST_B[64] = {-20, -10, -10, -10, -10, -10, -10, -20, -10, 0,   0,   0,   0,   0,   0,   -10,
-                                 -10, 0,   5,   10,  10,  5,   0,   -10, -10, 5,   5,   10,  10,  5,   5,   -10,
-                                 -10, 0,   10,  10,  10,  10,  0,   -10, -10, 10,  10,  10,  10,  10,  10,  -10,
-                                 -10, 5,   0,   0,   0,   0,   5,   -10, -20, -10, -10, -10, -10, -10, -10, -20};
-static const int8_t PST_K[64] = {-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30,
-                                 -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30,
-                                 -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10,
-                                 20,  20,  0,   0,   0,   0,   20,  20,  20,  30,  10,  0,   0,   10,  30,  20};
+static const int CH_SQ = CHP_SQ, CH_X = 2, CH_Y = 4;          // tahta 232 px
+static const int CH_BAR_X = CH_X + 8 * CH_SQ + 3, CH_BAR_W = 5;  // değerlendirme çubuğu
+static const int CH_PX = 246, CH_PW = SCR_W - CH_PX - 2;        // sağ panel
+static const int CH_BTN_Y = 122, CH_BTN_H = 24, CH_BTN_GAP = 28;
 
-static void chInit(ChPos& p) {
-  const int8_t back[8] = {CP_R, CP_N, CP_B, CP_Q, CP_K, CP_B, CP_N, CP_R};
-  memset(p.b, 0, 64);
-  for (int c = 0; c < 8; c++) {
-    p.b[c] = -back[c];
-    p.b[8 + c] = -CP_P;
-    p.b[48 + c] = CP_P;
-    p.b[56 + c] = back[c];
+static void chUpdateStatus();
+static void chAiCancel();
+static void chDrawPanel();
+
+// Kayıt: başlangıç konumu + hamleler (açılınca yeniden oynanır, geri alma ve analiz kaybolmaz)
+static const uint16_t CH_SAVE_MAX = 400;
+static void chSave() {
+  uint16_t n = (uint16_t)std::min<size_t>(chMvs.size(), CH_SAVE_MAX);
+  std::vector<uint8_t> b(8 + 68 + n * 2);
+  b[0] = 0xC6;
+  b[1] = chLevel;
+  b[2] = chHuman == 1;
+  b[3] = (uint8_t)(n & 0xFF);
+  b[4] = (uint8_t)(n >> 8);
+  memcpy(&b[8], chStart.b, 64);
+  b[72] = chStart.side == 1;
+  b[73] = chStart.castle;
+  b[74] = (uint8_t)chStart.ep;
+  b[75] = chStart.half;
+  for (int i = 0; i < n; i++) {
+    b[76 + i * 2] = (uint8_t)(chMvs[i] & 0xFF);
+    b[77 + i * 2] = (uint8_t)(chMvs[i] >> 8);
   }
-  p.side = 1;
-  p.castle = 15;
-  p.ep = -1;
+  Lock l;
+  prefs.begin("chess", false);
+  prefs.putBytes("g", b.data(), b.size());
+  prefs.end();
 }
 
-static bool chAttacked(const ChPos& p, int sq, int by) {
-  int r = sq / 8, c = sq % 8;
-  // piyon
-  int pr = r + (by == 1 ? 1 : -1);
-  if (pr >= 0 && pr < 8) {
-    if (c > 0 && p.b[pr * 8 + c - 1] == by * CP_P) return true;
-    if (c < 7 && p.b[pr * 8 + c + 1] == by * CP_P) return true;
-  }
-  static const int8_t KN[8][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2}, {1, -2}, {1, 2}, {2, -1}, {2, 1}};
-  for (auto& d : KN) {
-    int rr = r + d[0], cc = c + d[1];
-    if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && p.b[rr * 8 + cc] == by * CP_N) return true;
-  }
-  for (int dr = -1; dr <= 1; dr++)
-    for (int dc = -1; dc <= 1; dc++) {
-      if (!dr && !dc) continue;
-      int rr = r + dr, cc = c + dc;
-      if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && p.b[rr * 8 + cc] == by * CP_K) return true;
-      bool diag = dr && dc;
-      for (int k = 1; k < 8; k++) {
-        rr = r + dr * k;
-        cc = c + dc * k;
-        if (rr < 0 || rr > 7 || cc < 0 || cc > 7) break;
-        int8_t q = p.b[rr * 8 + cc];
-        if (!q) continue;
-        if (q == by * CP_Q || q == by * (diag ? CP_B : CP_R)) return true;
-        break;
-      }
+static void chResetView() {
+  chSel = chLastFrom = chLastTo = -1;
+  chHint = chPredict = 0;
+  chDragFrom = -1;
+}
+static void chNewGame() {
+  chAiCancel();
+  chInit(chStart);
+  chP = chStart;
+  chKeyHist.clear();
+  chMvs.clear();
+  chResetView();
+  chEvalOk = false;
+  chMsg = "";
+  chSave();
+  chThinkReq = true;
+}
+
+// Hamleyi oyuna işler (arayüz çizimi ayrı)
+static bool chPlay(uint16_t m) {
+  std::vector<ChMove> lg;
+  chLegal(chP, lg);
+  for (auto& x : lg)
+    if (chM16(x) == m) {
+      chKeyHist.push_back(chP.key);
+      chMvs.push_back(m);
+      ChPos n;
+      chMake16(chP, m, n);
+      chP = n;
+      chLastFrom = CM_F(m);
+      chLastTo = CM_T(m);
+      return true;
     }
   return false;
 }
 
-static int chKing(const ChPos& p, int side) {
-  for (int i = 0; i < 64; i++)
-    if (p.b[i] == side * CP_K) return i;
-  return -1;
-}
-static bool chInCheck(const ChPos& p, int side) {
-  int k = chKing(p, side);
-  return k >= 0 && chAttacked(p, k, -side);
-}
-
-static void chPush(std::vector<ChMove>& v, int f, int t, uint8_t flags, int8_t promo = 0) { v.push_back(ChMove{(uint8_t)f, (uint8_t)t, promo, flags}); }
-// Terfi: vezir önce (dokunarak oynayan oyuncuya vezir verilir), sonra at, kale, fil
-static void chPushPromo(std::vector<ChMove>& v, int f, int t, uint8_t flags) {
-  static const int8_t PR[4] = {CP_Q, CP_N, CP_R, CP_B};
-  for (int8_t pr : PR) chPush(v, f, t, flags, pr);
-}
-
-static void chGen(const ChPos& p, std::vector<ChMove>& mv, bool capsOnly = false) {
-  int s = p.side;
-  for (int i = 0; i < 64; i++) {
-    int8_t pc = p.b[i];
-    if (pc * s <= 0) continue;
-    int t = abs(pc), r = i / 8, c = i % 8;
-    if (t == CP_P) {
-      int dir = s == 1 ? -1 : 1, nr = r + dir;
-      bool promoRank = nr == (s == 1 ? 0 : 7);
-      if (nr >= 0 && nr < 8) {
-        if (!capsOnly && !p.b[nr * 8 + c]) {
-          if (promoRank) chPushPromo(mv, i, nr * 8 + c, 0);
-          else {
-            chPush(mv, i, nr * 8 + c, 0);
-            int sr = s == 1 ? 6 : 1;
-            if (r == sr && !p.b[(r + 2 * dir) * 8 + c]) chPush(mv, i, (r + 2 * dir) * 8 + c, 0);
-          }
-        }
-        for (int dc = -1; dc <= 1; dc += 2) {
-          int cc = c + dc;
-          if (cc < 0 || cc > 7) continue;
-          int to = nr * 8 + cc;
-          if (p.b[to] * s < 0) {
-            if (promoRank) chPushPromo(mv, i, to, 1);
-            else chPush(mv, i, to, 1);
-          }
-          else if (to == p.ep) chPush(mv, i, to, 3);
-        }
-      }
-    } else if (t == CP_N || t == CP_K) {
-      static const int8_t KN[8][2] = {{-2, -1}, {-2, 1}, {-1, -2}, {-1, 2}, {1, -2}, {1, 2}, {2, -1}, {2, 1}};
-      static const int8_t KG[8][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, -1}, {0, 1}, {1, -1}, {1, 0}, {1, 1}};
-      const int8_t(*D)[2] = t == CP_N ? KN : KG;
-      for (int k = 0; k < 8; k++) {
-        int rr = r + D[k][0], cc = c + D[k][1];
-        if (rr < 0 || rr > 7 || cc < 0 || cc > 7) continue;
-        int to = rr * 8 + cc;
-        if (p.b[to] * s > 0) continue;
-        if (p.b[to]) chPush(mv, i, to, 1);
-        else if (!capsOnly) chPush(mv, i, to, 0);
-      }
-      if (t == CP_K && !capsOnly) {  // rok
-        int home = s == 1 ? 60 : 4;
-        if (i == home && !chAttacked(p, i, -s)) {
-          uint8_t ks = s == 1 ? 1 : 4, qs = s == 1 ? 2 : 8;
-          if ((p.castle & ks) && !p.b[i + 1] && !p.b[i + 2] && p.b[i + 3] == s * CP_R && !chAttacked(p, i + 1, -s) && !chAttacked(p, i + 2, -s))
-            chPush(mv, i, i + 2, 4);
-          if ((p.castle & qs) && !p.b[i - 1] && !p.b[i - 2] && !p.b[i - 3] && p.b[i - 4] == s * CP_R && !chAttacked(p, i - 1, -s) &&
-              !chAttacked(p, i - 2, -s))
-            chPush(mv, i, i - 2, 4);
-        }
-      }
-    } else {
-      static const int8_t DIRS[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
-      int d0 = t == CP_B ? 4 : 0, d1 = t == CP_R ? 4 : 8;
-      for (int d = d0; d < d1; d++)
-        for (int k = 1; k < 8; k++) {
-          int rr = r + DIRS[d][0] * k, cc = c + DIRS[d][1] * k;
-          if (rr < 0 || rr > 7 || cc < 0 || cc > 7) break;
-          int to = rr * 8 + cc;
-          if (p.b[to] * s > 0) break;
-          if (p.b[to]) {
-            chPush(mv, i, to, 1);
-            break;
-          }
-          if (!capsOnly) chPush(mv, i, to, 0);
-        }
-    }
-  }
-}
-
-static void chMake(const ChPos& p, const ChMove& m, ChPos& n) {
-  n = p;
-  int8_t pc = n.b[m.from];
-  n.b[m.to] = m.promo ? (int8_t)(p.side * m.promo) : pc;
-  n.b[m.from] = 0;
-  if (m.flags & 2) n.b[m.to + (p.side == 1 ? 8 : -8)] = 0;  // geçerken alınan piyon
-  if (m.flags & 4) {                                       // rok: kale de oynar
-    if (m.to > m.from) {
-      n.b[m.from + 1] = n.b[m.from + 3];
-      n.b[m.from + 3] = 0;
-    } else {
-      n.b[m.from - 1] = n.b[m.from - 4];
-      n.b[m.from - 4] = 0;
-    }
-  }
-  n.ep = -1;
-  if (abs(pc) == CP_P && abs(m.to - m.from) == 16) n.ep = (m.to + m.from) / 2;
-  if (abs(pc) == CP_K) n.castle &= p.side == 1 ? ~3 : ~12;
-  if (m.from == 63 || m.to == 63) n.castle &= ~1;
-  if (m.from == 56 || m.to == 56) n.castle &= ~2;
-  if (m.from == 7 || m.to == 7) n.castle &= ~4;
-  if (m.from == 0 || m.to == 0) n.castle &= ~8;
-  n.side = -p.side;
-}
-
-static void chLegal(const ChPos& p, std::vector<ChMove>& out) {
-  std::vector<ChMove> mv;
-  chGen(p, mv);
-  out.clear();
-  ChPos n;
-  for (auto& m : mv) {
-    chMake(p, m, n);
-    if (!chInCheck(n, p.side)) out.push_back(m);
-  }
-}
-
-static int chEval(const ChPos& p) {
-  int s = 0;
-  for (int i = 0; i < 64; i++) {
-    int8_t pc = p.b[i];
-    if (!pc) continue;
-    int t = abs(pc), sq = pc > 0 ? i : (7 - i / 8) * 8 + i % 8;  // siyah için aynala
-    int v = CH_VAL[t];
-    if (t == CP_P) v += PST_P[sq];
-    else if (t == CP_N) v += PST_N[sq];
-    else if (t == CP_B || t == CP_Q) v += PST_B[sq] / (t == CP_Q ? 2 : 1);
-    else if (t == CP_K) v += PST_K[sq];
-    s += pc > 0 ? v : -v;
-  }
-  return s * p.side;
-}
-
-static uint32_t chNodes = 0, chNodeLimit = 30000;
-static const int CH_MATE = 100000;
-// Motor ayrı bir çekirdek sürecinde düşünür (os/kernel.h); arayüz bu arada donmaz.
-static volatile bool chAiAbort = false;
-static Proc* volatile chAiProcP = nullptr;
-static inline bool chAiStopReq() { return chAiAbort || (chAiProcP && chAiProcP->killReq); }
-
-static int chQuiesce(const ChPos& p, int alpha, int beta, int depth) {
-  chNodes++;
-  int stand = chEval(p);
-  if (stand >= beta) return beta;
-  if (alpha < stand) alpha = stand;
-  if (depth <= 0 || chNodes > chNodeLimit * 2 || chAiStopReq()) return alpha;
-  std::vector<ChMove> mv;
-  chGen(p, mv, true);
-  std::sort(mv.begin(), mv.end(), [&](const ChMove& a, const ChMove& b) { return abs(p.b[a.to]) * 10 - abs(p.b[a.from]) > abs(p.b[b.to]) * 10 - abs(p.b[b.from]); });
-  ChPos n;
-  for (auto& m : mv) {
-    chMake(p, m, n);
-    if (chInCheck(n, p.side)) continue;
-    int sc = -chQuiesce(n, -beta, -alpha, depth - 1);
-    if (sc >= beta) return beta;
-    if (sc > alpha) alpha = sc;
-  }
-  return alpha;
-}
-
-static int chSearch(const ChPos& p, int depth, int alpha, int beta, int ply) {
-  chNodes++;
-  if (depth <= 0) return chQuiesce(p, alpha, beta, 4);
-  std::vector<ChMove> mv;
-  chGen(p, mv);
-  std::sort(mv.begin(), mv.end(), [&](const ChMove& a, const ChMove& b) {
-    int va = a.flags & 1 ? abs(p.b[a.to]) * 10 - abs(p.b[a.from]) + 100 : (a.promo ? 90 : 0);
-    int vb = b.flags & 1 ? abs(p.b[b.to]) * 10 - abs(p.b[b.from]) + 100 : (b.promo ? 90 : 0);
-    return va > vb;
-  });
-  bool any = false;
-  ChPos n;
-  for (auto& m : mv) {
-    chMake(p, m, n);
-    if (chInCheck(n, p.side)) continue;
-    any = true;
-    int sc = -chSearch(n, depth - 1, -beta, -alpha, ply + 1);
-    if (sc >= beta) return beta;
-    if (sc > alpha) alpha = sc;
-    if (chNodes > chNodeLimit || chAiStopReq()) break;
-  }
-  if (!any) return chInCheck(p, p.side) ? -CH_MATE + ply : 0;
-  return alpha;
-}
-
-// En iyi hamle (derinlik ve düğüm sınırıyla); kolayda biraz rastgelelik
-static bool chBest(const ChPos& p, int depth, int noise, ChMove& best) {
-  std::vector<ChMove> mv;
-  chLegal(p, mv);
-  if (mv.empty()) return false;
-  for (size_t k = mv.size() - 1; k > 0; k--) std::swap(mv[k], mv[rnd(k + 1)]);
-  int bestSc = -CH_MATE * 2;
-  chNodes = 0;
-  ChPos n;
-  for (auto& m : mv) {
-    chMake(p, m, n);
-    int sc = -chSearch(n, depth - 1, -CH_MATE * 2, CH_MATE * 2, 1);
-    if (noise) sc += (int)rnd(noise * 2 + 1) - noise;
-    if (sc > bestSc) {
-      bestSc = sc;
-      best = m;
-    }
-    if (chAiStopReq()) break;
-  }
-  return true;
-}
-
-// ---------------------------------------------------------------------------
-// Arayüz
-// ---------------------------------------------------------------------------
-static ChPos chP;
-static std::vector<ChPos> chHist;
-static int chSel = -1, chLastFrom = -1, chLastTo = -1;
-static uint8_t chLevel = 1;   // 0 kolay, 1 orta, 2 zor
-static int8_t chHuman = 1;    // oyuncunun rengi
-static bool chLoaded = false, chThinkReq = false;
-static std::vector<ChMove> chMoves;
-static String chMsg;
-static const int CH_SQ = 26, CH_X = 6, CH_Y = HDR_H + 1;
-static const char* const CH_LEVELS[] = {"Kolay", "Orta", "Zor"};
-
-static void chSave() {
-  uint8_t pack[70];
-  memcpy(pack, chP.b, 64);
-  pack[64] = chP.side == 1;
-  pack[65] = chP.castle;
-  pack[66] = (uint8_t)chP.ep;
-  pack[67] = chLevel;
-  pack[68] = chHuman == 1;
-  pack[69] = 0xC5;
-  Lock l;
-  prefs.begin("chess", false);
-  prefs.putBytes("p", pack, sizeof pack);
-  prefs.end();
-}
-
-static void chAiCancel();
-static void chNewGame() {
-  chAiCancel();
-  chInit(chP);
-  chHist.clear();
-  chSel = chLastFrom = chLastTo = -1;
-  chMsg = "";
-  chSave();
-  chThinkReq = chHuman != chP.side;
-}
-
 static void chLoad() {
-  uint8_t pack[70];
+  chLoaded = true;
+  std::vector<uint8_t> b(8 + 68 + CH_SAVE_MAX * 2);
   size_t n;
   {
     Lock l;
     prefs.begin("chess", true);
-    n = prefs.getBytes("p", pack, sizeof pack);
+    n = prefs.getBytes("g", b.data(), b.size());
     prefs.end();
   }
-  chLoaded = true;
-  if (n != sizeof pack || pack[69] != 0xC5) {
-    chNewGame();
-    return;
-  }
-  memcpy(chP.b, pack, 64);
-  chP.side = pack[64] ? 1 : -1;
-  chP.castle = pack[65];
-  chP.ep = (int8_t)pack[66];
-  chLevel = pack[67] % 3;
-  chHuman = pack[68] ? 1 : -1;
-  chThinkReq = chHuman != chP.side;
-}
-
-// Ekrandaki kare (oyuncu siyahsa tahta döner)
-static int chView(int sq) { return chHuman == 1 ? sq : 63 - sq; }
-
-static void chFillPoly(const int* pts, int n, uint16_t col) {
-  int miny = 999, maxy = -999;
-  for (int i = 0; i < n; i++) {
-    miny = std::min(miny, pts[i * 2 + 1]);
-    maxy = std::max(maxy, pts[i * 2 + 1]);
-  }
-  for (int y = miny; y <= maxy; y++) {
-    int xs[16], k = 0;
-    for (int i = 0; i < n && k < 16; i++) {
-      int x1 = pts[i * 2], y1 = pts[i * 2 + 1], x2 = pts[(i + 1) % n * 2], y2 = pts[(i + 1) % n * 2 + 1];
-      if ((y1 <= y && y2 > y) || (y2 <= y && y1 > y)) xs[k++] = x1 + (y - y1) * (x2 - x1) / (y2 - y1);
+  if (n >= 76 && b[0] == 0xC6) {
+    chLevel = b[1] % 4;
+    chHuman = b[2] ? 1 : -1;
+    int mv = b[3] | b[4] << 8;
+    memset(&chStart, 0, sizeof chStart);
+    memcpy(chStart.b, &b[8], 64);
+    chStart.side = b[72] ? 1 : -1;
+    chStart.castle = b[73];
+    chStart.ep = (int8_t)b[74];
+    chStart.half = b[75];
+    chFix(chStart);
+    chP = chStart;
+    chKeyHist.clear();
+    chMvs.clear();
+    if ((size_t)(76 + mv * 2) <= n && chKsq(chStart, 1) >= 0 && chKsq(chStart, -1) >= 0) {
+      bool ok = true;
+      for (int i = 0; i < mv && ok; i++) ok = chPlay((uint16_t)(b[76 + i * 2] | b[77 + i * 2] << 8));
+      chResetView();
+      if (!chMvs.empty()) {
+        chLastFrom = CM_F(chMvs.back());
+        chLastTo = CM_T(chMvs.back());
+      }
+      chThinkReq = true;
+      return;
     }
-    std::sort(xs, xs + k);
-    for (int i = 0; i + 1 < k; i += 2) tft.drawFastHLine(xs[i], y, xs[i + 1] - xs[i] + 1, col);
-  }
-}
-static void chPoly(const int* pts, int n, uint16_t fill, uint16_t edge) {
-  chFillPoly(pts, n, fill);
-  for (int i = 0; i < n; i++) tft.drawLine(pts[i * 2], pts[i * 2 + 1], pts[(i + 1) % n * 2], pts[(i + 1) % n * 2 + 1], edge);
-}
-
-// Taşlar: sade geometrik siluetler (26 px kare)
-static void chDrawPiece(int8_t pc, int x, int y) {
-  if (!pc) return;
-  bool white = pc > 0;
-  uint16_t f = white ? C_TEXT : grayn(0x14), e = white ? grayn(0x10) : C_TEXT2;
-  int cx = x + CH_SQ / 2, by = y + CH_SQ - 4;  // taban çizgisi
-  auto base = [&](int w) {
-    tft.fillRect(cx - w, by - 3, w * 2 + 1, 3, f);
-    tft.drawRect(cx - w, by - 3, w * 2 + 1, 3, e);
-  };
-  switch (abs(pc)) {
-    case CP_P: {
-      int body[] = {cx - 5, by - 3, cx + 5, by - 3, cx + 2, by - 10, cx - 2, by - 10};
-      chPoly(body, 4, f, e);
-      tft.fillCircle(cx, by - 13, 4, f);
-      tft.drawCircle(cx, by - 13, 4, e);
-      base(6);
-      break;
+  } else {  // önceki sürümün kaydı: yalnız konum
+    uint8_t pack[70];
+    size_t m;
+    {
+      Lock l;
+      prefs.begin("chess", true);
+      m = prefs.getBytes("p", pack, sizeof pack);
+      prefs.end();
     }
-    case CP_R: {
-      int body[] = {cx - 5, by - 3, cx + 5, by - 3, cx + 4, by - 13, cx - 4, by - 13};
-      chPoly(body, 4, f, e);
-      int top[] = {cx - 6, by - 13, cx + 6, by - 13, cx + 6, by - 19, cx + 4, by - 19, cx + 4, by - 16, cx + 1, by - 16,
-                   cx + 1, by - 19, cx - 1, by - 19, cx - 1, by - 16, cx - 4, by - 16, cx - 4, by - 19, cx - 6, by - 19};
-      chPoly(top, 12, f, e);
-      base(7);
-      break;
-    }
-    case CP_N: {
-      int head[] = {cx - 5, by - 3, cx + 6, by - 3, cx + 5, by - 12, cx + 2, by - 19, cx - 1, by - 17,
-                    cx - 6, by - 14, cx - 7, by - 10, cx - 4, by - 9, cx - 1, by - 11, cx - 2, by - 7};
-      chPoly(head, 10, f, e);
-      tft.fillRect(cx, by - 15, 2, 2, e);  // göz
-      base(7);
-      break;
-    }
-    case CP_B: {
-      int body[] = {cx - 5, by - 3, cx + 5, by - 3, cx + 2, by - 9, cx - 2, by - 9};
-      chPoly(body, 4, f, e);
-      int mitre[] = {cx, by - 20, cx + 5, by - 13, cx + 3, by - 9, cx - 3, by - 9, cx - 5, by - 13};
-      chPoly(mitre, 5, f, e);
-      tft.drawLine(cx + 1, by - 16, cx + 3, by - 12, e);
-      base(6);
-      break;
-    }
-    case CP_Q: {
-      int body[] = {cx - 6, by - 3, cx + 6, by - 3, cx + 7, by - 16, cx + 3, by - 11, cx, by - 18, cx - 3, by - 11, cx - 7, by - 16};
-      chPoly(body, 7, f, e);
-      tft.fillCircle(cx, by - 19, 2, f);
-      tft.drawCircle(cx, by - 19, 2, e);
-      base(7);
-      break;
-    }
-    case CP_K: {
-      int body[] = {cx - 6, by - 3, cx + 6, by - 3, cx + 5, by - 13, cx - 5, by - 13};
-      chPoly(body, 4, f, e);
-      tft.fillRect(cx - 1, by - 21, 3, 8, f);
-      tft.drawRect(cx - 1, by - 21, 3, 8, e);
-      tft.fillRect(cx - 4, by - 19, 9, 3, f);
-      tft.drawRect(cx - 4, by - 19, 9, 3, e);
-      base(7);
-      break;
+    if (m == sizeof pack && pack[69] == 0xC5) {
+      memset(&chStart, 0, sizeof chStart);
+      memcpy(chStart.b, pack, 64);
+      chStart.side = pack[64] ? 1 : -1;
+      chStart.castle = pack[65];
+      chStart.ep = (int8_t)pack[66];
+      chLevel = pack[67] % 3;
+      chHuman = pack[68] ? 1 : -1;
+      chFix(chStart);
+      if (chKsq(chStart, 1) >= 0 && chKsq(chStart, -1) >= 0) {
+        chP = chStart;
+        chKeyHist.clear();
+        chMvs.clear();
+        chResetView();
+        chSave();
+        Lock l;
+        prefs.begin("chess", false);
+        prefs.remove("p");  // eski kayıt yeni biçime geçti
+        prefs.end();
+        chThinkReq = true;
+        return;
+      }
     }
   }
+  chNewGame();
 }
 
+static ChPos chPosAt(int ply) {  // ply. hamleden önceki konum (baştan oynayarak)
+  ChPos p = chStart, n;
+  for (int i = 0; i < ply && i < (int)chMvs.size(); i++) {
+    chMake16(p, chMvs[i], n);
+    p = n;
+  }
+  return p;
+}
+static inline int8_t chSideAt(int ply) { return (int8_t)(ply % 2 ? -chStart.side : chStart.side); }
+static int chRepCount() {  // şimdiki konum kaçıncı kez
+  int c = 1;
+  for (size_t i = chKeyHist.size(); i-- > 0;) {
+    if (chKeyHist.size() - i > chP.half) break;
+    if (chKeyHist[i] == chP.key) c++;
+  }
+  return c;
+}
+
+// ---------------------------------------------------------------------------
+// Notasyon
+// ---------------------------------------------------------------------------
+static String chSqName(int sq) { return String((char)('a' + sq % 8)) + String(8 - sq / 8); }
+static String chSan(const ChPos& p, uint16_t m) {
+  int f = CM_F(m), t = CM_T(m), pc = abs(p.b[f]);
+  String s;
+  if (pc == CP_K && abs(t - f) == 2) s = t > f ? "O-O" : "O-O-O";
+  else {
+    bool cap = chIsCap(p, m);
+    if (pc == CP_P) {
+      if (cap) s += (char)('a' + (f & 7));
+    } else {
+      s += CH_LETTER[pc];
+      std::vector<ChMove> lg;
+      chLegal(p, lg);
+      bool amb = false, sameF = false, sameR = false;
+      for (auto& o : lg)
+        if (o.to == t && o.from != f && abs(p.b[o.from]) == pc) {
+          amb = true;
+          sameF |= (o.from & 7) == (f & 7);
+          sameR |= (o.from >> 3) == (f >> 3);
+        }
+      if (amb) {
+        if (!sameF) s += (char)('a' + (f & 7));
+        else if (!sameR) s += String(8 - (f >> 3));
+        else s += chSqName(f);
+      }
+    }
+    if (cap) s += "x";
+    s += chSqName(t);
+    if (CM_PR(m)) s += String("=") + CH_LETTER[CM_PR(m)];
+  }
+  ChPos q;
+  chMake16(p, m, q);
+  if (chInCheck(q, q.side)) {
+    std::vector<ChMove> lg;
+    chLegal(q, lg);
+    s += lg.empty() ? "#" : "+";
+  }
+  return s;
+}
+// "12. Fxf7" / "12... Vxf7": ply, oyunun başından sayılır
+static String chMoveNo(int ply) {
+  int base = chStart.side == 1 ? 0 : 1;
+  int k = ply + base;
+  return String(k / 2 + 1) + (k % 2 ? "... " : ". ");
+}
+static String chScoreStr(int cpWhite) {
+  if (CH_ISMATE(cpWhite)) {
+    int n = (CH_MATE - abs(cpWhite) + 1) / 2;
+    return String(cpWhite > 0 ? "+M" : "-M") + n;
+  }
+  char b[12];
+  snprintf(b, sizeof b, "%+.1f", cpWhite / 100.0);
+  for (char* c = b; *c; c++)
+    if (*c == '.') *c = ',';
+  return b;
+}
+static int chWinPct(int cp) {  // beyazın kazanma olasılığı (lichess'in formülü)
+  if (CH_ISMATE(cp)) return cp > 0 ? 100 : 0;
+  return (int)lroundf(50 + 50 * (2 / (1 + expf(-0.00368208f * cp)) - 1));
+}
+static String chNodesStr(uint32_t n) {
+  if (n >= 1000000) {
+    char b[16];
+    snprintf(b, sizeof b, "%.1f milyon", n / 1e6);
+    for (char* c = b; *c; c++)
+      if (*c == '.') *c = ',';
+    return b;
+  }
+  if (n >= 1000) return String(n / 1000) + " bin";
+  return String(n);
+}
+
+// ---------------------------------------------------------------------------
+// Çizim
+// ---------------------------------------------------------------------------
+static int chView(int sq) { return chHuman == 1 ? sq : 63 - sq; }  // oyuncu siyahsa tahta döner
+static uint16_t CH_LIGHT() { return rgbn(0xC6, 0xCD, 0xD4); }
+static uint16_t CH_DARK() { return rgbn(0x74, 0x88, 0x9A); }
+static uint16_t CH_GOLD() { return rgbn(0xE6, 0xC4, 0x6A); }
+static uint16_t CH_GREEN() { return rgbn(0x4F, 0xB0, 0x5C); }
+static uint16_t CH_RED() { return rgbn(0xE0, 0x4E, 0x4E); }
+
+static inline uint16_t chBlend(uint16_t bg, uint16_t fg, int a) {  // a: 0-16
+  int r = ((bg >> 11) * (16 - a) + (fg >> 11) * a) >> 4;
+  int g = (((bg >> 5) & 63) * (16 - a) + ((fg >> 5) & 63) * a) >> 4;
+  int b = ((bg & 31) * (16 - a) + (fg & 31) * a) >> 4;
+  return (uint16_t)(r << 11 | g << 5 | b);
+}
+// Analizde gösterilen konum ve oklar (yoksa oyunun kendisi)
+static const ChPos* chShowPos = nullptr;
+static ChPos chShowBuf;
+static int chShowFrom = -1, chShowTo = -1;
+static uint16_t chArrow1 = 0, chArrow2 = 0;  // 1: oynanan (renkli), 2: en iyisi (yeşil)
+static uint16_t chArrow1Col = 0;
+
+static inline uint16_t chGlyphPx(int g, int gx, int gy, int xx, int yy, uint16_t v, uint16_t col) {
+  int x = xx - gx, y = yy - gy;
+  if (x < 0 || y < 0 || x >= CHP_GW[g] || y >= CHP_GH) return v;
+  int a = CHP_GLYPH[g][y * CHP_GWMAX + x];
+  return a ? chBlend(v, col, a + (a >> 3)) : v;
+}
+
+// Kare satır satır çizilir (ara bellek yok): zemin, hedef noktası/halkası, koordinat, taş
 static void chDrawSquare(int sq) {
+  const ChPos& p = chShowPos ? *chShowPos : chP;
   int v = chView(sq), r = v / 8, c = v % 8;
   int x = CH_X + c * CH_SQ, y = CH_Y + r * CH_SQ;
   bool light = (r + c) % 2 == 0;
-  uint16_t bg = light ? rgbn(62, 66, 70) : rgbn(36, 39, 42);
-  if (sq == chLastFrom || sq == chLastTo) bg = mix565(bg, C_ACC, 0.25f);
-  if (sq == chSel) bg = C_ACCBG;
-  tft.fillRect(x, y, CH_SQ, CH_SQ, bg);
-  if (sq == chSel) tft.drawRect(x, y, CH_SQ, CH_SQ, C_ACC);
-  chDrawPiece(chP.b[sq], x, y);
-  if (chSel >= 0)
+  uint16_t bg = light ? CH_LIGHT() : CH_DARK();
+  int lf = chShowPos ? chShowFrom : chLastFrom, lt = chShowPos ? chShowTo : chLastTo;
+  if (sq == lf || sq == lt) bg = chBlend(bg, CH_GOLD(), 7);
+  if (!chShowPos && sq == chSel) bg = chBlend(bg, CH_GOLD(), 11);
+  int8_t pc = p.b[sq];
+  if (abs(pc) == CP_K && chInCheck(p, pc > 0 ? 1 : -1)) bg = chBlend(bg, CH_RED(), 10);
+  // Seçili taşın gidebileceği kare: boşsa nokta, taş varsa halka
+  bool target = false;
+  if (!chShowPos && chSel >= 0)
     for (auto& m : chMoves)
-      if (m.from == chSel && m.to == sq) {
-        if (chP.b[sq]) tft.drawRect(x + 1, y + 1, CH_SQ - 2, CH_SQ - 2, C_ACC);
-        else tft.fillCircle(x + CH_SQ / 2, y + CH_SQ / 2, 3, C_ACC);
+      if (m.from == chSel && m.to == sq) target = true;
+  uint16_t dot = chBlend(bg, grayn(0x10), 6);
+  // Koordinatlar (taşın altında kalır): alt sırada sütun harfi sağ altta, sol sütunda sıra numarası sol üstte
+  uint16_t co = light ? CH_DARK() : CH_LIGHT();
+  int fg = sq & 7, fgx = CH_SQ - CHP_GW[fg] - 1, fgy = CH_SQ - CHP_GH;
+  int rg = 15 - (sq >> 3);
+  const uint8_t* px = nullptr;
+  const uint16_t* pal = nullptr;
+  if (pc) {
+    int idx = (pc > 0 ? pc : -pc) - 1 + (pc < 0 ? 6 : 0);
+    px = CHP_PX[idx];
+    pal = CHP_PAL[idx];
+  }
+  uint16_t row[CHP_SQ];
+  int cx = CH_SQ / 2;
+  tft.startWrite();
+  for (int yy = 0; yy < CH_SQ; yy++) {
+    for (int xx = 0; xx < CH_SQ; xx++) {
+      uint16_t col = bg;
+      if (target) {
+        int dx = xx - cx, dy = yy - cx, d2 = dx * dx + dy * dy;
+        if (pc ? (d2 >= 12 * 12 && d2 <= 14 * 14 + 4) : d2 <= 16) col = dot;
       }
+      if (r == 7) col = chGlyphPx(fg, fgx, fgy, xx, yy, col, co);
+      if (c == 0) col = chGlyphPx(rg, 1, 0, xx, yy, col, co);
+      if (px) {
+        uint8_t v8 = px[yy * CH_SQ + xx];
+        int a = v8 & 15;
+        if (a) col = a == 15 ? pal[v8 >> 4] : chBlend(col, pal[v8 >> 4], a + (a >> 3));
+      }
+      row[xx] = col;
+    }
+    tft.pushImage(x, y + yy, CH_SQ, 1, row);
+  }
+  tft.endWrite();
+}
+
+static void chSqCenter(int sq, int& x, int& y) {
+  int v = chView(sq);
+  x = CH_X + (v % 8) * CH_SQ + CH_SQ / 2;
+  y = CH_Y + (v / 8) * CH_SQ + CH_SQ / 2;
+}
+static void chDrawArrow(uint16_t m, uint16_t col) {
+  if (!m) return;
+  int x0, y0, x1, y1;
+  chSqCenter(CM_F(m), x0, y0);
+  chSqCenter(CM_T(m), x1, y1);
+  float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy);
+  if (len < 1) return;
+  float ux = dx / len, uy = dy / len;
+  float hx = x1 - ux * 9, hy = y1 - uy * 9;  // uç
+  tft.drawWideLine(x0 + ux * 6, y0 + uy * 6, hx, hy, 5, col);
+  tft.fillTriangle((int)(x1 - ux * 2), (int)(y1 - uy * 2), (int)(hx - uy * 8), (int)(hy + ux * 8), (int)(hx + uy * 8), (int)(hy - ux * 8), col);
+}
+
+static void chDrawEvalBar() {
+  int h = 8 * CH_SQ, w = chEvalOk ? chWinPct(chEvalW) : 50;
+  int wh = h * w / 100;  // beyazın payı
+  bool whiteBottom = chHuman == 1;
+  int y0 = CH_Y;
+  if (whiteBottom) {
+    tft.fillRect(CH_BAR_X, y0, CH_BAR_W, h - wh, grayn(0x26));
+    tft.fillRect(CH_BAR_X, y0 + h - wh, CH_BAR_W, wh, C_TEXT);
+  } else {
+    tft.fillRect(CH_BAR_X, y0, CH_BAR_W, wh, C_TEXT);
+    tft.fillRect(CH_BAR_X, y0 + wh, CH_BAR_W, h - wh, grayn(0x26));
+  }
+  tft.drawFastHLine(CH_BAR_X, y0 + h / 2, CH_BAR_W, C_ACC);
 }
 
 static void chDrawBoard() {
   for (int i = 0; i < 64; i++) chDrawSquare(i);
+  if (chShowPos) {
+    chDrawArrow(chArrow2, CH_GREEN());
+    chDrawArrow(chArrow1, chArrow1Col);
+  } else chDrawArrow(chHint, CH_GREEN());
 }
 
-static String chSqName(int sq) { return String((char)('a' + sq % 8)) + String(8 - sq / 8); }
-
-static void chDrawSide() {
-  fillBg(218, HDR_H, SCR_W - 218, SCR_H - HDR_H);
-  bool myTurn = chP.side == chHuman;
-  String st = chMsg.length() ? chMsg : (myTurn ? String("Sıra sende") : String("DAXEN düşünüyor…"));
-  auto ls = wrapText(st, F_SM, 94, 3);
-  for (size_t i = 0; i < ls.size(); i++) text(ls[i], 222, HDR_H + 8 + i * 18, F_SM, chMsg.length() ? C_ACC : C_TEXT, C_BG);
-  if (chLastFrom >= 0) text(chSqName(chLastFrom) + " – " + chSqName(chLastTo), 222, HDR_H + 66, F_MD, C_TEXT2, C_BG);
-  text(String("Sen: ") + (chHuman == 1 ? "Beyaz" : "Siyah"), 222, HDR_H + 92, F_XS, C_TEXT3, C_BG);
-  button(222, HDR_H + 112, 92, 28, "Geri al", chHist.size() >= 2 ? B_NORMAL : B_DISABLED, I_UNDO);
-  button(222, HDR_H + 146, 92, 28, CH_LEVELS[chLevel], B_NORMAL);
-  button(222, HDR_H + 180, 92, 28, "Yeni oyun", B_PRIMARY);
-}
-
-static void chUpdateStatus() {
-  chLegal(chP, chMoves);
-  bool check = chInCheck(chP, chP.side);
-  if (chMoves.empty()) chMsg = check ? (chP.side == chHuman ? "Mat! DAXEN kazandı" : "Mat! Kazandın") : "Pat: berabere";
-  else chMsg = check ? "Şah!" : "";
-}
-
-static void chDraw(bool full) {
-  if (!chLoaded) chLoad();
-  if (full) {
-    header("Satranç");
-    fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
-  }
-  chUpdateStatus();
-  chDrawBoard();
-  chDrawSide();
-}
-
-static void chApply(const ChMove& m) {
-  chHist.push_back(chP);
-  ChPos n;
-  chMake(chP, m, n);
-  chP = n;
-  chLastFrom = m.from;
-  chLastTo = m.to;
-  chSel = -1;
-  chSave();
-  chUpdateStatus();
-  chDrawBoard();
-  chDrawSide();
-}
-
-// --- Motor süreci ---
-static ChPos chAiPos;
-static ChMove chAiMove;
-static int chAiDepth = 2, chAiNoise = 8, chAiPid = -1;
+// ---------------------------------------------------------------------------
+// Motor süreci: hamle, tahmin (İmkansız'da sen düşünürken), ipucu, analiz
+// ---------------------------------------------------------------------------
+enum ChJob : uint8_t { CJ_NONE, CJ_MOVE, CJ_PONDER, CJ_HINT, CJ_ANALYZE };
+static volatile uint8_t chJob = CJ_NONE;
+static ChPos chJobPos;
+static std::vector<uint64_t> chJobHist;
+static int chJobDepth = 2, chJobNoise = 0;
+static uint32_t chJobMs = 0;
+static uint16_t chAiMove = 0;
+static int chAiScore = 0, chAiPid = -1;
 static volatile bool chAiBusy = false, chAiDone = false, chAiOk = false;
 static uint8_t chDots = 0;
-static uint32_t chDotsAt = 0;
+static uint32_t chDotsAt = 0, chInfoAt = 0;
+// Analiz: her konum için en iyi hamle ve değer (beyaz açısından)
+static std::vector<int16_t> chAnScore;
+static std::vector<uint16_t> chAnBest;
+static volatile int chAnDone = 0;
+static uint8_t chMode = 0;  // 0 oyun, 1 analiz sürüyor, 2 analiz sonuçları
+static uint64_t chPonderKey = 0;  // bu konumda tahmin bitti (yeniden başlatılmaz)
+#ifdef HOST
+static uint32_t chHostCap = 40000;  // bilgisayarda saat ilerlemez: arama düğümle sınırlı
+#endif
+static int chAnPly = 0;     // incelenen hamle
 
 static void chAiProc(Proc* pr) {
   chAiProcP = pr;
   uint32_t t0 = micros();
-  ChMove m;
-  bool ok = chBest(chAiPos, chAiDepth, chAiNoise, m);
+  bool ok = false;
+  if (chJob == CJ_ANALYZE) {
+    // Oyunun her konumu: en iyi hamle ve değeri. Sırayla, her biri kısa süre.
+    size_t N = chMvs.size() + 1, i0 = (size_t)chAnDone;
+    ChPos p = chPosAt((int)i0), nx;
+    for (size_t i = i0; i < N && !chAiStopReq(); i++) {
+      if (i > i0) {
+        chMake16(p, chMvs[i - 1], nx);
+        p = nx;
+      }
+      const uint64_t* h = chKeyHist.data();
+      int sc = 0;
+      uint16_t bm = 0;
+      std::vector<ChMove> lg;
+      chLegal(p, lg);
+      if (lg.empty()) sc = chInCheck(p, p.side) ? CH_MATED_IN(0) : 0;
+      else bm = chSearchRoot(p, h, (int)i, CH_MAXPLY - 2, chJobMs, 0, sc);
+      if (chAiStopReq()) break;
+      chAnScore[i] = (int16_t)(p.side == 1 ? sc : -sc);
+      chAnBest[i] = bm;
+      chAnDone = (int)i + 1;
+    }
+    ok = chAnDone == (int)N;
+  } else {
+    uint16_t m = chSearchRoot(chJobPos, chJobHist.data(), (int)chJobHist.size(), chJobDepth, chJobMs, chJobNoise, chAiScore,
+                              chJob == CJ_PONDER);
+    chAiMove = m;
+    ok = m != 0;
+  }
   kAddBusy(pr, micros() - t0);
-  chAiMove = m;
   chAiOk = ok && !chAiStopReq();
   chAiProcP = nullptr;
   chAiDone = true;
@@ -542,87 +462,592 @@ static void chAiProc(Proc* pr) {
 static void chAiCancel() {
   if (!chAiBusy) return;
   chAiAbort = true;
-  kWait(chAiPid, 2000);
+  kWait(chAiPid, 3000);
   chAiBusy = chAiDone = false;
+  chJob = CJ_NONE;
 }
 
-static void chThink() {
-  if (chP.side == chHuman || chAiBusy) return;
-  chUpdateStatus();
-  if (chMoves.empty()) return;
-  chDrawSide();
-  chAiPos = chP;
-  chAiDepth = chLevel == 0 ? 1 : (chLevel == 1 ? 2 : 3);
-  chAiNoise = chLevel == 0 ? 60 : 8;
-  chNodeLimit = chLevel == 0 ? 4000 : (chLevel == 1 ? 20000 : 60000);
-  chAiAbort = chAiDone = false;
-  // Ayrı süreç (10 KB yığın) bellek bütçesine sığmıyorsa ya da açılamadıysa burada düşünülür
-  chAiPid = memAsk(MJ_CHESS, 10 * 1024, 10 * 1024, nullptr) ? kSpawn("satranç", chAiProc, 10 * 1024, true) : -1;
-  chAiBusy = chAiPid >= 0;
-  if (chAiPid < 0) {
-    chAiBusy = false;
-    ChMove m;
-    if (chBest(chP, chAiDepth, chAiNoise, m)) chApply(m);
+#ifdef DX_MUSIC
+static const uint32_t CH_STACK = 10 * 1024;  // müzik oturumu: kulaklığın belleği korunur
+static const int CH_PLY_PROC = 24;
+#else
+static const uint32_t CH_STACK = 16 * 1024;
+static const int CH_PLY_PROC = CH_MAXPLY;
+#endif
+static bool chAiStart(uint8_t job, const ChPos& p, int depth, uint32_t ms, int noise) {
+  if (chAiBusy) return false;
+  if (!chCtxEnsure()) {
+    toast("Satranç motoru için bellek yetmedi");
+    return false;
   }
+  chJob = job;
+  chJobPos = p;
+  chJobHist = chKeyHist;
+  chJobDepth = depth;
+  chJobMs = ms;
+  chJobNoise = noise;
+  chAiAbort = chAiDone = false;
+  chInfoDepth = 0;
+  chInfoNodes = 0;
+  chPlyCap = CH_PLY_PROC;
+#ifdef HOST
+  chNodeCap = chHostCap;
+#endif
+  chAiPid = memAsk(MJ_CHESS, CH_STACK, CH_STACK, nullptr) ? kSpawn("satranç", chAiProc, CH_STACK, true) : -1;
+  chAiBusy = chAiPid >= 0;
+  if (!chAiBusy) {
+    if (job == CJ_MOVE || job == CJ_HINT) {
+      // Ayrı süreç sığmadı: kısa arama arayüz görevinde (ekran o sırada bekler, yığın az kullanılır)
+      chPlyCap = 14;
+      uint32_t cap = chNodeCap;
+      chNodeCap = 15000;
+      chJobDepth = std::min(depth, 3);
+      chJobMs = std::min<uint32_t>(ms ? ms : 1500, 1500);
+      chAiProc(nullptr);
+      chNodeCap = cap;
+      chPlyCap = CH_PLY_PROC;
+      chAiBusy = true;  // chTick sonucu işler
+      return true;
+    }
+    chJob = CJ_NONE;
+    toast("Satranç motoru başlatılamadı (bellek)");
+  }
+  return chAiBusy;
+}
+
+static bool chPonderOk() {
+#ifdef DX_MUSIC
+  return false;  // müzik oturumunda işlemci sese ayrılır: tahmin yok
+#elif defined(HOST)
+  return false;
+#else
+  return CH_LEVELS[chLevel].ponder;
+#endif
+}
+
+// Sıra DAXEN'deyse düşünmeye başlar; sıra sendeyse (İmkansız) senin hamleni tahmin eder
+static void chThink() {
+  if (chMode || chOver) return;
+  if (chP.side != chHuman) {
+    if (chAiBusy && chJob == CJ_PONDER) chAiCancel();
+    if (chAiBusy) return;
+    const ChLevel& L = CH_LEVELS[chLevel];
+    chAiStart(CJ_MOVE, chP, L.depth, L.ms, L.noise);
+    chDrawPanel();
+  } else if (chPonderOk() && !chAiBusy && chPonderKey != chP.key) {
+    chPredict = 0;
+    chAiStart(CJ_PONDER, chP, CH_MAXPLY - 2, 0, 0);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Panel
+// ---------------------------------------------------------------------------
+// Dar panel düğmesi: yazı sığmazsa küçük yazı tipi
+static void chBtn(int x, int y, int w, int h, const String& label, BtnStyle st, uint8_t icon = I_NONE) {
+  if (icon || textW(label, F_SM) <= w - 8) {
+    button(x, y, w, h, label, st, icon);
+    return;
+  }
+  uint16_t fill = st == B_DISABLED ? C_SURF2 : C_SURF, border = st == B_PRIMARY ? C_ACC : C_LINE;
+  panel(x, y, w, h, fill, border);
+  text(fit(label, F_XS, w - 4), x + w / 2, y + h / 2 + 1, F_XS, st == B_DISABLED ? C_TEXT3 : C_TEXT, fill, MC_DATUM);
+}
+static void chPanelBtn(int k, const char* label, bool on) {
+  chBtn(CH_PX, CH_BTN_Y + k * CH_BTN_GAP, CH_PW, CH_BTN_H, label, on ? B_NORMAL : B_DISABLED);
+}
+static String chLastSan() {
+  if (chMvs.empty()) return "";
+  int k = (int)chMvs.size() - 1;
+  return chMoveNo(k) + chSan(chPosAt(k), chMvs[k]);
+}
+
+static void chTurnDot(int side) {  // sıradaki tarafın rengi
+  tft.fillCircle(CH_PX + 3, 42, 3, side == 1 ? rgbn(0xF2, 0xF2, 0xF2) : grayn(0x10));
+  tft.drawCircle(CH_PX + 3, 42, 3, C_TEXT3);
+}
+static void chDrawStatus() {
+  fillBg(CH_PX, 32, CH_PW, 88);
+  bool myTurn = chP.side == chHuman;
+  bool thinking = chAiBusy && chJob == CJ_MOVE;
+  String l1, l2, l3;
+  uint16_t c1 = C_TEXT;
+  if (chMsg.length()) {
+    auto ls = wrapText(chMsg, F_SM, CH_PW, 3);
+    l1 = ls.size() > 0 ? ls[0] : "";
+    l2 = ls.size() > 1 ? ls[1] : "";
+    l3 = ls.size() > 2 ? ls[2] : "";
+    c1 = C_ACC;
+    text(l1, CH_PX, 34, F_SM, c1, C_BG);
+    if (l2.length()) text(l2, CH_PX, 51, F_SM, c1, C_BG);
+    if (l3.length()) text(l3, CH_PX, 68, F_SM, c1, C_BG);
+  } else if (thinking) {
+    chTurnDot(chP.side);
+    text("Düşünüyor", CH_PX + 9, 36, F_XS, C_TEXT, C_BG);
+    if (chLevel >= 2 && chInfoDepth > 0) {  // derinlik ve konum sayısı (yoksa altta noktalar döner)
+      text("Derinlik " + String((int)chInfoDepth), CH_PX, 54, F_XS, C_TEXT2, C_BG);
+      text(chNodesStr(chInfoNodes), CH_PX, 68, F_XS, C_TEXT2, C_BG);
+    }
+  } else {
+    chTurnDot(chP.side);
+    text(myTurn ? "Sıra sende" : "DAXEN oynar", CH_PX + 9, 36, F_XS, C_TEXT, C_BG);
+    if (chHint) text("İpucu: " + chSan(chP, chHint), CH_PX, 54, F_XS, CH_GREEN(), C_BG);
+    else if (myTurn && chAiBusy && chJob == CJ_PONDER && chInfoDepth > 0)
+      text("Tahmin ediyor", CH_PX, 54, F_XS, C_TEXT3, C_BG);
+  }
+  String last = chLastSan();
+  if (last.length()) text(fit(last, F_SM, CH_PW), CH_PX, 86, F_SM, C_TEXT2, C_BG);
+  if (chOver) {  // sonuç
+    const char* res = chMsg.startsWith("Mat") ? (chP.side == 1 ? "0-1" : "1-0") : "½-½";
+    text(res, CH_PX, 104, F_XS, C_TEXT3, C_BG);
+  } else if (chEvalOk) text(chScoreStr(chEvalW), CH_PX, 104, F_XS, C_TEXT3, C_BG);
+}
+
+static void chDrawPanel() {
+  if (chMode) return;
+  fillBg(CH_PX - 2, 0, SCR_W - CH_PX + 2, SCR_H);
+  drawIcon(I_BACK, CH_PX - 5, 5, 20, C_TEXT, C_BG);
+  panel(CH_PX + 15, 4, CH_PW - 15, 22, C_SURF, C_LINE);
+  text(fit(CH_LEVELS[chLevel].name, F_XS, CH_PW - 19), CH_PX + 15 + (CH_PW - 15) / 2, 15, F_XS, chLevel == 3 ? C_ACC : C_TEXT, C_SURF,
+       MC_DATUM);
+  chDrawStatus();
+  bool idle = !(chAiBusy && chJob == CJ_MOVE);
+  bool myTurn = chP.side == chHuman && !chOver;
+  chPanelBtn(0, "Geri al", !chMvs.empty());  // düşünürken de: yalnız senin son hamlen
+  chPanelBtn(1, "İpucu", myTurn && idle && !chMoves.empty());
+  chPanelBtn(2, "Analiz", chMvs.size() >= 2 && idle);
+  chBtn(CH_PX, CH_BTN_Y + 3 * CH_BTN_GAP, CH_PW, CH_BTN_H, "Yeni oyun", B_PRIMARY);
+  chDrawEvalBar();
+}
+
+static void chUpdateStatus() {
+  chLegal(chP, chMoves);
+  bool check = chInCheck(chP, chP.side);
+  chOver = true;
+  if (chMoves.empty()) {
+    if (check) {
+      chMsg = chP.side == chHuman ? "Mat! DAXEN kazandı" : "Mat! Kazandın";
+      chEvalW = chP.side == 1 ? -CH_MATE : CH_MATE;
+      chEvalOk = true;
+    } else chMsg = "Pat: berabere";
+  } else if (chP.half >= 100) chMsg = "Berabere: 50 hamle";
+  else if (chRepCount() >= 3) chMsg = "Berabere: üç kez tekrar";
+  else if (chInsufficient(chP)) chMsg = "Berabere: mat için taş yok";
+  else {
+    chOver = false;
+    chMsg = check ? "Şah!" : "";
+  }
+}
+
+static void chDraw(bool full);
+static void chRefresh() {  // tahta + panel
+  chUpdateStatus();
+  chDrawBoard();
+  chDrawPanel();
+}
+
+// Bir hamle oynandıktan sonra
+static void chAfterMove(bool byHuman, uint16_t m) {
+  chHint = 0;
+  chSel = -1;
+  chSave();
+  chRefresh();
+  if (byHuman && chPredict && chPredict == m && !chOver) toast("DAXEN: Bu hamleni bekliyordum");
+  chPredict = 0;
+  chThinkReq = true;
+}
+
+// ---------------------------------------------------------------------------
+// Analiz
+// ---------------------------------------------------------------------------
+// Hamle kaybı (santipiyon, oynayan açısından) ve sınıfı
+static int chAnLoss(int ply) {
+  int before = chAnScore[ply], after = chAnScore[ply + 1];
+  int side = chSideAt(ply);
+  int wb = side == 1 ? chWinPct(before) : 100 - chWinPct(before);
+  int wa = side == 1 ? chWinPct(after) : 100 - chWinPct(after);
+  return wb - wa;  // kazanma olasılığındaki düşüş (yüzde puan)
+}
+static const char* chAnLabel(int ply, uint16_t& col, const char*& mark) {
+  int loss = chAnLoss(ply);
+  if (chMvs[ply] == chAnBest[ply] || loss <= 2) {
+    col = CH_GREEN();
+    mark = "";
+    return "En iyi hamle";
+  }
+  if (loss <= 6) {
+    col = CH_GREEN();
+    mark = "";
+    return "İyi hamle";
+  }
+  if (loss <= 12) {
+    col = CH_GOLD();
+    mark = "?!";
+    return "Kesin değil";
+  }
+  if (loss <= 22) {
+    col = rgbn(0xF0, 0x90, 0x40);
+    mark = "?";
+    return "Hata";
+  }
+  col = CH_RED();
+  mark = "??";
+  return "Büyük hata";
+}
+static int chAccuracy(int8_t side) {  // lichess'in isabet formülü, o tarafın hamleleri ortalaması
+  double sum = 0;
+  int n = 0;
+  for (size_t i = 0; i < chMvs.size(); i++) {
+    if (chSideAt((int)i) != side) continue;
+    int loss = std::max(0, chAnLoss((int)i));
+    double a = 103.1668 * exp(-0.04354 * loss) - 3.1669;
+    sum += std::min(100.0, std::max(0.0, a));
+    n++;
+  }
+  return n ? (int)lround(sum / n) : 0;
+}
+
+static void chAnShow() {  // seçili hamle: önceki konum, oynanan ok, en iyi ok
+  int k = chAnPly;
+  chShowBuf = chPosAt(k);
+  chShowPos = &chShowBuf;
+  chShowFrom = chShowTo = -1;
+  if (k > 0) {
+    chShowFrom = CM_F(chMvs[k - 1]);
+    chShowTo = CM_T(chMvs[k - 1]);
+  }
+  const char* mark;
+  uint16_t col;
+  chAnLabel(k, col, mark);
+  chArrow1 = chMvs[k];
+  chArrow1Col = col;
+  chArrow2 = chAnBest[k] != chMvs[k] ? chAnBest[k] : 0;
+}
+
+static void chDrawAnalysis() {
+  fillBg(CH_PX - 2, 0, SCR_W - CH_PX + 2, SCR_H);
+  drawIcon(I_BACK, CH_PX - 2, 5, 20, C_TEXT, C_BG);
+  text("Analiz", CH_PX + 22, 15, F_SM, C_TEXT, C_BG, ML_DATUM);
+  if (chMode == 1) {
+    int N = (int)chMvs.size() + 1;
+    text("İnceleniyor", CH_PX, 40, F_XS, C_TEXT2, C_BG);
+    text(String((int)chAnDone) + " / " + String(N), CH_PX, 56, F_SM, C_TEXT, C_BG);
+    int w = CH_PW * chAnDone / std::max(1, N);
+    tft.fillRect(CH_PX, 78, CH_PW, 6, C_SURF);
+    tft.fillRect(CH_PX, 78, w, 6, C_ACC);
+    text("Her konuma", CH_PX, 94, F_XS, C_TEXT3, C_BG);
+    text("~0,5 sn", CH_PX, 108, F_XS, C_TEXT3, C_BG);
+    chBtn(CH_PX, CH_BTN_Y + 3 * CH_BTN_GAP, CH_PW, CH_BTN_H, "Durdur", B_NORMAL);
+    return;
+  }
+  int k = chAnPly;
+  text("İsabet %" + String(chAccuracy(chHuman)), CH_PX, 32, F_XS, C_TEXT2, C_BG);
+  // Değer grafiği: beyaz açısından, ortası eşit
+  int gx = CH_PX, gy = 48, gw = CH_PW, gh = 30, N = (int)chAnScore.size();
+  tft.fillRect(gx, gy, gw, gh, C_SURF);
+  tft.drawFastHLine(gx, gy + gh / 2, gw, C_LINE);
+  int px = -1, py = -1;
+  for (int i = 0; i < N; i++) {
+    int x = gx + (N > 1 ? i * (gw - 1) / (N - 1) : 0);
+    int w = chWinPct(chAnScore[i]);
+    int y = gy + gh - 1 - (gh - 1) * w / 100;
+    if (px >= 0) tft.drawLine(px, py, x, y, C_TEXT2);
+    px = x;
+    py = y;
+  }
+  int mx = gx + (N > 1 ? (k + 1) * (gw - 1) / (N - 1) : 0);
+  tft.drawFastVLine(mx, gy, gh, C_ACC);
+  const char* mark;
+  uint16_t col;
+  const char* lab = chAnLabel(k, col, mark);
+  String mv = chMoveNo(k) + chSan(chShowBuf, chMvs[k]) + mark;
+  Font mf = textW(mv, F_SM) <= CH_PW ? F_SM : F_XS;
+  text(fit(mv, mf, CH_PW), CH_PX, mf == F_SM ? 84 : 86, mf, col, C_BG);
+  text(lab, CH_PX, 102, F_XS, col, C_BG);
+  if (chAnBest[k] && chAnBest[k] != chMvs[k]) {
+    text("En iyisi:", CH_PX, 118, F_XS, C_TEXT3, C_BG);
+    text(fit(chSan(chShowBuf, chAnBest[k]), F_SM, CH_PW), CH_PX, 132, F_SM, CH_GREEN(), C_BG);
+  }
+  text("Değer " + chScoreStr(chAnScore[k + 1]), CH_PX, 152, F_XS, C_TEXT3, C_BG);
+  button(CH_PX, CH_BTN_Y + 2 * CH_BTN_GAP, CH_PW / 2 - 2, CH_BTN_H, "", k > 0 ? B_NORMAL : B_DISABLED, I_PREV);
+  button(CH_PX + CH_PW / 2 + 2, CH_BTN_Y + 2 * CH_BTN_GAP, CH_PW / 2 - 2, CH_BTN_H, "", k + 1 < (int)chMvs.size() ? B_NORMAL : B_DISABLED,
+         I_NEXT);
+  chBtn(CH_PX, CH_BTN_Y + 3 * CH_BTN_GAP, CH_PW, CH_BTN_H, "Oyuna dön", B_PRIMARY);
+}
+
+static void chAnLeave() {
+  if (chAiBusy && chJob == CJ_ANALYZE) chAiCancel();
+  chMode = 0;
+  chShowPos = nullptr;
+  chArrow1 = chArrow2 = 0;
+  chDraw(true);
+  chThinkReq = true;
+}
+static void chAnStart() {
+  chAiCancel();
+  size_t N = chMvs.size() + 1;
+  chAnScore.assign(N, 0);
+  chAnBest.assign(N, 0);
+  chAnDone = 0;
+  chMode = 1;
+  chSel = -1;
+  chHint = 0;
+  if (!chAiStart(CJ_ANALYZE, chP, CH_MAXPLY - 2, 500, 0)) {
+    chMode = 0;
+    chDraw(true);
+    return;
+  }
+  chDrawBoard();
+  chDrawAnalysis();
+}
+static void chAnFinish() {
+  chMode = 2;
+  // İlk dikkat çeken hamlen: büyük hatalardan ilki, yoksa ilk hamlen
+  chAnPly = -1;
+  for (size_t i = 0; i < chMvs.size(); i++)
+    if (chSideAt((int)i) == chHuman && chAnLoss((int)i) > 22) {
+      chAnPly = (int)i;
+      break;
+    }
+  if (chAnPly < 0)
+    for (size_t i = 0; i < chMvs.size(); i++)
+      if (chSideAt((int)i) == chHuman) {
+        chAnPly = (int)i;
+        break;
+      }
+  if (chAnPly < 0) chAnPly = 0;
+  chAnShow();
+  chDrawBoard();
+  chDrawAnalysis();
+}
+static void chAnStep(int d) {
+  int k = chAnPly + d;
+  if (k < 0 || k >= (int)chMvs.size()) return;
+  chAnPly = k;
+  chAnShow();
+  chDrawBoard();
+  chDrawAnalysis();
+}
+
+// ---------------------------------------------------------------------------
+// Uygulama
+// ---------------------------------------------------------------------------
+static void chDraw(bool full) {
+  if (!chLoaded) chLoad();
+  if (full) tft.fillScreen(C_BG);
+  if (chMode) {
+    chDrawBoard();
+    chDrawAnalysis();
+    return;
+  }
+  chUpdateStatus();
+  chDrawBoard();
+  chDrawPanel();
+}
+
+static void chUndo() {
+  if (chMvs.empty()) return;
+  chAiCancel();
+  // Sıra sendeyse senin ve DAXEN'in son hamlesi; DAXEN düşünürken yalnız senin hamlen
+  int n = (chP.side == chHuman && chMvs.size() >= 2) ? 2 : 1;
+  chMvs.resize(chMvs.size() - n);
+  chKeyHist.resize(chMvs.size());
+  chP = chPosAt((int)chMvs.size());
+  chResetView();
+  if (!chMvs.empty()) {
+    chLastFrom = CM_F(chMvs.back());
+    chLastTo = CM_T(chMvs.back());
+  }
+  chEvalOk = false;
+  chSave();
+  chRefresh();
+  chThinkReq = true;
+}
+
+static void chHintAsk() {
+  if (chP.side != chHuman || chOver) return;
+  if (chAiBusy && chJob == CJ_PONDER) chAiCancel();
+  if (chAiBusy) return;
+  chAiStart(CJ_HINT, chP, CH_MAXPLY - 2, 2500, 0);
+  fillBg(CH_PX, 52, CH_PW, 16);
+  text("İpucu aranıyor", CH_PX, 54, F_XS, C_TEXT2, C_BG);
+}
+
+static void chPanelTap(int x, int y) {
+  if (y < 30 && x < CH_PX + 14) {  // geri
+    if (chMode) chAnLeave();
+    else appExit();
+    return;
+  }
+  if (chMode == 1) {
+    if (y >= CH_BTN_Y + 3 * CH_BTN_GAP - 2) chAnLeave();
+    return;
+  }
+  if (chMode == 2) {
+    if (y >= CH_BTN_Y + 2 * CH_BTN_GAP - 2 && y < CH_BTN_Y + 3 * CH_BTN_GAP - 2) chAnStep(x < CH_PX + CH_PW / 2 ? -1 : 1);
+    else if (y >= CH_BTN_Y + 3 * CH_BTN_GAP - 2) chAnLeave();
+    return;
+  }
+  if (y < 30) {  // seviye
+    std::vector<String> o;
+    for (auto& L : CH_LEVELS) o.push_back(L.name);
+    menu("Seviye", o,
+         [](int c) {
+           if (c >= 0 && c != chLevel) {
+             if (chAiBusy) chAiCancel();
+             chLevel = (uint8_t)c;
+             chSave();
+             if (c == 3) toast("İmkansız: hamle başına ~20 sn'ye kadar düşünür");
+             chThinkReq = true;
+           }
+           chDraw(true);
+         },
+         chLevel);
+    return;
+  }
+  int k = (y - CH_BTN_Y + 2) / CH_BTN_GAP;
+  if (y < CH_BTN_Y - 2 || k > 3) return;
+  bool busyMove = chAiBusy && chJob == CJ_MOVE;
+  if (k == 0 && !chMvs.empty()) chUndo();
+  else if (k == 1 && !busyMove) chHintAsk();
+  else if (k == 2 && !busyMove && chMvs.size() >= 2) chAnStart();
+  else if (k == 3)
+    menu("Yeni oyun", {"Beyazla oyna", "Siyahla oyna"}, [](int c) {
+      if (c >= 0) {
+        chHuman = c == 0 ? 1 : -1;
+        chNewGame();
+      }
+      chDraw(true);
+    });
+}
+
+static int chSqAt(int x, int y) {
+  int c = (x - CH_X) / CH_SQ, r = (y - CH_Y) / CH_SQ;
+  if (x < CH_X || y < CH_Y || c > 7 || r > 7) return -1;
+  return chView(r * 8 + c);
+}
+static bool chTryMove(int from, int to) {
+  for (auto& m : chMoves)
+    if (m.from == from && m.to == to) {
+      uint16_t mm = chM16(m);  // terfide önce vezir (hamle sırası)
+      if (chAiBusy && chJob == CJ_PONDER) {
+        chAiCancel();
+      }
+      if (chPlay(mm)) {
+        chAfterMove(true, mm);
+        return true;
+      }
+    }
+  return false;
+}
+static void chSelect(int sq) {
+  int old = chSel;
+  chSel = sq >= 0 && chP.b[sq] * chHuman > 0 ? sq : -1;
+  if (old == chSel) return;
+  // yalnız değişen kareler: eski ve yeni seçim ile hedefleri
+  std::vector<int> d;
+  for (int s : {old, chSel})
+    if (s >= 0) {
+      d.push_back(s);
+      for (auto& m : chMoves)
+        if (m.from == s) d.push_back(m.to);
+    }
+  for (int s : d) chDrawSquare(s);
+  if (chHint) chDrawArrow(chHint, CH_GREEN());
+}
+
+// Tahtaya dokunma ve sürükleme: bas-seç, bas-oyna ya da sürükle-bırak
+static bool chRaw(uint8_t ev, int x, int y) {
+  if (ev == TE_DOWN) {
+    if (x >= CH_X + 8 * CH_SQ + 2) return false;  // panel: normal dokunuş
+    if (chMode == 2) {
+      chAnStep(x < CH_X + 4 * CH_SQ ? -1 : 1);  // analizde tahtanın solu geri, sağı ileri
+      return true;
+    }
+    if (chMode || chP.side != chHuman || chOver) return true;
+    int sq = chSqAt(x, y);
+    chDragFrom = -1;
+    if (sq < 0) return true;
+    if (chSel >= 0 && chTryMove(chSel, sq)) return true;
+    if (chP.b[sq] * chHuman > 0) {
+      chSelect(sq);
+      chDragFrom = (int8_t)sq;
+    } else chSelect(-1);
+    return true;
+  }
+  if (ev == TE_UP && chDragFrom >= 0) {
+    int sq = chSqAt(x, y);
+    int from = chDragFrom;
+    chDragFrom = -1;
+    if (sq >= 0 && sq != from) chTryMove(from, sq);
+  }
+  return true;
 }
 
 static void chTap(int x, int y) {
-  if (y < HDR_H) return;
-  if (x >= 218) {
-    if (y >= HDR_H + 108 && y < HDR_H + 142 && chAiBusy && !chHist.empty()) {
-      chAiCancel();  // DAXEN düşünürken: yalnızca senin son hamlen geri alınır
-      chP = chHist.back();
-      chHist.pop_back();
-      chLastFrom = chLastTo = chSel = -1;
-      chSave();
-      chDraw(false);
-    } else if (y >= HDR_H + 108 && y < HDR_H + 142 && chHist.size() >= 2) {
-      chP = chHist[chHist.size() - 2];  // senin ve DAXEN'in son hamlesi
-      chHist.resize(chHist.size() - 2);
-      chLastFrom = chLastTo = chSel = -1;
-      chSave();
-      chDraw(false);
-    } else if (y >= HDR_H + 142 && y < HDR_H + 176) {
-      chLevel = (chLevel + 1) % 3;
-      chSave();
-      chDrawSide();
-    } else if (y >= HDR_H + 176 && y < HDR_H + 212) {
-      menu("Yeni oyun", {"Beyazla oyna", "Siyahla oyna"}, [](int c) {
-        if (c < 0) return;
-        chHuman = c == 0 ? 1 : -1;
-        chNewGame();
-      });
-    }
-    return;
+  if (x >= CH_X + 8 * CH_SQ + 2) chPanelTap(x, y);
+}
+
+static bool chBack() {
+  if (chMode) {
+    chAnLeave();
+    return true;
   }
-  if (chP.side != chHuman || chMoves.empty()) return;
-  int c = (x - CH_X) / CH_SQ, r = (y - CH_Y) / CH_SQ;
-  if (c < 0 || c > 7 || r < 0 || r > 7) return;
-  int sq = chView(r * 8 + c);
-  if (chSel >= 0) {
-    for (auto& m : chMoves)
-      if (m.from == chSel && m.to == sq) {
-        chApply(m);
-        chThinkReq = true;
-        return;
-      }
-  }
-  int old = chSel;
-  chSel = chP.b[sq] * chHuman > 0 ? sq : -1;
-  if (old != chSel) chDrawBoard();
+  return false;
 }
 
 static void chTick() {
   if (chAiBusy && chAiDone) {
     chAiBusy = chAiDone = false;
-    if (chAiOk && chP.side != chHuman) chApply(chAiMove);
-    else chDrawSide();
+    uint8_t job = chJob;
+    chJob = CJ_NONE;
+    if (job == CJ_ANALYZE) {
+      if (chMode == 1 && chAiOk) chAnFinish();
+      return;
+    }
+    if (!chAiOk) {
+      chDrawPanel();
+      return;
+    }
+    if (job == CJ_MOVE && chP.side != chHuman) {
+      chEvalW = chP.side == 1 ? chAiScore : -chAiScore;
+      chEvalOk = chInfoDepth > 0;
+      if (chPlay(chAiMove)) chAfterMove(false, chAiMove);
+    } else if (job == CJ_HINT && chP.side == chHuman) {
+      chHint = chAiMove;
+      chEvalW = chP.side == 1 ? chAiScore : -chAiScore;
+      chEvalOk = true;
+      chDrawBoard();
+      chDrawPanel();
+      chThinkReq = true;  // İmkansız: tahmine devam
+    } else if (job == CJ_PONDER) {
+      chPonderKey = chP.key;  // en derine kadar bitti: bu konumda yeniden başlamaz
+    }
     return;
   }
-  if (chAiBusy && millis() - chDotsAt > 300) {  // düşünme göstergesi
-    chDotsAt = millis();
+  uint32_t ms = millis();
+  if (chAiBusy && chJob == CJ_MOVE && ms - chDotsAt > 300) {  // düşünme göstergesi
+    chDotsAt = ms;
     chDots = (chDots + 1) % 3;
-    for (int i = 0; i < 3; i++) tft.fillCircle(226 + i * 10, HDR_H + 54, 2, i == chDots ? C_ACC : C_TEXT3);
+    if (!(chLevel >= 2 && chInfoDepth > 0))
+      for (int i = 0; i < 3; i++) tft.fillCircle(CH_PX + 14 + i * 7, 60, 2, i == chDots ? C_ACC : C_TEXT3);
+    if (ms - chInfoAt > 1000) {
+      chInfoAt = ms;
+      chDrawStatus();
+    }
+  }
+  if (chAiBusy && chJob == CJ_PONDER && chInfoDepth >= 4) {
+    chPredict = chInfoBest;  // tahmin: aramanın şimdiki en iyisi
+    if (ms - chInfoAt > 2000) {
+      chInfoAt = ms;
+      chEvalW = chP.side == 1 ? chInfoScore : -chInfoScore;
+      chEvalOk = true;
+      chDrawEvalBar();
+    }
+  }
+  if (chMode == 1 && ms - chInfoAt > 400) {
+    chInfoAt = ms;
+    chDrawAnalysis();
   }
   if (chThinkReq) {
     chThinkReq = false;
@@ -630,6 +1055,17 @@ static void chTick() {
   }
 }
 
-static void chClose() { chAiCancel(); }
+static void chOpen() {
+  if (!chLoaded) chLoad();
+  chMode = 0;
+  chShowPos = nullptr;
+  chThinkReq = true;
+}
+static void chClose() {
+  chAiCancel();
+  chMode = 0;
+  chShowPos = nullptr;
+  chCtxFree();
+}
 
-static const App APP_CHESS = {"Satranç", "Satranç", I_ROOK, nullptr, chDraw, chTap, nullptr, nullptr, nullptr, chTick, nullptr, chClose};
+static const App APP_CHESS = {"Satranç", "Satranç", I_ROOK, chOpen, chDraw, chTap, nullptr, nullptr, chRaw, chTick, chBack, chClose, true};

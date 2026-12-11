@@ -33,6 +33,8 @@ class TFT_eSPI {
     _alloc(w, h);
   }
   void invertDisplay(bool) {}
+  void writecommand(uint8_t c) { lastCmd = c; }
+  uint8_t lastCmd = 0;
   int16_t width() const { return _w; }
   int16_t height() const { return _h; }
   void startWrite() {}

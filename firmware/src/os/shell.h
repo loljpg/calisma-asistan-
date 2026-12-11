@@ -17,6 +17,7 @@ struct App {
   void (*tick)();                          // her döngüde
   bool (*back)();                          // geri: true dönerse uygulama kendi içinde geri gitti
   void (*close)();                         // kapanırken
+  bool full;  // tam ekran: başlık çubuğu yok (sol üst köşe geri sayılmaz, başlıktaki saat çizilmez)
 };
 enum SwipeDir { SW_LEFT = 0, SW_RIGHT = 1, SW_UP = 2, SW_DOWN = 3 };
 

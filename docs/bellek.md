@@ -39,7 +39,7 @@ Kendi yığını ya da büyük tamponu olan işler başlamadan önce bellek bek�
 | Lua uygulaması | 14 KB yığın + en az 16 KB Lua belleği | 14 KB | Uygulama açılırken |
 | Web sunucusu (Aktarım) | 10 KB yığın + 4 KB tampon + 4 KB sunucu | 10 KB | Aktarım açılırken |
 | Ağ aracı (ping, dns, tcp, traceroute, test) | 6 KB yığın | 6 KB | Komut verilince, iş bitince kapanır |
-| Satranç motoru | 10 KB yığın | 10 KB | Yalnızca kart düşünürken |
+| Satranç motoru | Konum tablosu ve hamle yığını tek blok: boş belleğe göre 59 KB'tan 13 KB'a (müzik oturumunda en çok 16 KB); 6 KB karma tablosu (sığarsa); süreç yığını 16 KB (müzik oturumunda 10 KB) | Blok kadar | Blok satranç açıkken; süreç DAXEN düşünürken, ipucu ve analizde, İmkansız'da sen düşünürken de |
 | Kıyas testi (Infinity) | 4 × 5 KB bant + 2 × 3 KB işçi yığını (yetmezse 4 × 2,5 KB, sonra 2 × 2,5 KB; iki işçi hep önce, tek işçi en son) | 5 KB | Görüntü hesaplanırken ve test sürerken; boştayken hepsi geri verilir. Başlarken bulut akışı bırakılır, en iyi düzen sığana dek en çok 3 sn beklenir |
 
 ## Bluetooth yok
@@ -126,7 +126,8 @@ Kurallar:
    kapatıp yeniden denersin.
 3. Reddedilen iş nedeni ekranda söyler ("Bellek yetersiz: 40 KB gerekiyor, 31 KB boş",
    "Aynı anda en çok 3 ağır iş çalışır; açık: …"). Aynı ret 30 saniyede bir kez günlüğe yazılır.
-4. Satranç motoru sığmazsa hamleyi ayrı süreç yerine arayüz görevinde düşünür (ekran o sırada bekler).
+4. Satranç motorunun süreci sığmazsa hamleyi arayüz görevinde kısa bir aramayla bulur (ekran o sırada
+   bekler). Motorun bloğu hiç sığmazsa "bellek yetmedi" der.
 5. Web sunucusu ya da ağ aracı belleğe sığmazsa bulutun canlı akışı iş boyunca duraklatılır
    (şifreli bağlantı on binlerce bayt tutar); iş bitince geri açılır.
 
@@ -139,7 +140,8 @@ Kurallar:
 - **Uygulama listeleri:** Fotoğraflar, Dosyalar, Bilgi kartları, Çizim, Terminal ve Ağ kapanınca
   listelerini bellekten atar; açılınca yeniden okur.
 - **Ağ aracı:** iş bitince süreç kapanır.
-- **Satranç motoru:** hamle bulununca süreç kapanır.
+- **Satranç motoru:** hamle bulununca süreç kapanır (İmkansız'da sıra sana gelince tahmin için yeniden
+  açılır, sen oynayınca kapanır); satrançtan çıkınca motorun bloğu bırakılır.
 - **Gizli özellikler** ([gizli.md](gizli.md)): hiçbiri arka planda çalışmaz; çıkınca kapanır.
 
 ## Yığın boyları

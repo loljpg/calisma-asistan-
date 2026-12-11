@@ -329,12 +329,12 @@ int main(int argc, char** argv) {
     shot("a4-sudoku");
     appExit();
     appOpenChild(&APP_CHESS);
-    chInit(chP); chLoaded = true; chHuman = 1;
-    ChMove m{52, 36, 0, 0}; chApply(m);
-    ChMove m2{12, 28, 0, 0}; chApply(m2);
-    chSel = 62; chDraw(true);
+    chLoaded = true; chHuman = 1; chNewGame(); chAiCancel(); chThinkReq = false;
+    chPlay(chM16(52, 36)); chPlay(chM16(12, 28));
+    chLastFrom = 12; chLastTo = 28;
+    chDraw(true); chSel = 62; chUpdateStatus(); chDrawBoard();
     shot("a5-satranc");
-    { uint32_t t0 = clock(); ChMove bm; chNodeLimit = 20000; chBest(chP, 2, 0, bm); printf("satranç orta: %u düğüm, %ld ms (bilgisayarda)\n", chNodes, (clock() - t0) * 1000 / CLOCKS_PER_SEC); }
+    { uint32_t t0 = clock(); int sc; chQuickBest(chP, 6, 0, sc); printf("satranç zor (6 kat): %u düğüm, %ld ms (bilgisayarda)\n", chNodes, (clock() - t0) * 1000 / CLOCKS_PER_SEC); }
     appExit();
     { std::string t; for (int i = 0; i < 30; i++) t += "1919 senesi Mayısının 19 uncu günü Samsun'a çıktım. Vaziyet ve manzarai umumiye: Osmanlı Devletinin dahil bulunduğu grup, Harbi Umumide mağlup olmuş, Osmanlı ordusu her tarafta zedelenmiş, şeraiti ağır bir mütarekename imzalanmıştı. "; sdMkdirs("/daxen/kitaplar"); sdWrite("/daxen/kitaplar/Nutuk (ilk bölüm).txt", t.c_str()); }
     appOpen(&APP_READER);
@@ -700,7 +700,7 @@ int main(int argc, char** argv) {
     sqXY(36, x, y); tap(x, y);
     printf("satranç: hamle sonrası meşgul=%d sıra=%d\n", (int)chAiBusy, chP.side);
     step(100);
-    printf("satranç: yanıt sonrası meşgul=%d sıra=%d geçmiş=%d son=%d-%d\n", (int)chAiBusy, chP.side, (int)chHist.size(), chLastFrom, chLastTo);
+    printf("satranç: yanıt sonrası meşgul=%d sıra=%d geçmiş=%d son=%d-%d\n", (int)chAiBusy, chP.side, (int)chMvs.size(), chLastFrom, chLastTo);
     shot("e4-satranc-yanit");
   }
   printf("tamam\n");

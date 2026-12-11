@@ -74,6 +74,7 @@ static uint32_t swElapsedMs() { return swAccMs + (swRunning ? millis() - swStart
 // Ekran ışığı ve etkileşim
 static uint32_t wakeUntil = 0;
 static bool blDim = false;
+static bool scrOff = false;  // BOOT kısa basış: ekran kapalı (ses, Bluetooth, sayaçlar sürer)
 static uint32_t lastInteract = 0;  // son dokunuş ya da BOOT
 static bool upcomingSoon = false;
 

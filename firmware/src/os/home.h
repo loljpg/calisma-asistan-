@@ -400,7 +400,7 @@ static void gestureUp() {
       case SH_HOME: homeTap(gs.sx, gs.sy); break;
       case SH_LAUNCHER: launcherTap(gs.sx, gs.sy); break;
       case SH_APP:
-        if (gs.sy < HDR_H && gs.sx < 36) appBack();
+        if (gs.sy < HDR_H && gs.sx < 36 && !(curApp && curApp->full)) appBack();
         else if (curApp && curApp->tap) curApp->tap(gs.sx, gs.sy);
         break;
     }
@@ -440,6 +440,15 @@ static void shellTouch(bool t, int x, int y) {
     gs.lastSeen = ms;
     lastInteract = ms;
   }
+  static bool offSwallow = false;  // kapalı ekrana dokunuş yalnızca açar: parmak kalkana kadar yutulur
+  if (t && scrOff) {
+    sysScreenOn();
+    offSwallow = true;
+  }
+  if (offSwallow) {
+    if (!t && ms - gs.lastSeen > 40) offSwallow = false;
+    return;
+  }
   if (ringOn) {  // alarm çalıyor: yalnızca Ertele / Kapat
     static bool rdown = false;
     if (t && !rdown) {
@@ -475,7 +484,7 @@ static void shellTouch(bool t, int x, int y) {
       kbmTouch(TE_DOWN, x, y);
       return;
     }
-    if (!ov.kind && shScreen == SH_APP && curApp && curApp->raw && !(y < HDR_H && x < 36)) gs.raw = curApp->raw(TE_DOWN, x, y);
+    if (!ov.kind && shScreen == SH_APP && curApp && curApp->raw && (curApp->full || !(y < HDR_H && x < 36))) gs.raw = curApp->raw(TE_DOWN, x, y);
     return;
   }
   if (!gs.down) return;
@@ -492,7 +501,7 @@ static void shellTouch(bool t, int x, int y) {
     if (!gs.kb && !gs.raw && !gs.holdTried && !ov.kind && ms - gs.at > LONG_PRESS_MS && abs(gs.lx - gs.sx) < 14 &&
         abs(gs.ly - gs.sy) < 14) {
       gs.holdTried = true;  // uzun basış kullanılırsa bırakınca ayrıca dokunuş sayılmaz
-      if (shScreen == SH_APP && curApp && curApp->hold && !(gs.sy < HDR_H && gs.sx < 36)) gs.held = curApp->hold(gs.sx, gs.sy);
+      if (shScreen == SH_APP && curApp && curApp->hold && (curApp->full || !(gs.sy < HDR_H && gs.sx < 36))) gs.held = curApp->hold(gs.sx, gs.sy);
       else if (shScreen == SH_LAUNCHER) gs.held = launcherHold(gs.sx, gs.sy);
     }
     return;
@@ -511,7 +520,7 @@ static void shellTouch(bool t, int x, int y) {
   gestureUp();
 }
 
-// BOOT tuşu: kısa basış ana ekran, 2 sn Ayarlar, 6 sn Wi-Fi
+// BOOT tuşu: 2 sn Ayarlar, 6 sn Wi-Fi (kısa basış ekranı kapatır: sys/power.h)
 static void settingsOpenPage(uint8_t p);
 static void shellBoot(int stage) {
   if (kbm.active) kbmFinish(false);
@@ -593,7 +602,7 @@ static void shellTick() {
       catFlush();
     }
   } else if (shScreen == SH_APP && curApp) {
-    if (minuteChanged && !toastUntil && !ov.kind && curApp->draw) {
+    if (minuteChanged && !toastUntil && !ov.kind && curApp->draw && !curApp->full) {
       // başlıktaki saat
       if (minute >= 0) text(clockStr(), 312, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
     }
