@@ -2663,6 +2663,502 @@ static void testClock() {
   homeShow();
 }
 
+// ---------------------------------------------------------------------------
+// Zeka oyunları (apps/games: nim, code, nono, kafes, islem, nback, hizli) ve sayfalı liste
+// ---------------------------------------------------------------------------
+static void ovPick(int i) {
+  auto cb = ov.cb;
+  ov = Overlay();
+  cb(i);
+}
+// Misère Nim'i kaba kuvvetle çöz: sıradaki kazanır mı
+static bool nimBrute(std::vector<int> r) {
+  int tot = 0;
+  for (int v : r) tot += v;
+  if (!tot) return true;  // önceki son kibriti aldı
+  for (size_t i = 0; i < r.size(); i++)
+    for (int k = 1; k <= r[i]; k++) {
+      r[i] -= k;
+      bool w = nimBrute(r);
+      r[i] += k;
+      if (!w) return true;
+    }
+  return false;
+}
+static void testZekaList() {
+  group("Zeka: sayfalı oyun listesi");
+  appOpen(&APP_GAMES);
+  gmPage = 0;
+  APP_GAMES.draw(true);
+  int z = 0;
+  for (int i = 0; i < GAME_N; i++) z += GAMES[i].page == 1;
+  CHECK(z == 9 && GAME_N - z <= 10);
+  tap(240 + 33, 15);  // Zeka sekmesi
+  CHECK(gmPage == 1);
+  shot("zeka_liste");
+  gmSwipe(SW_RIGHT);
+  CHECK(gmPage == 0);
+  gmSwipe(SW_LEFT);
+  CHECK(gmPage == 1);
+  int x, y;
+  gmCell(1, x, y);  // ikinci zeka oyunu: Kibrit
+  tap(x + 20, y + 10);
+  CHECK(curApp == &APP_NIM);
+  appExit();
+  CHECK(curApp == &APP_GAMES && gmPage == 1);
+}
+static void testNim() {
+  group("Zeka: Kibrit Oyunu");
+  // kural: kaba kuvvetle aynı sonuç
+  bool same = true;
+  for (int a = 0; a <= 4; a++)
+    for (int b = 0; b <= 4; b++)
+      for (int c = 0; c <= 4; c++) {
+        uint8_t r[3] = {(uint8_t)a, (uint8_t)b, (uint8_t)c};
+        same &= nimWinning(r, 3) == nimBrute({a, b, c});
+      }
+  CHECK(same);
+  appOpen(&APP_GAMES);
+  appOpenChild(&APP_NIM);
+  nimMode = 0;
+  nimNew();
+  APP_NIM.draw(true);
+  CHECK(nimMyTurn && nimWinning(nimR, nimN));
+  shot("zeka_nim");
+  uint32_t w0 = zkGet("nim", "w");
+  // kusursuz oyna: her hamlede kazandıran hamleyi dokunarak yap
+  for (int guard = 0; guard < 40 && !nimOver; guard++) {
+    int row, take;
+    CHECK(nimMyTurn && nimBestMove(nimR, nimN, row, take));
+    int n = nimR[row], x0 = 160 - n * NIM_MW / 2, k = n - take;
+    tap(x0 + k * NIM_MW + NIM_MW / 2, NIM_Y + row * NIM_RH + NIM_RH / 2);
+    CHECK(nimSelRow == row && nimSelFrom == k);
+    tap(270, SCR_H - 16);  // Al
+    if (nimOver) break;
+    CHECK(!nimMyTurn);
+    step(1000);
+  }
+  CHECK(nimOver && nimWon && zkGet("nim", "w") == w0 + 1);
+  shot("zeka_nim_son");
+  // klasik: DAXEN başlar ve kazanır (sen rastgele oynasan da)
+  nimMode = 1;
+  nimNew();
+  APP_NIM.draw(true);
+  CHECK(!nimMyTurn);
+  for (int guard = 0; guard < 40 && !nimOver; guard++) {
+    step(1000);
+    if (nimOver) break;
+    int row = 0;
+    while (!nimR[row]) row++;
+    int n = nimR[row], x0 = 160 - n * NIM_MW / 2;
+    tap(x0 + (n - 1) * NIM_MW + NIM_MW / 2, NIM_Y + row * NIM_RH + NIM_RH / 2);
+    tap(270, SCR_H - 16);
+  }
+  CHECK(nimOver && !nimWon);
+  tap(225, 15);  // ipucu
+  CHECK(ov.kind == OV_DIALOG && ov.msg.startsWith("İpucu 1/3"));
+  ovPick(0);
+  appExit();
+}
+static void testCode() {
+  group("Zeka: Kod Kırıcı");
+  auto C = [](int a, int b, int c, int d) { return (uint16_t)(((a * 6 + b) * 6 + c) * 6 + d); };
+  CHECK(cdScore(C(0, 0, 1, 1), C(0, 1, 0, 1)) == 2 * 5 + 2);
+  CHECK(cdScore(C(0, 1, 2, 3), C(0, 1, 2, 3)) == 20);
+  CHECK(cdScore(C(0, 0, 0, 0), C(1, 2, 3, 4)) == 0);
+  CHECK(cdScore(C(5, 5, 1, 2), C(1, 5, 2, 5)) == 1 * 5 + 3);
+  CHECK(cdDigit(C(3, 1, 4, 2), 0) == 3 && cdDigit(C(3, 1, 4, 2), 3) == 2);
+  // DAXEN çözer: örnek şifrelerde en çok 5 tahmin
+  cdMode = 1;
+  int worst = 0;
+  for (int s = 0; s < CD_N; s += 97) {
+    cdNew();
+    while (!cdOver) {
+      uint16_t g = cdGuess[cdRows];
+      uint8_t fb = cdScore(g, (uint16_t)s);
+      cdFb[cdRows] = fb;
+      cdRows++;
+      if (fb == 20) {
+        cdOver = true;
+        break;
+      }
+      for (int c = 0; c < CD_N; c++)
+        if (cdIn(c) && cdScore(g, (uint16_t)c) != fb) cdCand[c >> 3] &= ~(1 << (c & 7));
+      cdGuess[cdRows] = cdKnuth();
+    }
+    worst = std::max(worst, cdRows);
+  }
+  CHECK(worst > 0 && worst <= 5);
+  // arayüz: DAXEN çözsün, geri bildirimi düğmelerle gir
+  appOpen(&APP_GAMES);
+  appOpenChild(&APP_CODE);
+  tap(256, 15);
+  CHECK(ov.kind == OV_MENU && ov.opts.size() == 2);
+  ovPick(1);
+  CHECK(cdMode == 1 && cdRows == 0);
+  uint16_t secret = C(4, 2, 2, 5);
+  for (int guard = 0; guard < 10 && !cdOver; guard++) {
+    uint8_t fb = cdScore(cdGuess[cdRows], secret);
+    for (int i = 0; i < fb / 5; i++) tap(SCR_W - 6 - 14, HDR_H + 52);  // siyah +
+    for (int i = 0; i < fb % 5; i++) tap(SCR_W - 6 - 14, HDR_H + 122);  // beyaz +
+    CHECK(cdB == fb / 5 && cdW == fb % 5);
+    if (guard == 1) shot("zeka_kod_daxen");
+    tap(260, SCR_H - 20);  // Tamam
+  }
+  CHECK(cdOver && cdWon && cdRows <= 5 && cdGuess[cdRows - 1] == secret);
+  // çelişkili cevap
+  cdNew();
+  APP_CODE.draw(true);
+  tap(260, SCR_H - 20);  // 0·0
+  CHECK(!cdOver);
+  for (int i = 0; i < 4; i++) tap(SCR_W - 6 - 14, HDR_H + 52);
+  tap(SCR_W - 6 - 14, HDR_H + 122);  // 4 siyah varken beyaz eklenmez
+  CHECK(cdB == 4 && cdW == 0);
+  tap(CD_PX + 14, HDR_H + 52);  // siyah −: 3
+  tap(SCR_W - 6 - 14, HDR_H + 122);  // beyaz +: 3·1 olamaz
+  tap(260, SCR_H - 20);
+  CHECK(!cdOver && cdRows == 1);
+  // sen çöz
+  tap(256, 15);
+  ovPick(0);
+  CHECK(cdMode == 0 && cdRows == 0);
+  uint16_t sec = cdSecret;
+  auto pickColor = [](int c) { tap(CD_PX + 22 + (c % 2) * 50, HDR_H + 26 + (c / 2) * 44); };
+  for (int i = 0; i < 4; i++) pickColor(i);
+  CHECK(cdCur[3] == 3);
+  tap(260, SCR_H - 56);  // Sil
+  CHECK(cdCur[3] == -1);
+  pickColor(5);
+  tap(260, SCR_H - 20);  // Dene
+  CHECK(cdRows == 1 && cdFb[0] == cdScore(C(0, 1, 2, 5), sec));
+  for (int i = 0; i < 4; i++) pickColor(cdDigit(sec, i));
+  shot("zeka_kod");
+  tap(260, SCR_H - 20);
+  CHECK(cdOver && cdWon && cdRows == 2);
+  appExit();
+}
+static void testNono() {
+  group("Zeka: Resim Bulmacası");
+  uint8_t line[10] = {1, 1, 0, 1, 0, 0, 1, 1, 1, 0}, cl[6], k;
+  nnClues(line, 10, cl, k);
+  CHECK(k == 3 && cl[0] == 2 && cl[1] == 1 && cl[2] == 3);
+  // çizgi çözücü: 10'da 8'lik blok ortadaki 6 kareyi kesinleştirir
+  uint8_t cell[10] = {0}, c8[1] = {8};
+  bool err = false;
+  CHECK(nnLine(cell, 10, c8, 1, err) && !err && cell[2] == 1 && cell[7] == 1 && cell[0] == 0 && cell[1] == 0);
+  uint8_t bad[3] = {2, 2, 2}, c1[1] = {1};
+  CHECK(!nnLine(bad, 3, c1, 1, err) && err);  // hepsi boş ama 1'lik blok var: çelişki
+  // üretilen bulmacalar: ipuçları çözümle uyuşur ve mantıkla çözülür
+  for (int n : {5, 8, 10}) {
+    nnN = (uint8_t)n;
+    nnGenerate();
+    bool ok = nnLogicSolvable();
+    int filled = 0;
+    for (int i = 0; i < n * n; i++) filled += nnSol[i];
+    CHECK(ok && filled > n);
+  }
+  appOpen(&APP_GAMES);
+  appOpenChild(&APP_NONO);
+  tap(256, 15);
+  ovPick(0);  // 5×5
+  CHECK(nnN == 5 && nnReady && !nnWon);
+  int cs = nnCell();
+  // sürükle: ilk satırı çarpıyla doldur, sonra dolu araçla dokunarak çöz
+  tap(260, HDR_H + 64);  // Çarpı
+  CHECK(nnTool == 2);
+  drag(nnGX() + cs / 2, nnGY() + cs / 2, nnGX() + 4 * cs + cs / 2, nnGY() + cs / 2);
+  int xs = 0;
+  for (int c = 0; c < 5; c++) xs += nnCur[c] == 2;
+  CHECK(xs == 5);
+  tap(260, HDR_H + 24);  // Dolu
+  CHECK(nnTool == 1);
+  for (int i = 0; i < 25; i++)
+    if (nnSol[i]) tap(nnGX() + (i % 5) * cs + cs / 2, nnGY() + (i / 5) * cs + cs / 2);
+  CHECK(nnWon && zkGet("nono", "s5") >= 1);
+  shot("zeka_resim_5");
+  tap(256, 15);
+  ovPick(2);  // 10×10
+  CHECK(nnN == 10 && !nnWon);
+  cs = nnCell();
+  for (int i = 0; i < 40; i++)
+    if (nnSol[i]) tap(nnGX() + (i % 10) * cs + cs / 2, nnGY() + (i / 10) * cs + cs / 2);
+  tap(260, HDR_H + 113);  // ipucu
+  CHECK(nnHints == 1 && !nnWon);
+  shot("zeka_resim_10");
+  appExit();
+}
+static bool kfValid(int N) {  // kfSol: Latin ve kafes kuralları
+  for (int r = 0; r < N; r++)
+    for (int a = 0; a < N; a++)
+      for (int b = a + 1; b < N; b++)
+        if (kfSol[r * N + a] == kfSol[r * N + b] || kfSol[a * N + r] == kfSol[b * N + r]) return false;
+  memcpy(kfG, kfSol, sizeof kfG);
+  bool ok = true;
+  for (int k = 0; k < kfCageN; k++) ok &= kfCageOk(kfCages[k], N);
+  memset(kfG, 0, sizeof kfG);
+  int cells = 0;
+  for (int k = 0; k < kfCageN; k++) cells += kfCages[k].n;
+  return ok && cells == N * N;
+}
+static void testKafes() {
+  group("Zeka: Hesap Kafesi");
+  for (int N = 4; N <= 6; N++) {
+    bool okAll = true;
+    uint32_t maxNodes = 0;
+    for (int t = 0; t < 3; t++) {
+      okAll &= kfGenerate(N) && kfValid(N) && kfCount(N) == 1;
+      maxNodes = std::max(maxNodes, kfNodes);
+    }
+    CHECK(okAll && maxNodes < KF_NODE_CAP);
+  }
+  appOpen(&APP_GAMES);
+  appOpenChild(&APP_KAFES);
+  tap(256, 15);
+  ovPick(2);  // 6×6
+  CHECK(kfN == 6 && kfReady && kfCageN > 6);
+  int cs = kfCs(), N = 6;
+  auto cell = [&](int i) { tap(kfGX() + (i % N) * cs + cs / 2, kfGY() + (i / N) * cs + cs / 2); };
+  auto key = [](int d) { tap(KF_PX + ((d - 1) % 3) * KF_KW + 12, HDR_H + 24 + ((d - 1) / 3) * KF_KH + 12); };
+  // çakışma: aynı satıra aynı sayı
+  cell(0);
+  key(kfSol[1]);
+  cell(1);
+  key(kfSol[1]);
+  CHECK(kfConflict(0) && kfConflict(1));
+  shot("zeka_kafes_cakisma");
+  tap(KF_PX + KF_KW + 12, HDR_H + 24 + 2 * KF_KH + 12);  // ⌫
+  CHECK(kfCur[1] == 0);
+  for (int i = 0; i < N * N - 1; i++) {
+    cell(i);
+    key(kfSol[i]);
+  }
+  CHECK(!kfWon);
+  shot("zeka_kafes");
+  g_ms += 95000;
+  cell(N * N - 1);
+  key(kfSol[N * N - 1]);
+  CHECK(kfWon && zkGet("kafes", "t6") >= 95);
+  shot("zeka_kafes_son");
+  appExit();
+}
+static void testIslem() {
+  group("Zeka: Bir İşlem");
+  CHECK(isApply(7, 3, '-') == 4 && isApply(3, 7, '-') == -1 && isApply(8, 3, '/') == -1 && isApply(9, 3, '/') == 3);
+  // çözücü: bilinen bir tam çözüm
+  const int16_t nums[6] = {3, 6, 2, 8, 1, 75};
+  memcpy(isNums, nums, sizeof nums);
+  isTarget = 452;  // (75 - 2 + 6 - 3) × ... örnek; tam ya da yakın olsun
+  isAbort = false;
+  isSolveProc(nullptr);
+  CHECK(isSolved && isBestN >= 1 && isBestN <= 5);
+  // adımlar geçerli: her adımın sonucu doğru ve sayılar havuzdan geliyor
+  std::vector<int> pool(nums, nums + 6);
+  bool valid = true;
+  for (int i = 0; i < isBestN && valid; i++) {
+    const IsStep& s = isBest[i];
+    valid &= isApply(s.a, s.b, s.op) == s.r;
+    for (int v : {(int)s.a, (int)s.b}) {
+      auto it = std::find(pool.begin(), pool.end(), v);
+      valid &= it != pool.end();
+      if (it != pool.end()) pool.erase(it);
+    }
+    pool.push_back(s.r);
+  }
+  CHECK(valid && abs(isBest[isBestN - 1].r - isTarget) == isBestDiff);
+  appOpen(&APP_GAMES);
+  appOpenChild(&APP_ISLEM);
+  CHECK(isState == 1 && isTiles.size() == 6 && isSolved);
+  int x0 = 160 - (6 * (IS_TW + 4)) / 2;
+  int a = isTiles[0], b = isTiles[1];
+  tap(x0 + IS_TW / 2, IS_TY + 10);
+  tap(22 + 32, IS_OY + 10);  // +
+  tap(x0 + (IS_TW + 4) + IS_TW / 2, IS_TY + 10);
+  CHECK(isTiles.size() == 5 && isTiles.back() == a + b && isSteps.size() == 1);
+  shot("zeka_islem");
+  tap(50, SCR_H - 20);  // geri al
+  CHECK(isTiles.size() == 6 && isSteps.empty());
+  tap(250, SCR_H - 20);  // Bitir
+  CHECK(isState == 2);
+  shot("zeka_islem_sonuc");
+  tap(250, SCR_H - 24);  // yeni sayılar
+  CHECK(isState == 1);
+  appExit();
+  CHECK(isState == 0 && !isSolving);
+}
+static void testNback() {
+  group("Zeka: N-geri");
+  appOpen(&APP_GAMES);
+  appOpenChild(&APP_NBACK);
+  nbN = 2;
+  nbDual = 1;
+  APP_NBACK.draw(true);
+  tap(240, SCR_H - 26);  // Başla
+  CHECK(nbState == 1);
+  bool shotDone = false;
+  for (int guard = 0; guard < 800 && nbState == 1; guard++) {
+    int idx = nbIdx;
+    step(100);
+    if (nbIdx != idx && nbIdx >= nbN && nbState == 1) {  // yeni deneme: doğru cevapları ver
+      if (nbPos[nbIdx] == nbPos[nbIdx - nbN]) tap(260, HDR_H + 70);
+      if (nbNum[nbIdx] == nbNum[nbIdx - nbN]) tap(260, HDR_H + 140);
+      if (!shotDone && nbPressP) {
+        shot("zeka_nback");
+        shotDone = true;
+      }
+    }
+  }
+  CHECK(nbState == 2 && nbLastPct == 100 && nbN == 3 && nbFalse == 0);
+  CHECK(zkGet("nback", "d") >= 2);
+  shot("zeka_nback_son");
+  appExit();
+  CHECK(zkGet("nback", "n") == 3);
+}
+static void testHizli() {
+  group("Zeka: Hızlı İşlem");
+  appOpen(&APP_GAMES);
+  appOpenChild(&APP_HIZLI);
+  CHECK(hzState == 0);
+  shot("zeka_hizli_tur");
+  tap(230, HDR_H + 26 + 60 + 20);  // Kesir
+  CHECK(hzState == 1 && hzMode == 3);
+  auto typeNum = [](long v) {
+    String s = String(v);
+    for (unsigned i = 0; i < s.length(); i++) {
+      int d = s[i] - '0';
+      int k = d == 0 ? 10 : (d >= 7 ? d - 7 : d >= 4 ? d - 1 : d + 5);
+      tap(HZ_PX + (k % 3) * HZ_CW + 20, HZ_PY + (k / 3) * HZ_CH + 18);
+    }
+  };
+  for (int i = 0; i < 5; i++) typeNum(hzAns);
+  CHECK(hzOk == 5 && hzBad == 0);
+  // bütün türler: soru ve cevap tutarlı (cevap pozitif, soru büyük ya da orta yazıyla sığar)
+  bool ok = true;
+  for (int m = 0; m < 6; m++) {
+    hzMode = (uint8_t)m;
+    for (int i = 0; i < 50; i++) {
+      hzNext();
+      Font qf = hzLgOk(hzQ) && textW(hzQ, F_LG) <= HZ_PX - 16 ? F_LG : F_MD;
+      bool g = hzAns >= 0 && hzQ.length() > 2 && textW(hzQ, qf) <= HZ_PX - 10;
+      if (!g) printf("    taşan soru: %s (%d px)\n", hzQ.c_str(), textW(hzQ, qf));
+      ok &= g;
+    }
+  }
+  CHECK(ok);
+  hzMode = 3;
+  hzNext();
+  typeNum(hzAns < 10 ? (hzAns + 1) % 10 : hzAns + 1);
+  CHECK(hzBad == 1);
+  shot("zeka_hizli");
+  step(61000);
+  CHECK(hzState == 2 && zkGet("hizli", "m3") == 5);
+  shot("zeka_hizli_son");
+  appExit();
+}
+static void c4TapCol(int c) { tap(C4_X + c * C4_CS + C4_CS / 2, C4_Y + 60); }
+static void testC4() {
+  group("Zeka: Dört Taş");
+  // kazanan dörtlü bulma
+  uint64_t row = 0;
+  for (int c = 1; c <= 4; c++) row |= 1ULL << (c * 7 + 2);
+  CHECK(c4FindFour(row) == row && c4FindFour(row & ~(1ULL << 16)) == 0);
+  uint64_t diag = 0;
+  for (int k = 0; k < 4; k++) diag |= 1ULL << ((k + 1) * 7 + k);
+  CHECK(c4FindFour(diag) == diag);
+  // kitap sıralı; DAXEN başlayınca ilk 5 hamlesi (0..8. yarım hamleler) kitapta
+  bool sorted = true;
+  for (int i = 1; i < C4_BOOK_N; i++) sorted &= C4_BOOK_KEY[i - 1] < C4_BOOK_KEY[i];
+  CHECK(sorted && C4_BOOK_N > 200 && c4BookFind(0) == 3);
+  int hits = 0, tries = 0;
+  for (int g = 0; g < 30; g++) {
+    C4Pos p{0, 0, 0};
+    for (int ply = 0; ply <= 8; ply += 2) {
+      int b = c4BookFind(c4Key(p));
+      tries++;
+      if (b < 0 || !c4CanPlay(p, b)) break;
+      hits++;
+      c4Play(p, b);
+      int h;
+      do h = (int)rnd(7);
+      while (!c4CanPlay(p, h));
+      c4Play(p, h);
+    }
+  }
+  CHECK(hits == tries && hits == 150);
+  appOpen(&APP_GAMES);
+  appOpenChild(&APP_C4);
+  tap(256, 15);
+  CHECK(ov.kind == OV_MENU && ov.opts.size() == 2);
+  ovPick(0);  // DAXEN başlasın
+  CHECK(c4DaxFirst == 1 && c4Busy && c4FromBook);
+  step(1000);
+  CHECK(c4N == 1 && c4Hist[0] == 3 && c4Cell[3][0] == 2 && c4MyTurn());
+  // dolu sütun uyarısı yok, geri al: DAXEN'in ilk taşı kalır
+  CHECK(c4UndoCount() == 0);
+  c4TapCol(3);
+  step(1000);
+  CHECK(c4N == 3 && c4Cell[3][1] == 1 && c4MyTurn());
+  CHECK(c4UndoCount() == 2);
+  tap(270, SCR_H - 50);  // Geri al
+  CHECK(c4N == 1 && c4Cell[3][1] == 0 && c4MyTurn());
+  // basit oyuncu: kazanabiliyorsa kazanır, engelleyebiliyorsa engeller, yoksa rastgele
+  uint32_t l0 = zkGet("c4", "l");
+  for (int guard = 0; guard < 30 && !c4Over; guard++) {
+    int pick = -1;
+    for (int c = 0; c < 7 && pick < 0; c++)
+      if (c4CanPlay(c4P, c) && c4WinsWith(c4P, c)) pick = c;
+    C4Pos o = c4P;
+    o.cur ^= o.mask;  // rakibin gözüyle
+    for (int c = 0; c < 7 && pick < 0; c++)
+      if (c4CanPlay(c4P, c) && c4WinsWith(o, c)) pick = c;
+    while (pick < 0) {
+      int c = (int)rnd(7);
+      if (c4CanPlay(c4P, c)) pick = c;
+    }
+    c4TapCol(pick);
+    if (guard == 3) {
+      step(120);
+      shot("zeka_dorttas_duser");
+    }
+    step(1500);
+    if (guard == 4) shot("zeka_dorttas");
+  }
+  CHECK(c4Over == 2 && zkGet("c4", "l") == l0 + 1 && c4Pop(c4WinMask) >= 4);
+  shot("zeka_dorttas_son");
+  // bitince geri al: son DAXEN hamlesi ve seninki geri gelir
+  int n = c4N;
+  CHECK(c4UndoCount() == 2);
+  tap(270, SCR_H - 50);
+  CHECK(c4N == n - 2 && !c4Over && c4MyTurn());
+  // sen başla
+  tap(256, 15);
+  ovPick(1);
+  CHECK(c4DaxFirst == 0 && c4N == 0 && c4MyTurn() && !c4Busy);
+  c4TapCol(0);
+  step(1500);
+  CHECK(c4N == 2 && c4Cell[0][0] == 1 && c4MyTurn());
+  // taş düşerken çıkış: taş kaybolmaz
+  c4TapCol(6);
+  step(40);
+  CHECK(c4AnimCol == 6);
+  appExit();
+  CHECK(c4N == 3 && c4Cell[6][0] == 1 && c4Mem == nullptr && !c4Busy);
+  appOpenChild(&APP_C4);  // dönünce DAXEN cevap verir
+  step(1500);
+  CHECK(c4N == 4 && c4MyTurn());
+  appExit();
+}
+static void testZeka() {
+  testC4();
+  testZekaList();
+  testNim();
+  testCode();
+  testNono();
+  testKafes();
+  testIslem();
+  testNback();
+  testHizli();
+}
+
 int main() {
   setupState();
   testCalib();
@@ -2691,6 +3187,7 @@ int main() {
   testBench();
   testMarket();
   testCards();
+  testZeka();
   testSession();
   testClock();
   group("kalıcı ayarlar");

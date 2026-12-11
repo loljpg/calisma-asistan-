@@ -8,7 +8,7 @@
 #include "../core/memcalc.h"
 
 static const char* const MJ_NAME[MJ_N] = {"Lua uygulaması", "web sunucusu (Aktarım)", "ağ aracı", "satranç motoru",
-                                          "kıyas testi (Infinity)"};
+                                          "kıyas testi (Infinity)", "oyun motoru (Dört Taş, Bir İşlem)"};
 
 // Şu an çalışan ağır işler (bit)
 static uint8_t memRunning() {
@@ -22,6 +22,7 @@ static uint8_t memRunning() {
   if (ndBusy()) m |= 1 << MJ_NETTOOL;
   if (chAiBusy) m |= 1 << MJ_CHESS;
   if (bnBusy()) m |= 1 << MJ_BENCH;
+  if (c4Busy || isSolving) m |= 1 << MJ_GAME;
   return m;
 }
 

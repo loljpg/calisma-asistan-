@@ -35,7 +35,7 @@ enum Icon : uint8_t {
   I_TILES, I_GRID, I_ROOK, I_BLOCKS, I_EYE, I_TEXT, I_PASTE, I_POWER, I_UPDATE,
   I_DISPLAY, I_LIST, I_STOPWATCH, I_ALARM, I_DICE, I_SPEAKER_OFF, I_PULSE, I_TERMINAL,
   I_LINE, I_RECT, I_OVAL, I_RECTF, I_OVALF, I_DROPPER, I_REDO, I_MIRROR, I_MORE, I_BALL,
-  I_INFINITY, I_HEART, I_STYLO, I_WAVE, I_COUNT
+  I_INFINITY, I_HEART, I_STYLO, I_WAVE, I_C4, I_MATCH, I_COUNT
 };
 
 static const int8_t ICD_APPS[] = {R_ 8, 8, 13, 13, R_ 27, 8, 13, 13, R_ 8, 27, 13, 13, R_ 27, 27, 13, 13, E_};
@@ -153,6 +153,10 @@ static const int8_t ICD_INFINITY[] = {C_ 15, 24, 9, C_ 33, 24, 9, D_ 24, 24, 2, 
 // Stylophone: gövde, tuşlar, ucu tuşa değen kalem
 static const int8_t ICD_STYLO[] = {R_ 4, 22, 40, 20, L_ 4, 30, 44, 30, L_ 11, 30, 11, 42, L_ 18, 30, 18, 42, L_ 25, 30, 25, 42,
                                    L_ 32, 30, 32, 42, L_ 39, 30, 39, 42, L_ 42, 4, 28, 27, D_ 28, 27, 2, E_};
+// Dört Taş: çerçeve, iki sıra pul (bazıları dolu)
+static const int8_t ICD_C4[] = {R_ 5, 9, 38, 32, D_ 14, 33, 4, C_ 24, 33, 4, D_ 34, 33, 4, C_ 14, 20, 4, D_ 24, 20, 4, C_ 34, 20, 4, E_};
+// Kibrit: iki çöp, başları dolu
+static const int8_t ICD_MATCH[] = {L_ 18, 14, 18, 42, L_ 19, 14, 19, 42, D_ 18, 11, 4, L_ 30, 16, 34, 43, L_ 31, 16, 35, 43, D_ 30, 13, 4, E_};
 // Dalga: iki dalgalı çizgi
 static const int8_t ICD_WAVE[] = {P_ 9, 4, 18, 9, 13, 14, 18, 19, 23, 24, 18, 29, 13, 34, 18, 39, 23, 44, 18,
                                   P_ 9, 4, 30, 9, 25, 14, 30, 19, 35, 24, 30, 29, 25, 34, 30, 39, 35, 44, 30, E_};
@@ -166,7 +170,7 @@ static const int8_t* const ICON_DEFS[I_COUNT] = {
     ICD_LOCK, ICD_SEARCH, ICD_PHONE, ICD_FLAME, ICD_CHART, ICD_NOTE, ICD_GLOBE, ICD_FLAG, ICD_MINE, ICD_SNAKE,
     ICD_TILES, ICD_GRID, ICD_ROOK, ICD_BLOCKS, ICD_EYE, ICD_TEXT, ICD_PASTE, ICD_POWER, ICD_UPDATE,
     ICD_DISPLAY, ICD_LIST, ICD_STOPWATCH, ICD_ALARM, ICD_DICE, ICD_SPEAKER_OFF, ICD_PULSE, ICD_TERMINAL,
-    ICD_LINE, ICD_RECT, ICD_OVAL, ICD_RECTF, ICD_OVALF, ICD_DROPPER, ICD_REDO, ICD_MIRROR, ICD_MORE, ICD_BALL, ICD_INFINITY, ICD_HEART, ICD_STYLO, ICD_WAVE,
+    ICD_LINE, ICD_RECT, ICD_OVAL, ICD_RECTF, ICD_OVALF, ICD_DROPPER, ICD_REDO, ICD_MIRROR, ICD_MORE, ICD_BALL, ICD_INFINITY, ICD_HEART, ICD_STYLO, ICD_WAVE, ICD_C4, ICD_MATCH,
 };
 
 #undef L_
