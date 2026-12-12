@@ -27,7 +27,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Dalga 1'de ortalama ~2900 piksel/kare.
   - Flaş %84,4, durağan RAM +48 B.
   - Oyunun belleği ~25 KB, açıkken.
-- **YAYINLANMADI.** main hâlâ fw-v118. Kullanıcı "yayınla" demeden main'e itme.
+- **Yayınlandı (12.12.2026):** main = 08de751 → fw-v123 (CYD) ve kilic-v3 (APK). En son sürüm işareti v12'de kaldı.
+  Bundan sonrası için de: kullanıcı "yayınla" demeden main'e itme.
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
@@ -36,10 +37,7 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Seslerin kulağa nasıl geldiği.
 
 ## Sıradaki adımlar
-1. Kullanıcı "yayınla" derse:
-   - dev'i main'e it (`git push origin <sha>:refs/heads/main`).
-   - fw-vN ve kilic-vN sürümlerinin çıktığını denetle.
-2. Deneme geri bildirimine göre ayarla:
+1. Deneme geri bildirimine göre ayarla:
    - eşikler
    - düşman hızları (`kl_game.h` speedMul, KL_CUT_D)
    - ses seviyeleri
