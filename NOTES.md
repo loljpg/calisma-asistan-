@@ -75,7 +75,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
     OGG'ye çevrilip kendisine gönderildi (1,4 MB); fon müziği olarak seçecek. Sandık ve şövalye müziği için
     tommusic paketinden dosya seçmesi önerildi.
   - Bilgisayar testleri 894 + 317 denetim geçti; hareket benzetimi 0,3'te %98,5 tam, yanlış 0, daire 180/180.
-    Telefon kodu yerelde derlenemiyor (Android SDK yok): CI derler. Kartta ve telefonda denenmedi.
+    CI yeşil (dev = d7bb403): yazılım 4 ortamda derlendi, flaş %86,6 (1 701 701 / 1 966 080), durağan RAM
+    değişmedi (65 472 B); APK yapıtı golge-kilici-v6 (~1 MB). Kartta ve telefonda denenmedi.
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
