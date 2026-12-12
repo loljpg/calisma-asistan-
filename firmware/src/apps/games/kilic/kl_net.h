@@ -29,6 +29,7 @@ struct KlLink {
   uint32_t peerIp = 0;   // telefon (ağ bayt sırası)
   uint16_t peerPort = 0;
   uint16_t appVer = 0;
+  uint32_t oldAppAt = 0;  // başka sürümde bir telefon uygulaması yazdı (güncellenmeli)
   // saniyelik ölçüm (gösterge)
   uint32_t rateAt = 0, ratePkts = 0, rateSamples = 0, rateLost = 0;
   uint16_t hz = 0, lossPct = 0;
@@ -65,8 +66,13 @@ static void klSendRaw(const uint8_t* b, size_t n) {
 static void klOnPacket(const uint8_t* b, size_t n, uint32_t ip, uint16_t port) {
   if (!klNetOn) return;
   KlLink* L = KLL;
-  if (!L || n < 4 || b[0] != 'G' || b[1] != 'K' || b[2] != KL_VER) return;
+  if (!L || n < 4 || b[0] != 'G' || b[1] != 'K') return;
   uint32_t now = millis();
+  if (b[2] != KL_VER) {  // eski (ya da yeni) telefon uygulaması: anlaşamayız, menü uyarır
+    bool probe = b[3] == 'H' && n >= 7 && b[6] == KL_VER;  // yeni uygulama eski CYD'leri yokluyor: o bizimle konuşur
+    if (!probe) L->oldAppAt = now ? now : 1;
+    return;
+  }
   char type = (char)b[3];
   if (type == 'H') {
     if (n >= 6) L->appVer = klRd16(b + 4);
@@ -198,7 +204,8 @@ static void klSendWelcome(uint32_t best) {
   klWr32(b + 6, best);
   klSendRaw(b, 10);
 }
-static void klSendState(const KlGame& g, uint8_t phase, uint8_t calStep) {
+static bool klOldApp() { return KLL && KLL->oldAppAt && millis() - KLL->oldAppAt < 4000 && !(KLL->peerPort && millis() - KLL->lastPkt < 2500); }
+static void klSendState(const KlGame& g, uint8_t phase, uint8_t calStep, uint8_t extraFlags = 0) {
   uint8_t b[64] = {'G', 'K', KL_VER, 'T'};
   int i = 4;
   b[i++] = phase;
@@ -207,7 +214,7 @@ static void klSendState(const KlGame& g, uint8_t phase, uint8_t calStep) {
   b[i++] = g.effMult();
   klWr16(b + i, g.wave), i += 2;
   b[i++] = calStep;
-  b[i++] = g.flags();
+  b[i++] = (uint8_t)(g.flags() | extraFlags);
   uint32_t now = millis();
   klWr32(b + i, now), i += 4;
   b[i++] = g.offerId;

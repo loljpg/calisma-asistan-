@@ -15,6 +15,8 @@ static const int KL_LMW = KL_SW / 4 + 2, KL_LMH = KL_SH / 4 + 2;
 static const int KL_BAND = 8;
 static const int KL_MAXDR = 48;
 static const float KL_TORCH_D[2] = {3.2f, 6.6f};
+static const int KL_MAXDIRTY = 64;
+#include "kl_arm.h"
 
 struct KlRect {
   int16_t x0, y0, x1, y1;  // [x0,x1) × [y0,y1)
@@ -36,7 +38,7 @@ static inline KlRect klClip(KlRect r) {
 }
 
 enum KlMat : uint8_t { KM_WALL, KM_MORTAR, KM_FLOOR, KM_JOINT, KM_CEIL, KM_BEAM, KM_NMAT };
-enum KlDk : uint8_t { DK_FOE, DK_KNIGHT, DK_SHFALL, DK_FLAME, DK_PART, DK_SLASH, DK_BORDER };
+enum KlDk : uint8_t { DK_FOE, DK_KNIGHT, DK_SHFALL, DK_FLAME, DK_PART, DK_SLASH, DK_BORDER, DK_ARM };
 
 struct KlDraw {  // bir çizilebilir: bu karede nerede, neye benziyor
   uint8_t kind;
@@ -87,8 +89,9 @@ struct KlGfx {
   uint8_t drN, order[KL_MAXDR];
   KlPrev prev[KL_MAXDR];
   uint8_t prevN;
-  KlRect dirty[24];
+  KlRect dirty[KL_MAXDIRTY];
   uint8_t dirtyN;
+  KlArm* arm;         // ekrandaki kol ve kılıç (ayrı küçük blok; kendi kirli bantlarıyla)
   KlPart part[64];
   uint8_t partN;
   bool full;          // sonraki karede bütün sahne
@@ -101,7 +104,7 @@ struct KlGfx {
     bool on;
   } shf[4];
   uint8_t lastSlashFoe;
-  uint32_t seenSlash, seenHurt, seenBlock, seenMiss;
+  uint32_t seenSlash, seenHurt, seenBlock, seenMiss, seenWhirl;
 };
 static KlGfx* KG = nullptr;
 
@@ -335,20 +338,57 @@ static void klSprRow(const KlSprite& sp, int dx, int dy, int dw, int dh, const u
     out[x - x0] = pal[v];
   }
 }
-// Ok: yukarı ok görselini yöne göre döndürerek (kaynak koordinat takası)
+// Ok: yukarı ok görselini yöne göre döndürerek (ana yönler: kaynak koordinat takası; çaprazlar: 45° döndürme).
+// Daireler (şövalye kombosunda): halka ve ucunda ok başı.
+static void klCircArrowRow(bool cw, int ax, int ay, int sz, uint16_t fill, int y, int x0, int x1, uint16_t* out) {
+  float c = sz * 0.5f, R = sz * 0.40f, w = std::max(1.6f, sz * 0.11f), dy = y + 0.5f - ay - c;
+  uint16_t ol = klSwap(rgbn(10, 8, 12)), f = klSwap(fill);
+  int a = std::max(x0, ax), b = std::min(x1, ax + sz);
+  for (int x = a; x < b; x++) {
+    float dx = x + 0.5f - ax - c, r = sqrtf(dx * dx + dy * dy);
+    float ang = atan2f(dx, -dy);  // 0 tepe, saat yönünde artar
+    if (!cw) ang = -ang;
+    if (ang < 0) ang += 6.2832f;
+    // halka: tepeden 40° sonra başlar, 330°'de biter; ok başı 330°'den 20° ileri
+    bool ring = ang > 0.7f && ang < 5.76f && fabsf(r - R) < w;
+    float hd = ang - 5.76f;
+    bool head = hd >= 0 && hd < 0.42f && fabsf(r - R) < w * 2.3f * (1 - hd / 0.42f);
+    bool edge = !ring && !head && ((ang > 0.62f && ang < 5.8f && fabsf(r - R) < w + 1.1f) ||
+                                   (hd >= -0.06f && hd < 0.48f && fabsf(r - R) < w * 2.3f * (1 - hd / 0.48f) + 1.1f));
+    if (ring || head) out[x - x0] = f;
+    else if (edge) out[x - x0] = ol;
+  }
+}
 static void klArrowRow(int8_t dir, int ax, int ay, int sz, uint16_t fill, int y, int x0, int x1, uint16_t* out) {
   if (y < ay || y >= ay + sz) return;
+  if (dir == KD_CW || dir == KD_CCW) {
+    klCircArrowRow(dir == KD_CW, ax, ay, sz, fill, y, x0, x1, out);
+    return;
+  }
   const KlSprite& sp = KL_SPR[KS_ARROW];
   int a = std::max(x0, ax), b = std::min(x1, ax + sz);
   uint16_t ol = klSwap(rgbn(10, 8, 12)), hi = klSwap(mix565(fill, rgbn(255, 255, 255), 0.55f));
   int ry = (y - ay) * sp.h / sz;
+  bool diag = dir >= KD_UR && dir <= KD_DL;
+  // çapraz: görselin merkezine göre döndür (0,72 ölçekle sığsın); kaynak = R(-açı) · hedef
+  static const float CS[4][2] = {{0.7071f, 0.7071f}, {0.7071f, -0.7071f}, {-0.7071f, 0.7071f}, {-0.7071f, -0.7071f}};  // UR UL DR DL: cos, sin (saat yönü açısı)
+  float cs = diag ? CS[dir - KD_UR][0] : 0, sn = diag ? CS[dir - KD_UR][1] : 0, sc = sp.w / (sz * 0.74f);
+  float dyc = (y + 0.5f - ay - sz * 0.5f) * sc;
   for (int x = a; x < b; x++) {
-    int rx = (x - ax) * sp.w / sz, sxp, syp;
-    switch (dir) {  // görsel yukarıyı gösterir
-      case KD_UP: sxp = rx, syp = ry; break;
-      case KD_DOWN: sxp = sp.w - 1 - rx, syp = sp.h - 1 - ry; break;
-      case KD_RIGHT: sxp = ry, syp = sp.h - 1 - rx; break;
-      default: sxp = sp.w - 1 - ry, syp = rx; break;  // sol
+    int sxp, syp;
+    if (diag) {
+      float dxc = (x + 0.5f - ax - sz * 0.5f) * sc;
+      float fx = dxc * cs + dyc * sn + sp.w * 0.5f, fy = -dxc * sn + dyc * cs + sp.h * 0.5f;
+      sxp = (int)floorf(fx), syp = (int)floorf(fy);
+      if (sxp < 0 || syp < 0 || sxp >= sp.w || syp >= sp.h) continue;
+    } else {
+      int rx = (x - ax) * sp.w / sz;
+      switch (dir) {  // görsel yukarıyı gösterir
+        case KD_UP: sxp = rx, syp = ry; break;
+        case KD_DOWN: sxp = sp.w - 1 - rx, syp = sp.h - 1 - ry; break;
+        case KD_RIGHT: sxp = ry, syp = sp.h - 1 - rx; break;
+        default: sxp = sp.w - 1 - ry, syp = rx; break;  // sol
+      }
     }
     uint8_t v = sp.px[syp * ((sp.w + 1) >> 1) + (sxp >> 1)];
     v = (sxp & 1) ? (v & 15) : (v >> 4);
@@ -531,42 +571,32 @@ static void klBuild(const KlGame& g, bool frozen) {
     d.r = klClip(r);
     d.sig = G.frame;
   }
-  // kesme izi
+  // kesme izi: kesme yönünde (çaprazlar dahil) bir ışık çizgisi; ilk 70 ms çizilir, sonra söner
   if (g.fx.slashAt && t - g.fx.slashAt < 150) {
     uint32_t st = t - g.fx.slashAt;
     float scale = KL_FOC / g.fx.slashD;
     int cx = klSx(g.fx.slashX, g.fx.slashD), cy = klSy(g.fx.slashY, g.fx.slashD);
-    int len = (int)(scale * 1.1f) + 20;
+    float len = scale * 1.1f + 20;
+    static const float DV[8][2] = {{1, 0.17f}, {-1, -0.17f}, {0.17f, -1}, {-0.17f, 1}, {0.7f, -0.7f}, {-0.7f, -0.7f}, {0.7f, 0.7f}, {-0.7f, 0.7f}};
+    int di = g.fx.slashDir >= 0 && g.fx.slashDir < 8 ? g.fx.slashDir : 0;
+    float dx = DV[di][0], dy = DV[di][1];
+    float pr = fminf(1.0f, st / 70.0f), fade = st > 70 ? (st - 70) / 80.0f : 0;
+    float s0 = -len / 2 + len * fade, s1 = -len / 2 + len * pr;
     KlDraw& d = klAdd(DK_SLASH, 601, -2);
-    d.adir = g.fx.slashDir;
-    // ilerleyiş: 0..1 (ilk 70 ms çizer, sonra söner)
-    float pr = fminf(1.0f, st / 70.0f);
-    int a = -len / 2, b = a + (int)(len * pr);
-    int fade = st > 70 ? (int)((st - 70) * len / 80) : 0;
-    bool rev = d.adir == KD_LEFT || d.adir == KD_UP;
-    int s0 = a + fade, s1 = b;
-    if (rev) {
-      int ns0 = -s1, ns1 = -s0;
-      s0 = ns0, s1 = ns1;
-    }
-    bool hor = d.adir == KD_LEFT || d.adir == KD_RIGHT;
-    // hafif çapraz: yatay kesme 1/6 eğimli
-    d.sx = (int16_t)(cx + (hor ? s0 : 0));
-    d.sw = (int16_t)(s1 - s0);
-    d.sy = (int16_t)(cy + (hor ? 0 : s0));
-    d.sh = (int16_t)(hor ? s1 - s0 : 0);
-    d.ax = (int16_t)cx;
-    d.ay = (int16_t)cy;
-    d.asz = (int16_t)(hor ? s1 - s0 : s1 - s0);
-    d.hx = (int16_t)s0;
-    d.hy = (int16_t)s1;
+    d.adir = (int8_t)di;
+    d.hx = (int16_t)lroundf(cx + dx * s0), d.hy = (int16_t)lroundf(cy + dy * s0);
+    d.hw = (int16_t)lroundf(cx + dx * s1), d.hh = (int16_t)lroundf(cy + dy * s1);
     d.sig = st / 10;
-    KlRect r = hor ? KlRect{(int16_t)(cx + s0), (int16_t)(cy - 4 + s0 / 6), (int16_t)(cx + s1), (int16_t)(cy + 5 + s1 / 6)}
-                   : KlRect{(int16_t)(cx - 4 - s1 / 6), (int16_t)(cy + s0), (int16_t)(cx + 5 - s0 / 6), (int16_t)(cy + s1)};
-    if (r.x0 > r.x1) std::swap(r.x0, r.x1);
-    if (r.y0 > r.y1) std::swap(r.y0, r.y1);
-    r.x0 -= 2, r.y0 -= 2, r.x1 += 2, r.y1 += 2;
+    KlRect r{(int16_t)std::min(d.hx, d.hw), (int16_t)std::min(d.hy, d.hh), (int16_t)std::max(d.hx, d.hw),
+             (int16_t)std::max(d.hy, d.hh)};
+    r.x0 -= 4, r.y0 -= 4, r.x1 += 5, r.y1 += 5;
     d.r = klClip(r);
+  }
+  // kol ve kılıç (düşmanların önünde, kıvılcımların arkasında)
+  if (G.arm->on) {
+    KlDraw& d = klAdd(DK_ARM, 620, -0.5f);
+    d.r = KlRect{G.arm->x0, G.arm->y0, G.arm->x1, G.arm->y1};
+    d.sig = G.arm->sig;
   }
   // çerçeve: hasar kızıl, engel mavi, şövalye kılıcı kalkıkken turuncu yanıp söner
   uint16_t bc = 0;
@@ -618,22 +648,21 @@ static void klDrawRow(const KlDraw& d, int y, int x0, int x1, uint16_t* out) {
         for (int x = a; x < b; x++) out[x - x0] = p.col;
       }
       break;
-    case DK_SLASH: {
-      bool hor = d.adir == KD_LEFT || d.adir == KD_RIGHT;
+    case DK_SLASH: {  // kalın doğru: çekirdek açık, kenar altın
+      KlSeg sg = klSegMake(d.hx, d.hy, d.hw, d.hh);
+      float a, b, yc = y + 0.5f;
+      if (!klSegSpan(sg, 2.6f, yc, a, b)) break;
       uint16_t core = klSwap(rgbn(255, 255, 240)), edge = klSwap(rgbn(255, 200, 90));
-      if (hor) {  // y = cy + s/6 eğimli çizgi, kalınlık 3
-        for (int x = std::max(x0, d.ax + d.hx); x < std::min(x1, d.ax + d.hy); x++) {
-          int s = x - d.ax, ly = d.ay + s / 6, dd = y - ly;
-          if (dd >= -2 && dd <= 2) out[x - x0] = (dd >= -1 && dd <= 0) ? core : edge;
-        }
-      } else {
-        int s = y - d.ay;
-        if (s < d.hx || s >= d.hy) break;
-        int lx = d.ax - s / 6;
-        for (int x = std::max(x0, lx - 2); x < std::min(x1, lx + 3); x++) out[x - x0] = (x == lx || x == lx + 1) ? core : edge;
+      int ia = std::max(x0, (int)ceilf(a - 0.5f)), ib = std::min(x1, (int)ceilf(b - 0.5f));
+      for (int x = ia; x < ib; x++) {
+        float dd = fabsf(sg.nx * (x + 0.5f - sg.x0) + sg.ny * (yc - sg.y0));
+        out[x - x0] = dd < 1.1f ? core : edge;
       }
       break;
     }
+    case DK_ARM:
+      klArmRow(*G.arm, y, x0, x1, out);
+      break;
     case DK_BORDER: {
       int a = std::max(x0, (int)d.r.x0), b = std::min(x1, (int)d.r.x1);
       if (y >= d.r.y0 && y < d.r.y1)
@@ -660,7 +689,7 @@ static void klDirty(KlRect r) {
   KlGfx& G = *KG;
   r = klClip(r);
   if (r.empty()) return;
-  if (G.dirtyN < 24) G.dirty[G.dirtyN++] = r;
+  if (G.dirtyN < KL_MAXDIRTY) G.dirty[G.dirtyN++] = r;
   else G.full = true;
 }
 static void klMerge() {
@@ -671,9 +700,9 @@ static void klMerge() {
     for (int i = 0; i < G.dirtyN && !again; i++)
       for (int j = i + 1; j < G.dirtyN; j++) {
         const KlRect &a = G.dirty[i], &b = G.dirty[j];
-        bool near = a.x0 <= b.x1 + 6 && b.x0 <= a.x1 + 6 && a.y0 <= b.y1 + 6 && b.y0 <= a.y1 + 6;
+        // Yalnız birleşim az fazladan alan getiriyorsa: kolun ince çapraz bantları büyük bir kutuya dönmesin
         KlRect u = klUnion(a, b);
-        if (near || u.area() <= (a.area() + b.area()) * 5 / 4) {
+        if (u.area() <= (a.area() + b.area()) * 5 / 4 + 96) {
           G.dirty[i] = u;
           G.dirty[j] = G.dirty[--G.dirtyN];
           again = true;
@@ -746,6 +775,12 @@ static void klFxFromGame(const KlGame& g) {
   uint32_t t = g.gt;
   if (g.fx.slashAt && g.fx.slashAt != G.seenSlash) {
     G.seenSlash = g.fx.slashAt;
+    {  // vuruş: kılıç kesme yönünde biraz daha gider (takip), el geri teper
+      static const float KV[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0.7f, 0.7f}, {-0.7f, 0.7f}, {0.7f, -0.7f}, {-0.7f, -0.7f}};
+      int di = g.fx.slashDir >= 0 && g.fx.slashDir < 8 ? g.fx.slashDir : 0;
+      klArmKick(*G.arm, KV[di][0] * 3.5f, KV[di][1] * 3.5f, 0);
+      klArmJolt(*G.arm, 0, 0, -0.35f);
+    }
     int cx = klSx(g.fx.slashX, g.fx.slashD), cy = klSy(g.fx.slashY, g.fx.slashD);
     klSpawnParts((float)cx, (float)cy, 14, rgbn(255, 230, 120), rgbn(255, 150, 40), 5.0f, false, 2);
     // ölenin parçaları
@@ -769,7 +804,40 @@ static void klFxFromGame(const KlGame& g) {
   if (g.fx.blockAt && g.fx.blockAt != G.seenBlock) {
     G.seenBlock = g.fx.blockAt;
     klSpawnParts(KL_SW / 2, KL_SY0 + KL_SH * 0.55f, 18, rgbn(160, 210, 255), rgbn(255, 255, 255), 6.5f, false, 2);
+    klArmKick(*G.arm, 0, 4.0f, -2.0f);  // darbe kılıcı geri iter
+    klArmJolt(*G.arm, 0, 0.15f, -0.5f);
   }
+  if (g.fx.hurtAt && g.fx.hurtAt != G.seenHurt) {  // vuruldu: kol sarsılır
+    G.seenHurt = g.fx.hurtAt;
+    klArmJolt(*G.arm, -0.4f, -0.9f, -0.6f);
+    klArmKick(*G.arm, (esp_random() & 1) ? 3.0f : -3.0f, -2.0f, 0);
+  }
+  if (g.fx.missAt && g.fx.missAt != G.seenMiss) {  // ıska: kılıç boşa savrulur
+    G.seenMiss = g.fx.missAt;
+    klArmKick(*G.arm, (esp_random() & 1) ? 2.5f : -2.5f, -1.5f, 0);
+  }
+  if (g.fx.whirlAt && g.fx.whirlAt != G.seenWhirl) {  // girdap: ekranın ortasında halka kıvılcım
+    G.seenWhirl = g.fx.whirlAt;
+    for (int i = 0; i < 24 && G.partN < 64; i++) {
+      KlPart& p = G.part[G.partN++];
+      float a = i * 0.2618f, r = 38;
+      p.x = KL_SW / 2 + cosf(a) * r, p.y = KL_SY0 + KL_SH * 0.42f + sinf(a) * r * 0.6f;
+      p.vx = -sinf(a) * 5 + cosf(a) * 2, p.vy = cosf(a) * 3 + sinf(a) * 1.2f;
+      p.col = klSwap((i & 1) ? rgbn(200, 230, 255) : rgbn(255, 220, 120));
+      p.life = 14, p.size = 2, p.grav = false;
+    }
+  }
+}
+
+// Kol: oyun durumundan güçlendirme, yara ve iz sayısı
+static void klArmFromGame(const KlGame& g) {
+  KlArm& A = *KG->arm;
+  uint8_t fx = (g.fxFlame ? KAF_FLAME : 0) | (g.fxTime ? KAF_TIME : 0) | (g.fxBlood ? KAF_BLOOD : 0) |
+               (g.soul ? KAF_SOUL : 0) | (g.fxPotion ? KAF_POTION : 0) | (g.shieldUp() ? KAF_SHIELD : 0);
+  A.fx = fx;
+  A.wounds = (uint8_t)(g.hearts < 3 ? 3 - g.hearts : 0);
+  uint32_t healed = g.hurts > A.wounds ? g.hurts - A.wounds : 0;
+  A.scars = (uint8_t)std::min<uint32_t>(3, healed);
 }
 
 // Bir kare: oyun durumundan çizilebilirler, değişenler, aktarım. frozen: üstte yazı var, sahne dokunulmaz.
@@ -778,9 +846,18 @@ static void klFrame(const KlGame& g, bool frozen) {
   uint32_t t0 = micros();
   G.frame++;
   G.pixels = 0;
+  KlArm& A = *G.arm;
   if (!frozen) {
     klFxFromGame(g);
     klStepParts();
+    if (A.on) {
+      klArmFromGame(g);
+      klArmPhysics(A, millis());
+      klArmBuild(A, millis());
+    }
+  } else if (A.on && G.full && !A.sig) {
+    klArmFromGame(g);
+    klArmBuild(A, millis());
   }
   klBuild(g, frozen);
   int clipY = toastUntil ? 176 : SCR_H;
@@ -792,6 +869,7 @@ static void klFrame(const KlGame& g, bool frozen) {
   if (!G.full) {
     for (int i = 0; i < G.drN; i++) {
       const KlDraw& c = G.dr[i];
+      if (c.kind == DK_ARM) continue;  // kolun kendi bantları var
       int p = -1;
       for (int j = 0; j < G.prevN; j++)
         if (G.prev[j].key == c.key) {
@@ -806,9 +884,27 @@ static void klFrame(const KlGame& g, bool frozen) {
       }
     }
     for (int j = 0; j < G.prevN; j++)
-      if (G.prev[j].key != 0xFFFF) klDirty(G.prev[j].r);
-    klMerge();
+      if (G.prev[j].key != 0xFFFF && G.prev[j].key != 620) klDirty(G.prev[j].r);
   }
+  // kol: değiştiyse her 8 satırlık bantta (şimdiki ∪ önceki) x aralığı yenilenir
+  if (A.on || A.wasOn) {
+    if (A.on) klArmSpans(A);
+    else
+      for (int k = 0; k < KLA_BANDS; k++) A.spanCur[k][0] = A.spanCur[k][1] = 0;
+    if (!G.full && (A.sig != A.prevSig || A.on != A.wasOn))
+      for (int k = 0; k < KLA_BANDS; k++) {
+        const int16_t *c = A.spanCur[k], *p = A.spanPrev[k];
+        bool hc = c[1] > c[0], hp = p[1] > p[0];
+        if (!hc && !hp) continue;
+        int xa = hc && hp ? std::min(c[0], p[0]) : hc ? c[0] : p[0];
+        int xb = hc && hp ? std::max(c[1], p[1]) : hc ? c[1] : p[1];
+        klDirty(KlRect{(int16_t)xa, (int16_t)(KL_SY0 + k * 8), (int16_t)xb, (int16_t)(KL_SY0 + k * 8 + 8)});
+      }
+    memcpy(A.spanPrev, A.spanCur, sizeof A.spanCur);
+    A.prevSig = A.sig;
+    A.wasOn = A.on;
+  }
+  if (!G.full) klMerge();
   if (G.full) {
     G.dirtyN = 1;
     G.dirty[0] = KlRect{0, (int16_t)KL_SY0, (int16_t)KL_SW, (int16_t)SCR_H};

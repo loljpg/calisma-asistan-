@@ -31,16 +31,18 @@ struct KlCtx {
   uint32_t tAt = 0;
   uint8_t tConf = 0;
   bool tWeak = false, tShield = false;
-  uint16_t tCount[4] = {0, 0, 0, 0};
+  uint16_t tCount[10] = {0};
   bool tDirty = true;
   // kalibrasyon ekranı
   uint8_t calShownStep = 0xFF;
-  bool calRetry = false;
+  bool calRetry = false, calShownRet = false;
   uint8_t calBar = 0xFF;
   // dokunmatik
   int16_t tx0 = 0, ty0 = 0;
   uint32_t tDownAt = 0;
   bool tCap = false, tShieldOn = false, tSwung = false;
+  int8_t synDir = KD_NONE;  // dokunmatik: ekrandaki kılıcın yapay savuruşu
+  uint32_t synAt = 0;
   // ölçüm
   uint32_t fpsAt = 0, fpsN = 0, fps = 0, frameMax = 0;
 };
@@ -126,8 +128,24 @@ static String klFmt(uint32_t v) {  // 12 340
   }
   return o;
 }
-static const char* const KL_DIRNAME[4] = {"Sağa", "Sola", "Yukarı", "Aşağı"};
-static const uint8_t KL_DIRICON[4] = {I_RIGHT, I_BACK, I_UP, I_DOWN};
+static const char* const KL_DIRNAME[10] = {"Sağa", "Sola", "Yukarı", "Aşağı", "Sağ üst", "Sol üst", "Sağ alt", "Sol alt",
+                                            "Saat yönü", "Ters yön"};
+// Oyundaki ok görseliyle (çaprazlar ve daireler dahil) düz zemine bir ok
+static void klArrowIcon(int8_t dir, int x, int y, int sz, uint16_t fill, uint16_t bg) {
+  uint16_t* buf = KG->band;
+  int rows = std::max(1, (int)(sizeof(KG->band) / 2 / sz));
+  for (int y0 = 0; y0 < sz; y0 += rows) {
+    int n = std::min(rows, sz - y0);
+    for (int k = 0; k < n; k++) {
+      uint16_t* r = buf + k * sz;
+      for (int i = 0; i < sz; i++) r[i] = klSwap(bg);
+      klArrowRow(dir, x, y, sz, fill, y + y0 + k, x, x + sz, r);
+    }
+    tft.setSwapBytes(false);
+    tft.pushImage(x, y + y0, sz, n, buf);
+    tft.setSwapBytes(true);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Gösterge şeridi (üst 20 px)
@@ -147,14 +165,18 @@ static void klHud(bool force) {
     for (int i = 0; i < 3; i++) klBlit(i < g.hearts ? KS_HEART1 : KS_HEART0, 4 + i * 16, 4, KL_HUDBG);
     int x = 54;
     if (g.soul) tft.fillCircle(x + 5, 10, 5, rgbn(150, 240, 255)), tft.drawCircle(x + 5, 10, 5, C_TEXT), x += 14;
-    if (fl & KF_SHIELD) text("Kalkan", x, 10, F_XS, KL_BLUE, KL_HUDBG, ML_DATUM), x += 46;
-    const char* eff = g.fxFlame ? "Alev" : g.fxTime ? "Zaman" : g.fxBlood ? "Kan bağı" : g.fxPotion ? "İksir" : nullptr;
+    if (fl & KF_SHIELD) {  // kalkan: küçük mavi arma (yazı yer kaplamasın)
+      tft.fillRoundRect(x, 3, 11, 14, 3, KL_BLUE);
+      tft.drawFastVLine(x + 5, 5, 10, rgbn(200, 225, 255));
+      x += 15;
+    }
+    const char* eff = g.fxFlame ? "Alev" : g.fxTime ? "Zaman" : g.fxBlood ? "Kan" : g.fxPotion ? "İksir" : nullptr;
     uint16_t ec = g.fxFlame ? rgbn(255, 140, 40) : g.fxTime ? rgbn(150, 200, 255) : g.fxBlood ? KL_RED : rgbn(200, 120, 220);
     if (eff) text(eff, x, 10, F_XS, ec, KL_HUDBG, ML_DATUM);
     if (!KC->touch) tft.fillCircle(SCR_W - 6, 10, 3, link ? rgbn(80, 200, 110) : KL_RED);
   }
   // orta: dalga ya da uyarı
-  tft.fillRect(118, 1, 84, KL_HUD - 2, KL_HUDBG);
+  tft.fillRect(124, 1, 78, KL_HUD - 2, KL_HUDBG);
   if (warn) text("KALKAN!", 160, 10, F_SM, warn == 1 ? KL_RED : rgbn(255, 160, 60), KL_HUDBG, MC_DATUM);
   else if (g.wave) text((g.kn.on ? "Şövalye " : "Dalga ") + String(g.wave), 160, 10, F_SM, C_TEXT2, KL_HUDBG, MC_DATUM);
   // sağ: çarpan ve skor
@@ -175,7 +197,8 @@ static void klHud(bool force) {
 // ---------------------------------------------------------------------------
 // Ekranlar
 // ---------------------------------------------------------------------------
-static void klSceneFrozen() {  // menü ve kalibrasyonda arkada boş koridor
+static void klSceneFrozen() {  // menü ve kalibrasyonda arkada boş koridor (kol yok)
+  KG->arm->on = false;
   KC->g.clearField();
   KC->g.phase = KP_MENU;
   KG->full = true;
@@ -214,6 +237,10 @@ static void klMenuStatus() {  // bağlantı satırı (menü açıkken iki saniye
     st = "Telefon bağlı";
     sub = String(KLL->hz) + " örnek/sn · kayıp %" + String(KLL->lossPct) + (KC->m.calOk() ? "" : " · kalibrasyon gerekli");
     dot = rgbn(80, 200, 110);
+  } else if (klOldApp()) {
+    st = "Telefon uygulaması eski";
+    sub = "Gölge Kılıcı uygulamasını güncelle (açılınca sorar)";
+    dot = KL_RED;
   } else {
     st = "Telefon bekleniyor";
     sub = "Telefonda uygulamayı aç (aynı Wi-Fi) · " + wifiIp();
@@ -225,55 +252,71 @@ static void klMenuStatus() {  // bağlantı satırı (menü açıkken iki saniye
 }
 
 static const char* klCalTitle(uint8_t st) {
-  switch (st) {
-    case KCS_READY: return "Hazır duruş";
-    case KCS_SHIELD: return "Kalkan duruşu";
-    case KCS_RIGHT: return "Sağa savur";
-    case KCS_LEFT: return "Sola savur";
-    case KCS_UP: return "Yukarı savur";
-    case KCS_DOWN: return "Aşağı savur";
-  }
-  return "Hazır!";
+  static const char* const T[KCS_DONE] = {"Hazır duruş", "Kalkan duruşu", "Sağa savur", "Sola savur", "Yukarı savur",
+                                          "Aşağı savur", "Sağ yukarı savur", "Sol yukarı savur", "Sağ aşağı savur",
+                                          "Sol aşağı savur", "Saat yönünde daire", "Ters yönde daire"};
+  return st < KCS_DONE ? T[st] : "Hazır!";
 }
 static const char* klCalHelp(uint8_t st) {
   switch (st) {
     case KCS_READY: return "Telefonu kılıç gibi tut, ucunu ekrana doğrult. Kıpırdatmadan bekle.";
     case KCS_SHIELD: return "Telefonu dik kaldır (kalkan) ve kıpırdatmadan bekle.";
+    case KCS_CW: return "Kılıcın ucuyla havada saat yönünde büyükçe bir daire çiz.";
+    case KCS_CCW: return "Şimdi saat yönünün tersine bir daire çiz.";
     case KCS_DONE: return "Kesmelerini öğrendim. Oyunda da böyle savur.";
   }
-  return "Kılıcı bir kez güçlüce savur, sonra kolunu geri getirip bekle.";
+  return "Kılıcı o yöne bir kez güçlüce savur.";
 }
 static void klCalDraw(bool full) {
   KlMotion& m = KC->m;
   uint8_t st = m.calibrating ? m.calStep : KCS_DONE;
+  bool ret = m.calibrating && m.calReturn;
   if (full) klSceneFrozen(), tft.fillRect(0, 0, SCR_W, KL_HUD, KL_HUDBG), klBackMark();
-  if (!full && st == KC->calShownStep) return;
+  if (!full && st == KC->calShownStep && ret == KC->calShownRet) return;
   KC->calShownStep = st;
+  KC->calShownRet = ret;
   KC->calBar = 0xFF;
   klPanel(16, 40, 288, 192);
   bool quick = !m.fullCal;
-  String step = quick ? String("Hazırlan") : String(std::min<int>(st, 5) + 1) + "/6 · " + klCalTitle(st);
+  String step = quick ? String("Hazırlan") : String(std::min<int>(st, KCS_DONE - 1) + 1) + "/12 · " + klCalTitle(st);
   if (st == KCS_DONE) step = "Hazır!";
-  text(step, 160, 62, F_MD, st == KCS_DONE ? rgbn(110, 220, 130) : KL_GOLD, grayn(0x0e), MC_DATUM);
-  auto ls = wrapText(klCalHelp(st), F_SM, 260, 3);
-  for (size_t i = 0; i < ls.size(); i++) text(ls[i], 160, 92 + i * 19, F_SM, C_TEXT, grayn(0x0e), MC_DATUM);
-  if (st >= KCS_RIGHT && st <= KCS_DOWN) {
-    tft.fillCircle(160, 174, 30, grayn(0x18));
-    drawIcon(KL_DIRICON[st - KCS_RIGHT], 136, 150, 48, KL_GOLD, grayn(0x18));
+  text(fit(step, F_MD, 276), 160, 62, F_MD, st == KCS_DONE ? rgbn(110, 220, 130) : KL_GOLD, grayn(0x0e), MC_DATUM);
+  if (ret) {  // önce kolu ortaya getir: geri getirmek sıradaki yön sanılmasın
+    text("Ortaya getir ve bekle", 160, 96, F_MD, C_TEXT, grayn(0x0e), MC_DATUM);
+    text("Kılıcı hazır duruşa getir, kıpırdatma", 160, 120, F_XS, C_TEXT3, grayn(0x0e), MC_DATUM);
+  } else {
+    auto ls = wrapText(klCalHelp(st), F_SM, 260, 3);
+    for (size_t i = 0; i < ls.size(); i++) text(ls[i], 160, 92 + i * 19, F_SM, C_TEXT, grayn(0x0e), MC_DATUM);
+    if (st >= KCS_RIGHT && st <= KCS_CCW) {
+      tft.fillCircle(160, 174, 30, grayn(0x18));
+      klArrowIcon((int8_t)(st - KCS_RIGHT), 136, 150, 48, KL_GOLD, grayn(0x18));
+    }
   }
-  if (KC->calRetry) text("Öncekine çok benzedi: bir daha, belirgin savur", 160, 220, F_XS, KL_RED, grayn(0x0e), MC_DATUM);
+  if (KC->calRetry && !ret)
+    text(st >= KCS_CW ? "Tam bir daire çiz (ve doğru yöne)" : "Öncekine çok benzedi: bir daha, belirgin savur", 160, 220,
+         F_XS, KL_RED, grayn(0x0e), MC_DATUM);
 }
-static void klCalBar(int y = 168) {  // sabit durma ilerlemesi
+static void klCalBar(int y = 168) {  // sabit durma ya da ortaya gelme ilerlemesi
   KlMotion& m = KC->m;
-  if (!m.calibrating || (m.calStep != KCS_READY && m.calStep != KCS_SHIELD)) return;
-  uint32_t need = m.calStep == KCS_READY ? 700 : 500, el = m.calStill ? m.lastT - m.calStill : 0;
+  if (!m.calibrating) return;
+  bool ret = m.calReturn && m.calStep >= KCS_RIGHT;
+  if (!ret && m.calStep != KCS_READY && m.calStep != KCS_SHIELD) return;
+  uint32_t need = ret ? 300 : m.calStep == KCS_READY ? 700 : 500, el = m.calStill ? m.lastT - m.calStill : 0;
   uint8_t pct = (uint8_t)std::min<uint32_t>(100, el * 100 / need);
-  if (pct == KC->calBar) return;
-  KC->calBar = pct;
+  uint8_t near = 0;
+  if (ret && !pct) {  // ne kadar yakın: açı küçüldükçe çubuk dolar (yeşil eşik)
+    float a = m.centerAng();
+    near = (uint8_t)std::max(0.0f, std::min(100.0f, (1.2f - a) / (1.2f - 0.42f) * 100));
+  }
+  uint8_t key = pct ? pct : (uint8_t)(101 + near / 5);
+  if (key == KC->calBar) return;
+  KC->calBar = key;
   tft.fillRoundRect(60, y, 200, 12, 6, grayn(0x18));
-  if (pct) tft.fillRoundRect(60, y, std::max(12, 200 * pct / 100), 12, 6, KL_GOLD);
-  tft.fillRect(80, y + 16, 160, 14, grayn(0x0e));
-  text(pct ? "Kıpırdama…" : "Bekleniyor", 160, y + 23, F_XS, C_TEXT3, grayn(0x0e), MC_DATUM);
+  if (pct) tft.fillRoundRect(60, y, std::max(12, 200 * pct / 100), 12, 6, ret ? rgbn(110, 220, 130) : KL_GOLD);
+  else if (near) tft.fillRoundRect(60, y, std::max(12, 200 * near / 100), 12, 6, near >= 100 ? rgbn(110, 220, 130) : grayn(0x50));
+  tft.fillRect(70, y + 16, 180, 14, grayn(0x0e));
+  const char* lab = pct ? "Kıpırdama…" : ret ? (near >= 100 ? "Ortada · dur" : "Ortaya yaklaştır") : "Bekleniyor";
+  text(lab, 160, y + 23, F_XS, C_TEXT3, grayn(0x0e), MC_DATUM);
 }
 
 static void klTestDraw(bool full) {
@@ -281,29 +324,31 @@ static void klTestDraw(bool full) {
     tft.fillScreen(C_BG);
     klBackMark();
     text("Hareket testi", 160, 16, F_MD, KL_GOLD, C_BG, MC_DATUM);
-    text("Savur: tanınan yön burada. Dik tut: kalkan.", 160, 40, F_XS, C_TEXT3, C_BG, MC_DATUM);
+    text("Savur ya da daire çiz. Dik tut: kalkan.", 160, 40, F_XS, C_TEXT3, C_BG, MC_DATUM);
   }
   if (!full && !KC->tDirty) return;
   KC->tDirty = false;
   tft.fillRect(0, 52, SCR_W, SCR_H - 52, C_BG);
   bool fresh = KC->tDir >= 0 && millis() - KC->tAt < 700;
-  tft.fillCircle(80, 120, 50, fresh ? (KC->tWeak ? grayn(0x24) : rgbn(60, 46, 20)) : grayn(0x14));
-  if (KC->tDir >= 0)
-    drawIcon(KL_DIRICON[KC->tDir], 44, 84, 72, fresh ? KL_GOLD : C_TEXT3, fresh ? (KC->tWeak ? grayn(0x24) : rgbn(60, 46, 20)) : grayn(0x14));
-  String lab = KC->tDir >= 0 ? String(KL_DIRNAME[KC->tDir]) + (KC->tWeak ? " (geri dönüş?)" : "") : "Savur";
-  text(lab, 80, 186, F_SM, C_TEXT, C_BG, MC_DATUM);
-  // şablon benzerlikleri
-  for (int d = 0; d < 4; d++) {
-    int y = 70 + d * 30;
+  uint16_t cbg = fresh ? (KC->tWeak ? grayn(0x24) : rgbn(60, 46, 20)) : grayn(0x14);
+  tft.fillCircle(70, 118, 46, cbg);
+  if (KC->tDir >= 0) klArrowIcon(KC->tDir, 40, 88, 60, fresh ? KL_GOLD : C_TEXT3, cbg);
+  String lab = KC->tDir >= 0 ? String(KL_DIRNAME[KC->tDir]) + (KC->tWeak ? " (geri?)" : "") : "Savur";
+  text(lab, 70, 180, F_SM, C_TEXT, C_BG, MC_DATUM);
+  // şablon benzerlikleri (8 yön) ve sayılar (daireler dahil)
+  for (int d = 0; d < 8; d++) {
+    int y = 58 + d * 17;
     float c = KC->m.lastCos[d];
-    text(KL_DIRNAME[d], 156, y + 7, F_XS, C_TEXT2, C_BG, ML_DATUM);
-    tft.fillRect(210, y + 2, 96, 10, grayn(0x18));
-    int w = (int)(fmaxf(0, c) * 96);
-    if (w) tft.fillRect(210, y + 2, w, 10, d == KC->tDir ? KL_GOLD : grayn(0x50));
-    text(String(KC->tCount[d]), 312, y + 20, F_XS, C_TEXT3, C_BG, MR_DATUM);
+    text(KL_DIRNAME[d], 130, y + 6, F_XS, C_TEXT2, C_BG, ML_DATUM);
+    tft.fillRect(186, y + 2, 92, 8, grayn(0x18));
+    int w = (int)(fmaxf(0, c) * 92);
+    if (w) tft.fillRect(186, y + 2, w, 8, d == KC->tDir ? KL_GOLD : grayn(0x50));
+    text(String(KC->tCount[d]), 312, y + 6, F_XS, C_TEXT3, C_BG, MR_DATUM);
   }
-  tft.fillRoundRect(156, 196, 150, 22, 6, KC->tShield ? rgbn(30, 60, 120) : grayn(0x14));
-  text(KC->tShield ? "Kalkan kalkık" : "Kalkan aşağıda", 231, 207, F_XS, KC->tShield ? KL_BLUE : C_TEXT3,
+  text("Daire: saat " + String(KC->tCount[KD_CW]) + " · ters " + String(KC->tCount[KD_CCW]), 130, 200, F_XS, C_TEXT2, C_BG,
+       ML_DATUM);
+  tft.fillRoundRect(14, 194, 110, 22, 6, KC->tShield ? rgbn(30, 60, 120) : grayn(0x14));
+  text(KC->tShield ? "Kalkan kalkık" : "Kalkan aşağıda", 69, 205, F_XS, KC->tShield ? KL_BLUE : C_TEXT3,
        KC->tShield ? rgbn(30, 60, 120) : grayn(0x14), MC_DATUM);
   if (KLL)
     text(String(KLL->hz) + " örnek/sn · kayıp %" + String(KLL->lossPct) + " · güven %" + String(KC->tConf), 160, 230, F_XS,
@@ -321,9 +366,12 @@ static void klOverlayDraw() {
       text(boss ? "Şövalye geliyor" : "Dalga " + String(g.wave), 160, 112, F_MD, boss ? KL_RED : KL_GOLD, grayn(0x0e), MC_DATUM);
       String sub = boss ? "Okları sırayla kes · kılıcı kalkınca kalkan" + String("") : "Okların yönünde kes";
       if (boss) sub = String(g.kn.seqN) + " yönlü kombo · kılıcını kaldırınca kalkan";
-      else if (g.wave == 2) sub = "Goblinin oku son anda değişir";
-      else if (g.wave == 3) sub = "Ork: önce aşağı kes, kalkanı düşsün";
-      else if (g.wave == 4) sub = "Yarasalar yukarıdan: yukarı kes";
+      else if (g.wave == 3) sub = "Goblin geliyor: oku son anda değişir";
+      else if (g.wave == 4) sub = "İskeletler ikişer gelebilir";
+      else if (g.wave == 6) sub = "Ork: önce aşağı kes, kalkanı düşsün";
+      else if (g.wave == 7) sub = "Çapraz oklar başladı: çapraz kes";
+      else if (g.wave == 8) sub = "Yarasalar: yukarı kes ya da daire çiz";
+      else if (g.wave == 15) sub = "Şövalye daire de isteyebilir";
       text(fit(sub, F_XS, 204), 160, 138, F_XS, C_TEXT2, grayn(0x0e), MC_DATUM);
       break;
     }
@@ -399,6 +447,7 @@ static void klCard(int x, int y, int w, uint8_t c, bool sel) {
 // Akış
 // ---------------------------------------------------------------------------
 static void klShowMenu() {
+  KG->arm->on = false;
   KC->scr = KW_MENU;
   KC->ov = KO_NONE;
   KC->m.calibrating = false;
@@ -427,6 +476,9 @@ static void klBeginGame() {  // asıl oyun başlar (hazırlıktan sonra)
 static void klPlay(bool touch) {
   KC->touch = touch;
   KC->scr = KW_GAME;
+  klArmReset(*KG->arm);
+  KG->arm->on = true;
+  KC->synDir = KD_NONE;
   KC->g.phase = KP_MENU;
   KC->hHearts = 99;
   KG->full = true;
@@ -487,7 +539,7 @@ static void klEvents() {
     uint8_t ph = KC->scr == KW_MENU ? KP_MENU : KC->scr == KW_CAL ? KP_CAL : KC->scr == KW_TEST ? KP_TEST : g.phase;
     if (KC->scr == KW_GAME && KC->ov == KO_PREP) ph = KP_CAL;
     uint8_t cs = KC->m.calibrating ? KC->m.calStep : KCS_DONE;
-    klSendState(g, ph, cs);
+    klSendState(g, ph, cs, KC->m.calibrating && KC->m.calReturn ? KF_CALRET : 0);
   }
 }
 
@@ -519,6 +571,13 @@ static void klMotionEvent(const KlMotEvent& e) {
         KC->tWeak = e.weak;
         if (!e.weak) KC->tCount[e.dir]++;
         g.event(KE_CUT, (uint8_t)KN_SKEL);
+      } else if (e.type == KM_CIRCLE) {
+        KC->tDir = e.dir;
+        KC->tAt = millis();
+        KC->tConf = 100;
+        KC->tWeak = false;
+        KC->tCount[e.dir]++;
+        g.event(KE_WHIRL, 0);
       } else if (e.type == KM_SHIELD_ON || e.type == KM_SHIELD_OFF) {
         KC->tShield = e.type == KM_SHIELD_ON;
         if (KC->tShield) g.event(KE_SHIELD_UP);
@@ -530,7 +589,8 @@ static void klMotionEvent(const KlMotEvent& e) {
         if (e.type == KM_CAL_STEP) klBeginGame();
         break;
       }
-      if (e.type == KM_SWING) g.swing(e.dir, e.weak, e.quick);
+      if (e.type == KM_SWING) g.swing(e.dir, e.weak, e.quick, e.cosq);
+      else if (e.type == KM_CIRCLE) g.circle(e.dir);
       else if (e.type == KM_SHIELD_ON) g.shield(true);
       else if (e.type == KM_SHIELD_OFF) g.shield(false);
       break;
@@ -549,22 +609,46 @@ static void klPumpMotion() {
   }
 }
 
+// Ekrandaki kılıcın hedefi: telefonla oynarken telefonun duruşu; ekranla oynarken kaydırmanın yapay savuruşu
+static void klArmTarget(uint32_t now) {
+  KlArm& A = *KG->arm;
+  float t[3] = {0.03f * sinf(now * 0.0013f), 0.03f * sinf(now * 0.0021f), 1};  // hafif nefes
+  if (!KC->touch && KC->m.tracking && KC->m.calOk()) {
+    KlVec b = KC->m.blade();
+    if (klLen(b) > 0.5f) t[0] = b.x, t[1] = b.y, t[2] = b.z;
+  } else if (KC->touch) {
+    static const float DV[8][3] = {{0.9f, 0, 0.45f}, {-0.9f, 0, 0.45f}, {0, 0.92f, 0.4f}, {0, -0.8f, 0.6f},
+                                   {0.65f, 0.65f, 0.4f}, {-0.65f, 0.65f, 0.4f}, {0.65f, -0.55f, 0.5f}, {-0.65f, -0.55f, 0.5f}};
+    if (KC->tShieldOn) t[0] = 0.05f, t[1] = 0.95f, t[2] = 0.3f;
+    if (KC->synDir >= 0 && KC->synDir < 8) {
+      if (now - KC->synAt < 150) memcpy(t, DV[KC->synDir], sizeof t);
+      else KC->synDir = KD_NONE;
+    }
+  }
+  float l = sqrtf(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+  for (int i = 0; i < 3; i++) A.tgt[i] = t[i] / l;
+}
+
 // ---------------------------------------------------------------------------
 // Uygulama kancaları
 // ---------------------------------------------------------------------------
 static uint32_t gkRetryUntil = 0;  // bulut bağlantısı kapanıp bellek boşalana dek yeniden dene
 static bool gkAlloc() {
   // ~25 KB: çizici tabloları ve bant (en büyük parça) + oyun + bağlantı (+ UDP görevi)
-  if (!memAsk(MJ_GAME, sizeof(KlGfx) + sizeof(KlCtx) + sizeof(KlLink) + 6144, sizeof(KlGfx), nullptr)) return false;
+  if (!memAsk(MJ_GAME, sizeof(KlGfx) + sizeof(KlArm) + sizeof(KlCtx) + sizeof(KlLink) + 6144, sizeof(KlGfx), nullptr))
+    return false;
   KC = new (std::nothrow) KlCtx();
   KG = KC ? new (std::nothrow) KlGfx() : nullptr;
-  if (!KC || !KG) {
+  KlArm* arm = KG ? new (std::nothrow) KlArm() : nullptr;
+  if (!KC || !KG || !arm) {
+    delete arm;
     delete KC;
     delete KG;
     KC = nullptr;
     KG = nullptr;
     return false;
   }
+  KG->arm = arm;
   KC->g.rand = klRand;
   KC->g.nowMs = klNow;
   klLoadCal();
@@ -585,6 +669,7 @@ static void gkClose() {
   gkRetryUntil = 0;
   if (KC && KC->g.score > klBestScore()) klSaveBest(KC->g.score);
   klNetClose();
+  if (KG) delete KG->arm;
   delete KG;
   KG = nullptr;
   delete KC;
@@ -725,9 +810,21 @@ static bool gkRaw(uint8_t ev, int x, int y) {
   if (ev == TE_MOVE) {
     int dx = x - KC->tx0, dy = y - KC->ty0;
     if (dx * dx + dy * dy >= 22 * 22) {
-      int8_t d = abs(dx) > abs(dy) ? (dx > 0 ? KD_RIGHT : KD_LEFT) : (dy < 0 ? KD_UP : KD_DOWN);
+      // 8 yön: kaydırma açısına en yakın; benzerlikler açı farkının kosinüsü (hoşgörü oyunda)
+      static const float DA[8] = {0, 180, 90, 270, 45, 135, 315, 225};  // derece, saat tersine, yukarı 90
+      float ang = atan2f((float)-dy, (float)dx) * 57.2958f;
+      int8_t cosq[8], d = 0;
+      float bestC = -2;
+      for (int k = 0; k < 8; k++) {
+        float c = cosf((ang - DA[k]) / 57.2958f);
+        cosq[k] = (int8_t)lroundf(c * 100);
+        if (c > bestC) bestC = c, d = (int8_t)k;
+      }
+      if (g.wave < 7) d = abs(dx) > abs(dy) ? (dx > 0 ? KD_RIGHT : KD_LEFT) : (dy < 0 ? KD_UP : KD_DOWN);
       if (KC->tShieldOn) g.shield(false), KC->tShieldOn = false;
-      g.swing(d);
+      KC->synDir = d;
+      KC->synAt = millis();
+      g.swing(d, false, true, cosq);
       KC->tSwung = true;
       KC->tx0 = (int16_t)x;  // aynı dokunuşta zikzak: her 22 px yeni kesme
       KC->ty0 = (int16_t)y;
@@ -786,6 +883,7 @@ static void gkTick() {
       }
       break;
     case KW_CAL:
+      if (KC->m.calibrating && KC->m.calReturn != KC->calShownRet) klCalDraw(false);
       klCalBar();
       if (KC->calDoneAt && now - KC->calDoneAt > 1300) {
         KC->calDoneAt = 0;
@@ -815,6 +913,7 @@ static void gkTick() {
         g.pick((uint8_t)KLL->choiceId, (uint8_t)KLL->choiceIdx);
         KLL->choiceIdx = -1;
       }
+      klArmTarget(now);
       uint8_t ph0 = g.phase;
       g.update(dt);
       // evre değişince üst yazı

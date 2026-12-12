@@ -88,11 +88,17 @@ final class GameView extends View {
         c.drawPath(h, p);
     }
 
-    /** Yön oku: 0 sağ, 1 sol, 2 yukarı, 3 aşağı */
+    private static final int[] DIR_DEG = {90, -90, 0, 180, 45, -45, 135, -135};
+
+    /** Yön oku: 0 sağ, 1 sol, 2 yukarı, 3 aşağı, 4-7 çaprazlar (sağ üst, sol üst, sağ alt, sol alt), 8-9 daire */
     private void arrow(Canvas c, float cx, float cy, float s, int dir, int col) {
+        if (dir == Proto.D_CW || dir == Proto.D_CCW) {
+            circleArrow(c, cx, cy, s, dir == Proto.D_CW, col);
+            return;
+        }
         c.save();
         c.translate(cx, cy);
-        c.rotate(dir == 0 ? 90 : dir == 1 ? -90 : dir == 3 ? 180 : 0);
+        c.rotate(dir >= 0 && dir < 8 ? DIR_DEG[dir] : 0);
         Path a = new Path();
         a.moveTo(0, -s);
         a.lineTo(s * 0.9f, 0);
@@ -104,6 +110,33 @@ final class GameView extends View {
         a.close();
         p.setColor(col);
         c.drawPath(a, p);
+        c.restore();
+    }
+
+    /** Dairesel ok: halka ve ucunda ok başı (saat yönü ya da tersi) */
+    private void circleArrow(Canvas c, float cx, float cy, float s, boolean cw, int col) {
+        float R = s * 0.75f;
+        c.save();
+        c.translate(cx, cy);
+        if (!cw) c.scale(-1, 1);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(s * 0.28f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(col);
+        r.set(-R, -R, R, R);
+        c.drawArc(r, -50, 290, false, p);  // tepeden 40° sonra başlar
+        p.setStyle(Paint.Style.FILL);
+        // ok başı: yayın sonunda (açı 240°, tuval açısı), saat yönüne bakar
+        double a = Math.toRadians(240);
+        float hx = (float) (Math.cos(a) * R), hy = (float) (Math.sin(a) * R);
+        float tx = (float) -Math.sin(a), ty = (float) Math.cos(a);  // teğet (saat yönü)
+        float nx = (float) Math.cos(a), ny = (float) Math.sin(a);
+        Path h = new Path();
+        h.moveTo(hx + tx * s * 0.55f, hy + ty * s * 0.55f);
+        h.lineTo(hx + nx * s * 0.42f, hy + ny * s * 0.42f);
+        h.lineTo(hx - nx * s * 0.42f, hy - ny * s * 0.42f);
+        h.close();
+        c.drawPath(h, p);
         c.restore();
     }
 
@@ -150,7 +183,7 @@ final class GameView extends View {
         }
         switch (L.phase) {
             case Proto.P_CAL: drawCal(c, w, h, L); break;
-            case Proto.P_TEST: drawCentered(c, w, h, "Hareket testi", "Savur: CYD tanıdığı yönü gösterir. Dik tut: kalkan.", GOLD); break;
+            case Proto.P_TEST: drawCentered(c, w, h, "Hareket testi", "Savur ya da daire çiz: CYD tanıdığı yönü gösterir. Dik tut: kalkan.", GOLD); break;
             case Proto.P_READY: drawPlay(c, w, h, L, (L.flags & Proto.F_BOSS) != 0 ? "Şövalye geliyor" : "Dalga " + L.wave); break;
             case Proto.P_PLAY: drawPlay(c, w, h, L, null); break;
             case Proto.P_CARDS: drawCards(c, w, h, L); break;
@@ -167,6 +200,9 @@ final class GameView extends View {
         para(c, "CYD'de Oyunlar → Gölge Kılıcı'nı aç. Telefon ve CYD aynı Wi-Fi'de olmalı.", 10 * u, h * 0.41f, 80 * u,
                 4.2f * u, DIM);
         if (!L.hasGyro()) para(c, "Bu telefonda jiroskop yok: hareket algılanamaz.", 10 * u, h * 0.55f, 80 * u, 4.2f * u, RED);
+        else if (L.otherVer > 0)
+            para(c, L.otherVer < Proto.VER ? "CYD'nin yazılımı eski: DAXEN VANE güncellenince bağlanır (Ayarlar → Güncelleme)."
+                    : "CYD'nin yazılımı daha yeni: bu uygulamayı güncelle.", 10 * u, h * 0.55f, 80 * u, 4.2f * u, RED);
         ipR.set(20 * u, h * 0.66f, 80 * u, h * 0.66f + 13 * u);
         panel(c, ipR, SURF, LINE);
         text(c, "IP ile bağlan", ipR.centerX(), ipR.centerY() + 1.7f * u, 4.6f * u, GOLD, false, Paint.Align.CENTER);
@@ -190,11 +226,25 @@ final class GameView extends View {
 
     private void drawCal(Canvas c, int w, int h, Link L) {
         int s = L.calStep;
-        boolean done = s >= Proto.C_DONE;
-        String step = done ? "Hazır!" : (s + 1) + "/6 · " + Proto.calTitle(s);
-        text(c, step, w / 2f, h * 0.26f, 7 * u, done ? GREEN : GOLD, true, Paint.Align.CENTER);
+        boolean done = s >= Proto.C_DONE, ret = !done && (L.flags & Proto.F_CALRET) != 0;
+        String step = done ? "Hazır!" : (s + 1) + "/12 · " + Proto.calTitle(s);
+        text(c, step, w / 2f, h * 0.26f, 6.4f * u, done ? GREEN : GOLD, true, Paint.Align.CENTER);
+        if (ret) {  // savurmadan sonra: kolu geri getirmek sıradaki yön sanılmasın
+            text(c, "Ortaya getir ve bekle", w / 2f, h * 0.36f, 7 * u, TEXT, true, Paint.Align.CENTER);
+            para(c, "Kılıcı hazır duruşa (ucu CYD'ye) getir ve kıpırdatma. Sonra sıradaki yön istenir.", 8 * u, h * 0.40f,
+                    84 * u, 4.4f * u, DIM);
+            p.setColor(SURF);
+            c.drawCircle(w / 2f, h * 0.64f, 22 * u, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(u);
+            p.setColor(GREEN);
+            c.drawCircle(w / 2f, h * 0.64f, 7 * u, p);
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(w / 2f, h * 0.64f, 2.4f * u, p);
+            return;
+        }
         para(c, Proto.calHelp(s), 8 * u, h * 0.30f, 84 * u, 4.6f * u, TEXT);
-        if (s >= Proto.C_RIGHT && s <= Proto.C_DOWN) {
+        if (s >= Proto.C_RIGHT && s <= Proto.C_CCW) {
             p.setColor(SURF);
             c.drawCircle(w / 2f, h * 0.62f, 22 * u, p);
             arrow(c, w / 2f, h * 0.62f, 14 * u, s - Proto.C_RIGHT, GOLD);

@@ -45,6 +45,7 @@ final class Link implements SensorEventListener {
     volatile boolean connected;
     volatile long lastRx;
     volatile int phase = -1, hearts, mult = 1, wave, calStep = Proto.C_DONE, flags, offerId = -1, fw;
+    volatile int otherVer = 0;  // başka sürümde bir CYD yanıt verdi (güncelleme gerekli)
     volatile long score, best;
     final int[] offer = new int[3];
     volatile int chosenOffer = -1, chosenIdx = -1;
@@ -165,19 +166,24 @@ final class Link implements SensorEventListener {
         send(b, 6, target);
     }
 
+    private int helloN = 0;
+
     private void sendHello() {
         int ver = MainActivity.versionCode(ctx);
-        byte[] b = {'G', 'K', (byte) Proto.VER, 'H', (byte) ver, (byte) (ver >> 8)};
+        // bağlanana dek arada bir eski sürümle de: eski CYD yanıt verirse "CYD'yi güncelle" denir
+        int pv = !connected && (helloN++ % 4 == 3) ? Proto.OLD_VER : Proto.VER;
+        // 7. bayt: bu uygulamanın konuştuğu sürüm (yeni CYD, eski sürümlü yoklamayı "eski uygulama" sanmasın)
+        byte[] b = {'G', 'K', (byte) pv, 'H', (byte) ver, (byte) (ver >> 8), (byte) Proto.VER};
         InetAddress t = target;
         if (t != null && connected) {
-            send(b, 6, t);
+            send(b, 7, t);
             return;
         }
-        if (manual != null) send(b, 6, manual);
+        if (manual != null) send(b, 7, manual);
         try {
-            send(b, 6, InetAddress.getByName("255.255.255.255"));
+            send(b, 7, InetAddress.getByName("255.255.255.255"));
             InetAddress sub = subnetBroadcast();
-            if (sub != null) send(b, 6, sub);
+            if (sub != null) send(b, 7, sub);
         } catch (Exception ignored) {
         }
     }
@@ -235,7 +241,16 @@ final class Link implements SensorEventListener {
                 continue;
             }
             int n = p.getLength();
-            if (n < 4 || buf[0] != 'G' || buf[1] != 'K' || buf[2] != Proto.VER) continue;
+            if (n < 4 || buf[0] != 'G' || buf[1] != 'K') continue;
+            if (buf[2] != Proto.VER) {  // başka sürümde bir CYD: anlaşamayız, kullanıcıya söylenir
+                int ov = buf[2] & 0xFF;
+                if (!connected && otherVer != ov) {
+                    otherVer = ov;
+                    ls.onState();
+                }
+                continue;
+            }
+            otherVer = 0;
             InetAddress from = p.getAddress();
             char type = (char) buf[3];
             if (type == 'W' && n >= 10) {

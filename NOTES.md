@@ -8,6 +8,7 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - `kl_motion.h` hareket tanıma ve kalibrasyon
   - `kl_game.h` oyun kuralları
   - `kl_draw.h` çizici
+  - `kl_arm.h` ekrandaki kol ve kılıç (3B, yaylı fizik, güçlendirme ışıltıları, yaralar)
   - `kl_net.h` UDP (lwIP soketi, her karede okunur, ayrı görev yok)
   - `kilic.h` ekranlar ve akış
   - `kl_art.h` görseller (`tools/kilic_art.py` üretir)
@@ -23,12 +24,19 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Paketler (yedekli örnek, kayıp, taşma, kart seçimi, durum)
   - Ekran akışı (menü → kalibrasyon → test → oyun → kartlar → şövalye/kalkan → bağlantı kopması → oyun sonu → dokunmatik kip → çıkış)
 - **Ölçümler (bilgisayarda):**
-  - Tanıma 144/144, fazladan kesme 0.
-  - Dalga 1'de ortalama ~2900 piksel/kare.
+  - Tanıma (8 yön, ~17° sapma) 190/192 tam, 2 komşu çapraz, yanlış 0, fazladan 0; daire 24/24; kılıç izleme ~6°.
+  - Dalga 1'de ortalama ~3900 piksel/kare (kol dahil).
+  - Bot dengesi: `test/kilic/game_bot.cpp` (docs/golge-kilici.md → Tempo).
   - Flaş %84,4, durağan RAM +48 B.
   - Oyunun belleği ~25 KB, açıkken.
 - **Yayınlandı (12.12.2026):** main = 08de751 → fw-v123 (CYD) ve kilic-v3 (APK). En son sürüm işareti v12'de kaldı.
   Bundan sonrası için de: kullanıcı "yayınla" demeden main'e itme.
+- **İkinci tur (12.12.2026, kullanıcı denedi: 260 skoru geçemedi, kalibrasyonda geri dönüş sonraki yön sayılıyordu):**
+  - Kalibrasyon 12 adım (8 yön + 2 daire) ve her savurmadan sonra "Ortaya getir ve bekle" (dördeyle dönüş açısı).
+  - Protokol sürüm 2 (KF_CALRET, KE_WHIRL); eski uygulama/CYD birbirini uyarır.
+  - Tempo: yavaş başlangıç, yeni düşmanlar alan sakinken ve tek başına; çapraz oklar 7'den, daire 3. şövalyeden.
+  - Ekranda kol ve kılıç (telefonun duruşunu izler), güçlendirmeye göre ışıltı, kaybedilen kalpler kolda yara.
+  - Kullanıcı bittiğinde doğrudan yayınlanmasını istedi ("Bitince direkt yayınla").
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
@@ -38,6 +46,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 
 ## Sıradaki adımlar
 1. Deneme geri bildirimine göre ayarla:
+   - kolun görünüşü ve yayları (`kl_arm.h`: el konumu, K/C, kılıç boyu)
+   - çapraz hoşgörüsü (`kl_game.h` lenient, cos ≥ 0,72) ve daire eşiği (`kl_motion.h` 1,6 tur)
    - eşikler
    - düşman hızları (`kl_game.h` speedMul, KL_CUT_D)
    - ses seviyeleri

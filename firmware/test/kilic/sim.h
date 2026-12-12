@@ -48,7 +48,19 @@ struct Phone {
   }
   void hold(int ms, float tremor = 0.08f) { for (int i=0;i<ms/10;i++) step(KlVec{N(tremor),N(tremor),N(tremor)}, 10); }
   // Savurma: dünyada eksen (yön), tepe hız P, süre D ms. Yön sapması ve burulma
-  static KlVec axisFor(int d) { switch(d){ case KD_RIGHT: return {0,1,0}; case KD_LEFT: return {0,-1,0}; case KD_UP: return {-1,0,0}; default: return {1,0,0}; } }
+  static KlVec axisFor(int d) {
+    switch(d){
+      case KD_RIGHT: return {0,1,0}; case KD_LEFT: return {0,-1,0}; case KD_UP: return {-1,0,0}; case KD_DOWN: return {1,0,0};
+      case KD_UR: return klNorm(KlVec{-1,1,0}); case KD_UL: return klNorm(KlVec{-1,-1,0});
+      case KD_DR: return klNorm(KlVec{1,1,0}); default: return klNorm(KlVec{1,-1,0});
+    } }
+  // Daire: ucun hız yönü ekranda (sağ, yukarı) bir tur döner; saat yönünde açı azalır
+  void circle(bool cw, float P, float D) {
+    int n = (int)(D/10); float ph0 = U(0, 6.28f);
+    for (int i=0;i<n;i++){ float s = sinf((float)M_PI*(i+0.5f)/n); s = 0.35f + 0.65f*s;
+      float ph = ph0 + (cw ? -1 : 1) * 2*(float)M_PI*(i+0.5f)/n;
+      KlVec w{-P*s*sinf(ph), P*s*cosf(ph), 0}; step(w, 10, KlVec{N(0.2f), N(0.2f), N(0.2f)}); }
+  }
   void swing(int d, float P, float D, float jitter, float twist) {
     KlVec ax = axisFor(d);
     KlVec j{U(-1,1),U(-1,1),U(-1,1)}; j = klNorm(j);

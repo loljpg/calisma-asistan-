@@ -1,3 +1,4 @@
+// Yapay telefonla hareket tanıma ölçümü (bilgisayarda): g++ -O2 motion_sim.cpp && ./a.out [sapma]
 #include <cstdio>
 #include "../../src/apps/games/kilic/kl_motion.h"
 #include "sim.h"
@@ -5,46 +6,61 @@ static void feed(KlMotion& m, Phone& p, std::vector<KlMotEvent>* ev = nullptr) {
   for (auto& s : p.out) { m.sample(s.first, s.second.first, s.second.second); KlMotEvent e; while (m.pop(e)) if (ev) ev->push_back(e); }
   p.out.clear();
 }
+// Kalibrasyon: hazır, kalkan, 8 yön (her birinden sonra geri getir ve bekle), iki daire
+static bool calibrate(KlMotion& m, Phone& p, int* retries = nullptr) {
+  m.startCal(true);
+  p.hold(1200, 0.03f); feed(m, p);
+  p.toShield(); p.hold(900, 0.03f); feed(m, p);
+  p.fromShield(); p.hold(500, 0.03f); feed(m, p);
+  for (int d = 0; d < 8; d++) {
+    for (int tries = 0; tries < 3 && m.calStep == KCS_RIGHT + d; tries++) {
+      std::vector<KlMotEvent> ev;
+      p.swing(d, p.U(7, 11), p.U(170, 260), 0.12f, 1.2f); p.hold(150); p.recoil(0.4f, p.U(350, 500)); p.hold(500, 0.03f);
+      feed(m, p, &ev);
+      for (auto& e : ev) if (e.type == KM_CAL_RETRY && retries) (*retries)++;
+    }
+  }
+  for (int c = 0; c < 2; c++) {
+    for (int tries = 0; tries < 3 && m.calStep == KCS_CW + c; tries++) {
+      p.circle(c == 0, p.U(6, 9), p.U(700, 1000)); p.hold(300); p.recoil(0.4f, 300); p.hold(500, 0.03f); feed(m, p);
+    }
+  }
+  return m.calOk();
+}
 int main(int argc, char** argv) {
-  int fpIn = 0, fpE3 = 0, fpE5 = 0; int weakFP = 0; float lastP = 0, lastD = 0; int seeds = 40, ok = 0, wrong = 0, missed = 0, falsePos = 0, total = 0, calFail = 0, shOk = 0, shTot = 0, shFalse = 0;
-  float jitter = argc > 1 ? atof(argv[1]) : 0.35f;
+  int seeds = 30, ok = 0, wrong = 0, adj = 0, missed = 0, extra = 0, total = 0, calFail = 0, retries = 0, circOk = 0, circTot = 0;
+  float jitter = argc > 1 ? atof(argv[1]) : 0.3f;
+  float trackErr = 0; int trackN = 0;
   for (int s = 0; s < seeds; s++) {
     Phone p(s + 1);
     KlMotion m;
-    m.startCal(true);
-    std::vector<KlMotEvent> ev;
-    p.hold(1200, 0.03f); feed(m, p, &ev);
-    p.toShield(); p.hold(900, 0.03f); feed(m, p, &ev);
-    p.fromShield(); p.hold(400, 0.03f); feed(m, p, &ev);
-    for (int d = 0; d < 4; d++) { p.swing(d, p.U(7, 11), p.U(160, 260), 0.15f, 1.5f); p.hold(150); p.recoil(0.4f, p.U(350, 500)); p.hold(400); feed(m, p, &ev); }
-    if (!m.calOk()) { calFail++; printf("seed %d: kalibrasyon olmadı (adım %d)\n", s, m.calStep); continue; }
-    ev.clear();
-    for (int k = 0; k < 40; k++) {
-      int d = (int)p.U(0, 4) % 4;
-      lastP = p.U(5, 14); lastD = p.U(120, 320);
-      p.swing(d, lastP, lastD, jitter, 2.5f);
-      p.hold(40); std::vector<KlMotEvent> e1; feed(m, p, &e1); uint32_t swingEndT = p.t;
-      int nsw = 0, got = -1; for (auto& e : e1) if (e.type == KM_SWING) { nsw++; if (got < 0) got = e.dir; }
+    if (!calibrate(m, p, &retries)) { calFail++; printf("seed %d: kalibrasyon olmadı (adım %d)\n", s, m.calStep); continue; }
+    for (int k = 0; k < 48; k++) {
+      int d = (int)p.U(0, 8) % 8;
+      p.swing(d, p.U(6, 13), p.U(130, 300), jitter, 2.0f);
+      p.hold(40);
+      std::vector<KlMotEvent> e1; feed(m, p, &e1);
+      // izleme: kılıcın yönü sahici yöne ne kadar yakın (savurmanın sonunda)
+      KlVec b = m.blade();
+      KlVec trueB = mv(p.R, mv(mT(p.grip), KlVec{0,1,0}));  // kılıcın ucu, dünyada (x sağ, y yukarı, z ileri)
+      trackErr += acosf(fmaxf(-1.f, fminf(1.f, klDot(klNorm(b), trueB)))); trackN++;
+      int got = -1, n = 0; for (auto& e : e1) if (e.type == KM_SWING) { n++; if (got < 0) got = e.dir; }
       total++;
-      if (got == d) ok++; else if (got < 0) { missed++; if (missed < 12) printf("kaçan: P=%.1f D=%.0f\n", lastP, lastD); } else wrong++;
-      if (nsw > 1) { falsePos += nsw - 1; fpIn += nsw - 1; }
-      p.hold((int)p.U(40, 160));
-      p.recoil(0.4f, p.U(250, 500));
+      if (got == d) ok++; else if (got < 0) missed++; else if (klAdjacent(d, got) || (d >= 4 && got < 4 && klAdjacent(got, d))) adj++; else wrong++;
+      if (n > 1) extra += n - 1;
+      p.hold((int)p.U(40, 160)); p.recoil(0.4f, p.U(250, 500)); p.hold((int)p.U(100, 400), 0.15f);
       std::vector<KlMotEvent> e2; feed(m, p, &e2);
-      for (auto& e : e2) if (e.type == KM_SWING) { if (e.weak) weakFP++; else { falsePos++; if (falsePos < 15) printf("geri dönüş kesme: yön %d (asıl %d, algılanan %d) dt=%u\n", e.dir, d, got, e.t - swingEndT); } }
-      p.hold((int)p.U(100, 400), 0.15f); std::vector<KlMotEvent> e3; feed(m, p, &e3);
-      for (auto& e : e3) if (e.type == KM_SWING) { falsePos++; fpE3++; }
-      if (k % 8 == 7) {  // kalkan
-        shTot++;
-        p.toShield(p.U(250, 450)); p.hold(400, 0.1f); std::vector<KlMotEvent> e4; feed(m, p, &e4);
-        bool on = false; for (auto& e : e4) if (e.type == KM_SHIELD_ON) on = true;
-        if (on) shOk++;
-        p.fromShield(p.U(250, 450)); p.hold(200); std::vector<KlMotEvent> e5; feed(m, p, &e5);
-        for (auto& e : e5) if (e.type == KM_SWING) { if (e.weak) weakFP++; else { falsePos++; fpE5++; } }
+      for (auto& e : e2) if (e.type == KM_SWING && !e.weak) extra++;
+      if (k % 8 == 7) {
+        circTot++;
+        bool cw = p.U(0, 1) < 0.5f;
+        p.circle(cw, p.U(6, 9), p.U(600, 1000)); p.hold(200); p.recoil(0.4f, 300); p.hold(300);
+        std::vector<KlMotEvent> e3; feed(m, p, &e3);
+        for (auto& e : e3) if (e.type == KM_CIRCLE && e.dir == (cw ? KD_CW : KD_CCW)) { circOk++; break; }
       }
     }
   }
-  printf("fazladan: aynı savurmada %d, durunca %d, kalkandan inerken %d\n", fpIn, fpE3, fpE5);
-  printf("zayıf (geri dönüş sayılan) %d\n", weakFP);
-  printf("doğru %d/%d (%.1f%%), yanlış yön %d, kaçan %d, fazladan kesme %d, kalibrasyon hatası %d, kalkan %d/%d\n", ok, total, 100.0 * ok / total, wrong, missed, falsePos, calFail, shOk, shTot);
+  printf("kalibrasyon: %d başarısız, %d yeniden dene; kılıç izleme ortalama hata %.1f°\n", calFail, retries, trackErr / std::max(1, trackN) * 57.3f);
+  printf("8 yön: doğru %d/%d (%.1f%%), komşu çapraz %d, yanlış %d, kaçan %d, fazladan %d; daire %d/%d\n", ok, total,
+         100.0 * ok / std::max(1, total), adj, wrong, missed, extra, circOk, circTot);
 }

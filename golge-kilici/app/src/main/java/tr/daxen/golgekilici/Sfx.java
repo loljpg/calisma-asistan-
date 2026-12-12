@@ -148,6 +148,12 @@ final class Sfx {
             case Proto.E_CAL_RETRY: play("retry"); buzz(120, 120); break;
             case Proto.E_GOBLIN_FLIP: play("flip", 0.7f, 1f); break;
             case Proto.E_SHIELD_UP: play("shield_up"); buzz(15, 90); break;
+            case Proto.E_WHIRL:  // girdap: iki savrulma sesi üst üste, yarasa kestiyse onların sesi de
+                whoosh(1f);
+                play("whoosh2", 0.8f, 0.8f);
+                if (val > 0) play("bat", 0.9f, 1.15f);
+                buzzPattern(new long[] {0, 40, 40, 60}, new int[] {0, 160, 0, 220});
+                break;
             default: break;
         }
     }

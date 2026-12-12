@@ -2730,13 +2730,93 @@ static bool gkSentHas(char type, int evCode = -1) {
   return false;
 }
 
+// Yapay telefonla tam kalibrasyon: hazır, kalkan, 8 yön (her birinden sonra geri getir ve bekle), iki daire
+static int gkCalibrate(KlMotion& m, Phone& p, std::vector<KlMotEvent>* all = nullptr) {
+  auto feed = [&](std::vector<KlMotEvent>* ev) {
+    for (auto& s : p.out) {
+      m.sample(s.first, s.second.first, s.second.second);
+      KlMotEvent e;
+      while (m.pop(e))
+        if (ev) ev->push_back(e);
+    }
+    p.out.clear();
+  };
+  int retries = 0;
+  m.startCal(true);
+  p.hold(1200, 0.03f);
+  p.toShield();
+  p.hold(900, 0.03f);
+  p.fromShield();
+  p.hold(500, 0.03f);
+  feed(all);
+  for (int d = 0; d < 8; d++)
+    for (int tries = 0; tries < 3 && m.calStep == KCS_RIGHT + d; tries++) {
+      std::vector<KlMotEvent> ev;
+      p.swing(d, p.U(7, 11), p.U(170, 260), 0.12f, 1.2f);
+      p.hold(150);
+      p.recoil(0.4f, p.U(350, 500));
+      p.hold(500, 0.03f);
+      feed(&ev);
+      for (auto& e : ev) retries += e.type == KM_CAL_RETRY;
+      if (all) all->insert(all->end(), ev.begin(), ev.end());
+    }
+  for (int c = 0; c < 2; c++)
+    for (int tries = 0; tries < 3 && m.calStep == KCS_CW + c; tries++) {
+      p.circle(c == 0, p.U(6, 9), p.U(700, 1000));
+      p.hold(300);
+      p.recoil(0.4f, 300);
+      p.hold(500, 0.03f);
+      feed(all);
+    }
+  return retries;
+}
 static void testKilicMotion() {
   group("Gölge Kılıcı: hareket tanıma (yapay telefon)");
-  int ok = 0, wrong = 0, total = 0, extra = 0, shOk = 0, shTot = 0;
+  // Kullanıcının bulduğu hata: yukarı savurup kolu geri getirmek "aşağı" sayılmamalı (önce ortaya gel)
+  {
+    Phone p(11);
+    KlMotion m;
+    m.startCal(true);
+    auto feed = [&]() {
+      for (auto& s : p.out) {
+        m.sample(s.first, s.second.first, s.second.second);
+        KlMotEvent e;
+        while (m.pop(e)) {}
+      }
+      p.out.clear();
+    };
+    p.hold(1200, 0.03f), p.toShield(), p.hold(900, 0.03f);
+    feed();
+    CHECK(m.calStep == KCS_RIGHT && m.calReturn);  // kalkandan ortaya dönmeden sağ istenmez
+    p.fromShield(), p.hold(500, 0.03f);
+    feed();
+    CHECK(m.calStep == KCS_RIGHT && !m.calReturn);
+    for (int d = 0; d < 3; d++) {  // sağ, sol, yukarı
+      p.swing(d, 9, 200, 0.1f, 1.0f);
+      p.hold(80);
+      feed();
+      CHECK(m.calStep == KCS_RIGHT + d + 1 && m.calReturn);  // savurma kaydedildi; şimdi "ortaya getir"
+      p.recoil(0.4f, 260);  // hızlı geri dönüş (ters yönde savurma gibi)
+      feed();
+      CHECK(m.calStep == KCS_RIGHT + d + 1);  // geri dönüş sıradaki yön sayılmadı
+      p.hold(400, 0.03f);
+      feed();
+      CHECK(!m.calReturn);
+    }
+    CHECK(klDot(m.cal.tpl[KD_UP], m.cal.tpl[KD_RIGHT]) < 0.5f);
+  }
+  int ok = 0, adj = 0, wrong = 0, missed = 0, total = 0, extra = 0, shOk = 0, shTot = 0, circOk = 0, circTot = 0, calOk = 0;
+  float trackErr = 0;
+  int trackN = 0;
   for (int seed = 1; seed <= 6; seed++) {
     Phone p(seed);
     KlMotion m;
-    m.startCal(true);
+    std::vector<KlMotEvent> calEv;
+    gkCalibrate(m, p, &calEv);
+    int steps = 0;
+    for (auto& e : calEv) steps += e.type == KM_CAL_STEP;
+    calOk += m.calOk() && steps == KCS_DONE;
+    if (!m.calOk()) continue;
     auto feed = [&](std::vector<KlMotEvent>* ev) {
       for (auto& s : p.out) {
         m.sample(s.first, s.second.first, s.second.second);
@@ -2746,32 +2826,22 @@ static void testKilicMotion() {
       }
       p.out.clear();
     };
-    p.hold(1200, 0.03f);
-    p.toShield();
-    p.hold(900, 0.03f);
-    p.fromShield();
-    p.hold(400, 0.03f);
-    feed(nullptr);
-    for (int d = 0; d < 4; d++) {
-      p.swing(d, p.U(7, 11), p.U(160, 260), 0.15f, 1.5f);
-      p.hold(150);
-      p.recoil(0.4f, p.U(350, 500));
-      p.hold(400);
-      feed(nullptr);
-    }
-    CHECK(m.calOk());
-    for (int k = 0; k < 24; k++) {
-      int d = (int)p.U(0, 4) % 4;
-      p.swing(d, p.U(5, 14), p.U(120, 320), 0.4f, 2.5f);
+    for (int k = 0; k < 32; k++) {
+      int d = (int)p.U(0, 8) % 8;
+      p.swing(d, p.U(6, 13), p.U(130, 300), 0.3f, 2.0f);
       p.hold(40);
       std::vector<KlMotEvent> e1;
       feed(&e1);
+      KlVec b = m.blade(), tb = mv(p.R, mv(mT(p.grip), KlVec{0, 1, 0}));
+      trackErr += acosf(fmaxf(-1.f, fminf(1.f, klDot(klNorm(b), tb)))), trackN++;
       int got = -1, n = 0;
       for (auto& e : e1)
         if (e.type == KM_SWING) n++, got = got < 0 ? e.dir : got;
       total++;
-      ok += got == d;
-      wrong += got >= 0 && got != d;
+      if (got == d) ok++;
+      else if (got < 0) missed++;
+      else if (klAdjacent((int8_t)d, (int8_t)got)) adj++;
+      else wrong++;
       extra += n > 1 ? n - 1 : 0;
       p.hold((int)p.U(40, 160));
       p.recoil(0.4f, p.U(250, 500));
@@ -2780,7 +2850,20 @@ static void testKilicMotion() {
       feed(&e2);
       for (auto& e : e2)
         if (e.type == KM_SWING && !e.weak) extra++;  // geri dönüş "weak" değilse ıska sayılabilirdi
-      if (k % 6 == 5) {
+      if (k % 8 == 3) {
+        circTot++;
+        bool cw = p.U(0, 1) < 0.5f;
+        p.circle(cw, p.U(6, 9), p.U(600, 1000));
+        p.hold(200), p.recoil(0.4f, 300), p.hold(300);
+        std::vector<KlMotEvent> e3;
+        feed(&e3);
+        for (auto& e : e3)
+          if (e.type == KM_CIRCLE) {
+            circOk += e.dir == (cw ? KD_CW : KD_CCW);
+            break;
+          }
+      }
+      if (k % 8 == 7) {
         shTot++;
         p.toShield(p.U(250, 450));
         p.hold(400, 0.1f);
@@ -2793,10 +2876,18 @@ static void testKilicMotion() {
       }
     }
   }
-  printf("    tanıma: %d/%d doğru, %d yanlış yön, %d fazladan, kalkan %d/%d\n", ok, total, wrong, extra, shOk, shTot);
-  CHECK(wrong == 0 && ok * 100 >= total * 96 && extra * 100 <= total * 3 && shOk == shTot);
+  printf("    kalibrasyon %d/6; tanıma: %d/%d doğru, %d komşu çapraz, %d yanlış, %d kaçan, %d fazladan; daire %d/%d; "
+         "kalkan %d/%d; kılıç izleme ort. %.1f°\n",
+         calOk, ok, total, adj, wrong, missed, extra, circOk, circTot, shOk, shTot, trackErr / std::max(1, trackN) * 57.3f);
+  CHECK(calOk == 6 && wrong == 0 && ok * 100 >= total * 93 && (ok + adj) * 100 >= total * 99 && extra * 100 <= total * 3);
+  CHECK(circOk == circTot && shOk == shTot && trackErr / std::max(1, trackN) < 0.17f);
 }
 
+static bool gkLastEvIs(const KlGame& g, uint8_t code) {
+  for (int i = 0; i < g.evN; i++)
+    if (g.ev[i].code == code) return true;
+  return false;
+}
 static void testKilicRules() {
   group("Gölge Kılıcı: kurallar");
   KlGame g;
@@ -2884,7 +2975,7 @@ static void testKilicRules() {
   uint8_t h0 = g.hearts;
   KlFoe* z = put(KN_SKEL, 1.3f, 0, KD_UP);
   z->speed = 1;
-  g.update(100);
+  for (int i = 0; i < 10 && z->used; i++) g.update(60);
   CHECK(g.hearts == h0 && !g.soul && g.blocks >= 1);
   for (int i = 0; i < 4; i++) {
     KlFoe* bt = put(KN_BAT, 1.3f + i * 0.01f, 0, KD_UP);
@@ -2938,15 +3029,113 @@ static void testKilicRules() {
   g.shield(true);
   uint32_t b0 = g.blocks;
   h0 = g.hearts;
-  for (int i = 0; i < 20; i++) g.update(50);
+  for (int i = 0; i < 60 && g.kn.mode == KM_WINDUP; i++) g.update(50);
   CHECK(g.kn.mode == KM_STRIKE && g.blocks == b0 + 1 && g.hearts == h0);
   // kalkan çok uzun tutulursa yorulur: sonraki saldırı geçer
   for (int i = 0; i < 10; i++) g.update(50);
   g.soul = false;  // kart seçiminden kalmış olabilir
+  for (int i = 0; i < 20 && g.kn.mode != KM_SEQ; i++) g.update(50);
   g.kn.nextAtk = g.gt;
-  for (int i = 0; i < 40; i++) g.update(50);
+  for (int i = 0; i < 80 && g.hearts == h0; i++) g.update(50);
   CHECK(g.hearts == h0 - 1);
   g.shield(false);
+
+  // çapraz hoşgörüsü: tanınan çaprazın komşusu olan ana yön, kesme ona da yeterince benziyorsa kabul
+  g.clearField();
+  g.phase = KP_PLAY;
+  g.kn = KlKnight{};
+  KlFoe* r1 = put(KN_SKEL, 2.0f, 0, KD_RIGHT);
+  int8_t cq[8] = {80, -80, 55, -55, 93, -10, 40, -90};  // sağ üst en benzer; sağa da 0,80
+  uint32_t mm = g.misses;
+  g.swing(KD_UR, false, true, cq);
+  CHECK(r1->dying && g.misses == mm);
+  KlFoe* r2 = put(KN_SKEL, 2.0f, 0, KD_RIGHT);
+  KlFoe* r3 = put(KN_SKEL, 2.1f, 0.85f, KD_UR);
+  g.swing(KD_UR, false, true, cq);  // çaprazı isteyen varsa o kesilir
+  CHECK(r3->dying && !r2->dying);
+  int8_t cw[8] = {60, -60, 60, -60, 93, -10, 40, -90};  // sağa yalnız 0,60: kabul yok
+  r3->used = false;
+  g.swing(KD_UR, false, true, cw);
+  CHECK(!r2->dying && g.misses == mm + 1);
+  g.swing(KD_UR);  // benzerlik bilinmiyorsa (eski yol) hoşgörü yok
+  CHECK(!r2->dying);
+  // daire: menzildeki bütün yarasalar; dairenin başı az önce ıska sayıldıysa geri alınır
+  g.clearField();
+  put(KN_SKEL, 8.5f, 0, KD_UP);
+  for (int i = 0; i < 4; i++) put(KN_BAT, 2.2f + i * 0.1f, -0.5f + i * 0.3f, KD_UP);
+  put(KN_SKEL, 2.4f, 0, KD_LEFT);
+  g.streak = 5, g.mult = 2;
+  mm = g.misses;
+  g.swing(KD_RIGHT);  // dairenin ilk çeyreği sağa kesme sanıldı: ıska
+  CHECK(g.misses == mm + 1 && g.mult == 1);
+  g.update(100);
+  uint32_t k0 = g.kills;
+  g.circle(KD_CW);
+  CHECK(g.kills == k0 + 4 && g.misses == mm && g.streak >= 5 && gkLastEvIs(g, KE_WHIRL));
+  // şövalye daire isterse: doğru yön adım, yanlış yön kombo baştan; düz kesme ıska sayılmaz
+  g.clearField();
+  g.kn = KlKnight{};
+  g.kn.on = true, g.kn.appear = 3, g.kn.seqN = 3, g.kn.hp = g.kn.hpMax = 3, g.kn.mode = KM_SEQ, g.kn.d = 2.3f;
+  g.kn.nextAtk = g.gt + 60000;
+  g.kn.seq[0] = KD_UP, g.kn.seq[1] = KD_CCW, g.kn.seq[2] = KD_DL;
+  g.kn.seqI = 0;
+  g.swing(KD_UP);
+  mm = g.misses;
+  g.swing(KD_LEFT);  // daire beklerken düz kesme: ıska değil
+  CHECK(g.kn.seqI == 1 && g.misses == mm);
+  g.circle(KD_CW);
+  CHECK(g.kn.seqI == 0 && g.misses == mm + 1);
+  g.swing(KD_UP), g.circle(KD_CCW), g.swing(KD_DL);
+  CHECK(g.kn.hp == 2 && g.kn.mode == KM_STAGGER);
+
+  // zorluk planı: ilk dalgalar sakin; yeni düşman ilk gelirken alan boşalır, o bitene dek başkası gelmez
+  {
+    KlGame z;
+    z.rand = [](uint32_t n) { return n ? esp_random() % n : 0; };
+    bool earlyOk = true, gob3 = true, noOrc = true, noBat = true, noDiag = true, calmGob = true;
+    for (int rep = 0; rep < 30; rep++) {
+      z.start();
+      for (uint16_t w = 1; w <= 12; w++) {
+        if (w > 1) z.wave = w - 1, z.nextWave();
+        if (z.bossWave(w)) continue;
+        bool hasGob = false;
+        for (int i = 0; i < z.spN; i++) {
+          const KlSpawn& sp = z.sp[i];
+          if (w <= 2 && (sp.type != KN_SKEL || sp.count != 1)) earlyOk = false;
+          if (sp.type == KN_GOBLIN) hasGob = true, calmGob &= w >= 8 || (sp.flags & (SP_CALM | SP_SOLO)) == (SP_CALM | SP_SOLO);
+          if (w < 6 && sp.type == KN_ORC) noOrc = false;
+          if (w < 8 && sp.type == KN_BAT) noBat = false;
+        }
+        if (w == 3 && !hasGob) gob3 = false;
+        if (w < 7 && z.diagPct()) noDiag = false;
+      }
+    }
+    CHECK(earlyOk && gob3 && noOrc && noBat && noDiag && calmGob);
+    // ilk dalga yavaş: hız çarpanı 0,72; 20. dalgada bile 1,45'i geçmez
+    z.start();
+    CHECK(fabsf(z.speedMul - 0.72f) < 0.01f);
+    z.wave = 39, z.nextWave();
+    CHECK(z.speedMul <= 1.451f);
+    // sakin gelen goblin: alanda düşman varken bekler, alan boşalınca (1 sn sonra) gelir; o bitene dek sıradaki gelmez
+    z.start();
+    for (int i = 0; i < 100; i++) z.update(20);
+    z.clearField();
+    z.spN = z.spI = 0;
+    z.spLast = z.gt;
+    z.addSpawn(100, KN_GOBLIN, 0, 1, SP_CALM | SP_SOLO);
+    z.addSpawn(100, KN_SKEL, 1);
+    KlFoe* blocker = z.newFoe(KN_SKEL);
+    blocker->d = 8, blocker->speed = 0, blocker->dir = KD_UP;
+    for (int i = 0; i < 50; i++) z.update(20);
+    CHECK(z.spI == 0);  // alan dolu: goblin beklemede
+    blocker->used = false;
+    for (int i = 0; i < 30; i++) z.update(20);
+    CHECK(z.spI == 0);  // boşaldı ama henüz 1 sn olmadı
+    for (int i = 0; i < 40; i++) z.update(20);
+    CHECK(z.spI == 1);
+    for (int i = 0; i < 100; i++) z.update(20);
+    CHECK(z.spI == 1);  // goblin yaşarken iskelet gelmez
+  }
 }
 
 static void testKilicNet() {
@@ -2995,14 +3184,25 @@ static void testKilicNet() {
   klSendState(g, KP_PLAY, KCS_DONE);
   CHECK(klHostSent.size() == 1 && klHostSent[0][3] == 'T' && klHostSent[0][23] == 1 && klHostSent[0][26] == KE_KILL &&
         klRd16(&klHostSent[0][28]) == 30);
+  // sürüm uyuşmazlığı: eski telefon uygulaması (sürüm 1) menüde uyarılır; yeni uygulamanın eski sürümlü yoklaması değil
+  {
+    uint8_t probe[7] = {'G', 'K', 1, 'H', 9, 0, KL_VER};
+    KLL->oldAppAt = 0;
+    klOnPacket(probe, 7, GK_IP + (1u << 24), 50124);
+    CHECK(KLL->oldAppAt == 0);
+    uint8_t old[6] = {'G', 'K', 1, 'H', 3, 0};
+    klOnPacket(old, 6, GK_IP + (1u << 24), 50124);
+    CHECK(KLL->oldAppAt != 0);
+    KLL->oldAppAt = 0;
+  }
   klNetClose();
   CHECK(KLL == nullptr);
 }
 
 static void testKilicUi() {
   group("Gölge Kılıcı: ekranlar ve oynanış");
-  printf("    bellek: çizici %u, oyun %u, bağlantı %u bayt (bilgisayarda; kartta işaretçiler 4 bayt)\n", (unsigned)sizeof(KlGfx),
-         (unsigned)sizeof(KlCtx), (unsigned)sizeof(KlLink));
+  printf("    bellek: çizici %u, kol %u, oyun %u, bağlantı %u bayt (bilgisayarda; kartta işaretçiler 4 bayt)\n",
+         (unsigned)sizeof(KlGfx), (unsigned)sizeof(KlArm), (unsigned)sizeof(KlCtx), (unsigned)sizeof(KlLink));
   klHostSent.clear();
   gkSeq = 0;
   gkHist.clear();
@@ -3031,15 +3231,35 @@ static void testKilicUi() {
   p.hold(900, 0.03f);
   gkFeed(p);
   CHECK(KC->m.calStep == KCS_RIGHT);
+  step(120);
+  {
+    uint8_t fl = 0;
+    for (auto& b : klHostSent)
+      if (b.size() > 14 && b[3] == 'T') fl = b[14];
+    CHECK(KC->m.calReturn && (fl & KF_CALRET));  // "ortaya getir" telefona da gider
+  }
+  step(40);
+  shot("kilic_kalibrasyon_ortaya");
   p.fromShield();
-  p.hold(400, 0.03f);
+  p.hold(500, 0.03f);
   gkFeed(p);
+  CHECK(KC->m.calStep == KCS_RIGHT && !KC->m.calReturn);
   shot("kilic_kalibrasyon_kes");
-  for (int d = 0; d < 4; d++) {
-    p.swing(d, 9, 200, 0.15f, 1.0f);
+  for (int d = 0; d < 8; d++) {
+    p.swing(d, 9, 200, 0.12f, 1.0f);
     p.hold(150);
     p.recoil(0.4f, 420);
-    p.hold(400);
+    p.hold(500, 0.03f);
+    gkFeed(p);
+    if (d == 4) shot("kilic_kalibrasyon_capraz");
+  }
+  CHECK(KC->m.calStep == KCS_CW);
+  shot("kilic_kalibrasyon_daire");
+  for (int c = 0; c < 2; c++) {
+    p.circle(c == 0, 8, 850);
+    p.hold(300);
+    p.recoil(0.4f, 300);
+    p.hold(500, 0.03f);
     gkFeed(p);
   }
   CHECK(KC->m.calOk() && !KC->m.calibrating);
@@ -3101,7 +3321,7 @@ static void testKilicUi() {
   }
   printf("    dalga 1: %u öldürme, %u ıska, %u hasar; ortalama %u piksel/kare, %u tam kare / %u\n", g.kills, g.misses,
          g.hurts, frames ? pixSum / frames : 0, fullFrames, frames);
-  CHECK(g.phase == KP_CARDS && g.kills >= 4 && g.hearts == 3 && gkSentHas('T', KE_KILL));
+  CHECK(g.phase == KP_CARDS && g.kills >= 3 && g.hearts == 3 && gkSentHas('T', KE_KILL));
   CHECK(frames && pixSum / frames < (uint32_t)(KL_SW * KL_SH / 4) && fullFrames <= 3);
   step(40);
   shot("kilic_kartlar_telefon");
@@ -3136,6 +3356,64 @@ static void testKilicUi() {
   gkSwing(p, KD_LEFT);  // ön iskelet
   step(20);
   shot("kilic_kesme");
+  // Ekrandaki kol ve kılıç: telefonun duruşunu izler (yapay telefon bir yöne tutulur)
+  {
+    KlArm& A = *KG->arm;
+    CHECK(A.on);
+    auto pose = [&](KlVec ax, float ang) {  // hazır duruştan dünya ekseni etrafında döndür ve tut
+      int n = 20;
+      for (int i = 0; i < n; i++) p.step(KlVec{ax.x * ang / (n * 0.01f), ax.y * ang / (n * 0.01f), ax.z * ang / (n * 0.01f)}, 10);
+      p.hold(300, 0.02f);
+      gkFeed(p);
+      for (int i = 0; i < 15; i++) step(20);
+    };
+    float tip0 = A.blade.y[2];
+    pose(KlVec{-1, 0, 0}, 1.1f);  // uç yukarı
+    CHECK(A.blade.y[2] < tip0 - 40);  // kılıcın ucu ekranda yukarı çıktı
+    g.fxFlame = true;
+    g.hearts = 2, g.hurts = 1;
+    step(40);
+    shot("kilic_kol_alev");
+    CHECK(A.wounds == 1 && (A.fx & KAF_FLAME) && A.glow.n);
+    p.recoil(0.4f, 300), p.hold(200);
+    pose(KlVec{0, 1, 0}, 1.0f);  // sağa
+    CHECK(A.blade.x[2] > 200);
+    g.fxFlame = false, g.soul = true;
+    g.hearts = 1, g.hurts = 3;  // iki yara, bir iz (iksirle geri gelen)
+    step(40);
+    shot("kilic_kol_ruh_yarali");
+    CHECK(A.wounds == 2 && A.scars == 1 && A.woundOn[0] && A.woundOn[1] && A.woundOn[3]);
+    p.recoil(0.4f, 300), p.hold(200);
+    gkFeed(p);
+    g.soul = false, g.fxTime = true;
+    g.hearts = 3, g.hurts = 0;
+    // savururken iz: kesmenin ortasında
+    p.swing(KD_DL, 10, 240, 0.05f, 0);
+    gkFeed(p);
+    step(20);
+    shot("kilic_kol_iz_zaman");
+    CHECK(A.trailN >= 2);
+    p.recoil(0.4f, 300), p.hold(300);
+    gkFeed(p);
+    g.fxTime = false, g.fxBlood = true;
+    step(200);
+    shot("kilic_kol_kan");
+    g.fxBlood = false, g.fxPotion = true;
+    pose(KlVec{1, 0, 0}, 0.6f);  // aşağı
+    shot("kilic_kol_iksir");
+    g.fxPotion = false;
+    p.recoil(0.4f, 300), p.hold(300);
+    gkFeed(p);
+    // çapraz oklar
+    g.clearField();
+    put(KN_SKEL, 2.4f, 0.0f, KD_UR);
+    put(KN_GOBLIN, 3.6f, -0.85f, KD_DL);
+    put(KN_SKEL, 4.4f, 0.85f, KD_UL);
+    put(KN_ORC, 5.6f, -0.3f, KD_DR);
+    KG->full = true;
+    step(40);
+    shot("kilic_capraz");
+  }
   // şövalye
   g.clearField();
   g.wave = 4;
@@ -3148,6 +3426,19 @@ static void testKilicUi() {
   g.newSeq();
   step(40);
   shot("kilic_sovalye");
+  {  // ileri gelişlerde çapraz ve daire kombosu (yalnız görüntü)
+    int8_t keep[10];
+    memcpy(keep, g.kn.seq, sizeof keep);
+    uint8_t kn0 = g.kn.seqN;
+    g.kn.seqN = 5;
+    int8_t sq[5] = {KD_UR, KD_LEFT, KD_CW, KD_DL, KD_CCW};
+    memcpy(g.kn.seq, sq, 5);
+    step(40);
+    shot("kilic_sovalye_daire");
+    memcpy(g.kn.seq, keep, sizeof keep);
+    g.kn.seqN = kn0;
+    step(20);
+  }
   gkSwing(p, g.kn.seq[0]);
   CHECK(g.kn.seqI == 1);  // kolu geri getirmek (yavaş ters dönüş) komboyu ilerletmez
   g.kn.nextAtk = g.gt;

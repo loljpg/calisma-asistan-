@@ -2,6 +2,9 @@
 // Gölge Kılıcı · oyun kuralları (çizimden bağımsız; bilgisayarda botla sınanır).
 // Dünya: göz yüksekliği 1, zemin 0. Düşman uzaklığı d (metre gibi): 9'dan gelir, KL_REACH'e varınca vurur.
 // Kesme menzili KL_CUT_D. Oyun saati gt yalnız oyun sürerken ilerler (duraklama ve kart seçimi donar).
+// Zorluk yavaş yavaş artar: ilk dalgalar yalnız iskelet; goblin, ork ve yarasa ilk kez gelirken alan sakinleşir
+// (önce boşalır, o düşman bitene dek başkası gelmez). Çapraz oklar 7. dalgadan, daireler şövalyenin üçüncü
+// gelişinden sonra katılır.
 #include <math.h>
 #include <string.h>
 #include "kl_proto.h"
@@ -36,10 +39,12 @@ struct KlKnight {
   bool blocked;  // son saldırı engellendi
 };
 
+enum : uint8_t { SP_CALM = 1, SP_SOLO = 2 };  // alan boşalınca gelir; o bitene dek başkası gelmez
 struct KlSpawn {
-  uint32_t at;
+  uint16_t delay;  // öncekinin gelişinden (ya da yalnız gelen düşmanın bitişinden) sonra
   uint8_t type, count;
   int8_t lane;
+  uint8_t flags;
 };
 
 struct KlEv {
@@ -53,7 +58,7 @@ struct KlFx {
   uint32_t slashAt;
   int8_t slashDir;
   float slashD, slashX, slashY;  // dünyada nerede
-  uint32_t hurtAt, blockAt, comboAt, missAt;
+  uint32_t hurtAt, blockAt, comboAt, missAt, whirlAt;
   uint8_t comboVal;
   bool soulBlock;
 };
@@ -71,6 +76,12 @@ struct KlGame {
   KlKnight kn{};
   KlSpawn sp[KL_MAXSPAWN];
   int spN = 0, spI = 0;
+  uint32_t spLast = 0, quietSince = 0;
+  bool soloWait = false;  // yalnız gelen (ve sürüsü) bitene dek sıradaki gelmez
+  // ıskayı geri alma: dairenin başı bir düz kesme sayılıp ıska olduysa daire bitince geri alınır
+  uint16_t missStreak = 0;
+  uint8_t missMult = 1, missSeqI = 0;
+  bool missUndo = false;
   float speedMul = 1;
   uint32_t readyUntil = 0;
   // Güçlendirmeler
@@ -166,58 +177,89 @@ struct KlGame {
   void nextWave() {
     wave++;
     waveScore = 0;
-    speedMul = fminf(0.85f + 0.05f * (wave - 1), 1.7f);  // ilk dalgalar yavaş, sonra hızlanır
+    speedMul = fminf(0.72f + 0.03f * (wave - 1), 1.45f);  // ilk dalgalar sakin, sonra yavaş yavaş hızlanır
     planWave();
     phase = KP_READY;
     readyUntil = gt + 1800;
     event(bossWave(wave) ? KE_BOSS : KE_WAVE, (uint8_t)wave);
   }
-  void addSpawn(uint32_t at, uint8_t type, int8_t lane, uint8_t count = 1) {
-    if (spN < KL_MAXSPAWN) sp[spN++] = KlSpawn{at, type, count, lane};
+  void addSpawn(uint32_t delay, uint8_t type, int8_t lane, uint8_t count = 1, uint8_t flags = 0) {
+    if (spN < KL_MAXSPAWN) sp[spN++] = KlSpawn{(uint16_t)delay, type, count, lane, flags};
   }
+  // Sakin geliş: a. dalgaya dek hep, b'ye dek azalan olasılıkla (zorluk sıçramasın)
+  bool calm(uint16_t a, uint16_t b) { return wave < a || (wave < b && R(100) < 100u * (b - wave) / (b - a + 1)); }
+  // Çapraz ok olasılığı (yüzde): 7. dalgadan sonra azar azar
+  uint32_t diagPct() const { return wave >= 7 ? (uint32_t)fminf(8 + 3 * (wave - 7), 35) : 0; }
   void planWave() {
     spN = spI = 0;
-    uint32_t t0 = gt + 1800;
+    spLast = gt + 1800;
+    soloWait = false;
     if (bossWave(wave)) {
       kn = KlKnight{};
       kn.on = true;
       kn.appear = (uint8_t)(wave / 5);
-      kn.hp = kn.hpMax = (uint8_t)(3 + (kn.appear - 1) / 2);
-      kn.seqN = (uint8_t)fminf(3 + kn.appear - 1, 9);
-      kn.windup = (uint32_t)fmaxf(560, 980 - 70.0f * (kn.appear - 1));
+      kn.hp = kn.hpMax = (uint8_t)fminf(2 + kn.appear / 2, 6);  // 2, 3, 3, 4, 4, ...
+      kn.seqN = (uint8_t)fminf(3 + kn.appear / 2, 8);          // 3, 4, 4, 5, 5, ...
+      kn.windup = (uint32_t)fmaxf(620, 1150 - 90.0f * (kn.appear - 1));
       kn.d = KL_SPAWN_D;
       kn.mode = KM_WALK;
-      kn.modeAt = t0;
-      for (int i = 0; i < extraFoes; i++) addSpawn(t0 + 600 * i, KN_SKEL, (int8_t)((int)R(3) - 1));
+      kn.modeAt = spLast;
+      for (int i = 0; i < extraFoes; i++) addSpawn(i ? 2500 : 4000, KN_SKEL, (int8_t)((int)R(3) - 1));
       extraFoes = 0;
       return;
     }
-    int n = 3 + wave + wave / 3 + extraFoes;
-    if (n > 26) n = 26;
+    int n = 3 + (2 * wave) / 3 + wave / 5 + extraFoes;
+    if (n > 22) n = 22;
     extraFoes = 0;
-    uint32_t gap = (uint32_t)fmaxf(520, 1500 - 70.0f * (wave - 1)), t = t0;
-    bool bats = false;
-    for (int i = 0; i < n;) {
-      // tür seçimi: dalga ilerledikçe yenileri katılır
-      uint32_t wS = 100, wG = wave >= 2 ? 30 + 6 * wave : 0, wO = wave >= 3 ? 18 + 4 * wave : 0;
-      uint32_t wB = (wave >= 4 && !bats) ? 35 : 0, wC = wave >= 2 ? 30 : 0;  // C: iskelet kalabalığı
+    uint32_t gap = (uint32_t)fmaxf(700, 2000 - 60.0f * (wave - 1));
+    bool bats = false, gob = false;
+    int8_t lastLane = 0;
+    for (int i = 0; i < n && spN < KL_MAXSPAWN - 3;) {
+      // Türler: 1-2 yalnız iskelet; 3 goblin; 4 iskelet ikilisi; 6 ork; 8 yarasa sürüsü
+      uint32_t wS = 100, wG = wave >= 3 ? 14 + 4 * wave : 0, wO = wave >= 6 ? 10 + 3 * wave : 0;
+      uint32_t wB = (wave >= 8 && !bats) ? 28 : 0, wC = wave >= 4 ? 10 + 2 * wave : 0;
       uint32_t r = R(wS + wG + wO + wB + wC);
+      if (wave == 3 && !gob && i == n / 2) r = wS;  // 3. dalgada bir goblin kesin (tanışma)
       int8_t lane = (int8_t)((int)R(3) - 1);
-      if (r < wS) addSpawn(t, KN_SKEL, lane), i++;
-      else if ((r -= wS) < wG) addSpawn(t, KN_GOBLIN, lane), i++;
-      else if ((r -= wG) < wO) addSpawn(t, KN_ORC, lane), i++;
-      else if ((r -= wO) < wB) {
-        uint8_t c = (uint8_t)(3 + wave / 4);
-        if (c > 6) c = 6;
-        addSpawn(t, KN_BAT, 0, c);
+      if (lane == lastLane && R(2)) lane = (int8_t)((int)R(3) - 1);  // aynı şeritte üst üste az
+      lastLane = lane;
+      uint32_t dly = i ? gap - R(gap / 4) : 400;
+      if (r < wS) {
+        addSpawn(dly, KN_SKEL, lane), i++;
+      } else if ((r -= wS) < wG) {  // goblin: 8. dalgaya dek hep tek başına, sonra azalarak (15'te hiç)
+        addSpawn(dly, KN_GOBLIN, lane, 1, calm(8, 15) ? SP_CALM | SP_SOLO : 0), i++;
+        gob = true;
+      } else if ((r -= wG) < wO) {  // ork: 8'e dek tek başına, 13'te hiç
+        addSpawn(dly, KN_ORC, lane, 1, calm(8, 13) ? SP_CALM | SP_SOLO : 0), i++;
+      } else if ((r -= wO) < wB) {  // yarasa sürüsü: 10'a dek alan boşken, 15'te hiç
+        uint8_t c = (uint8_t)fminf(3 + (wave - 8) / 3, 6);
+        addSpawn(dly, KN_BAT, 0, c, calm(10, 15) ? SP_CALM | SP_SOLO : 0);
         bats = true;
         i += 2;
-      } else {  // kalabalık: aynı anda 2-3 iskelet, ayrı şeritlerde
-        int c = 2 + (int)R(2);
-        for (int k = 0; k < c && i < n; k++, i++) addSpawn(t + 120 * k, KN_SKEL, (int8_t)(k - 1));
-        t += gap / 2;
+      } else {  // kalabalık: 2 (9. dalgadan sonra 2-3) iskelet ayrı şeritlerde
+        int c = wave >= 9 ? 2 + (int)R(2) : 2;
+        for (int k = 0; k < c && i < n; k++, i++) addSpawn(k ? 260 : dly, KN_SKEL, (int8_t)(k - 1));
       }
-      t += gap - (uint32_t)R(gap / 3);
+    }
+    if (wave == 3 && !gob) addSpawn(gap, KN_GOBLIN, 0, 1, SP_CALM | SP_SOLO);
+  }
+  // Sıradaki gelişler: zamanı gelince; sakin olanlar alan boşalıp biraz durulunca; yalnız gelen bitene dek bekleme
+  void spawnTick() {
+    while (spI < spN) {
+      if (soloWait) {
+        if (alive()) return;
+        soloWait = false;
+        spLast = gt;
+      }
+      const KlSpawn& s = sp[spI];
+      uint32_t dly = s.delay;
+      if (spI && (sp[spI - 1].flags & SP_SOLO) && dly < 1300) dly = 1300;  // yalnızın ardından nefes
+      if ((int32_t)(gt - (spLast + dly)) < 0) return;
+      if ((s.flags & SP_CALM) && (alive() || gt - quietSince < 1000)) return;
+      spawn(s);
+      spLast = gt;
+      spI++;
+      soloWait = s.flags & SP_SOLO;
     }
   }
   KlFoe* newFoe(uint8_t type) {
@@ -234,6 +276,7 @@ struct KlGame {
     return nullptr;
   }
   int8_t randDir() { return (int8_t)R(4); }
+  int8_t foeDir() { return R(100) < diagPct() ? (int8_t)(KD_UR + R(4)) : randDir(); }
   void spawn(const KlSpawn& s) {
     for (int k = 0; k < s.count; k++) {
       KlFoe* f = newFoe(s.type);
@@ -241,14 +284,14 @@ struct KlGame {
       f->lane = s.lane;
       f->x = s.lane * 0.85f;
       f->d = KL_SPAWN_D;
-      f->dir = randDir();
+      f->dir = foeDir();
       switch (s.type) {
         case KN_SKEL: f->speed = 1.25f; break;
-        case KN_GOBLIN: f->speed = 2.0f, f->ph = (float)R(628) / 100.0f; break;
+        case KN_GOBLIN: f->speed = 1.75f, f->ph = (float)R(628) / 100.0f; break;
         case KN_ORC:
           f->speed = 0.78f;
           f->shieldUp = true;
-          while (f->dir == KD_DOWN) f->dir = randDir();  // kalkan düşünce istenecek yön
+          while (f->dir == KD_DOWN) f->dir = foeDir();  // kalkan düşünce istenecek yön
           break;
         case KN_BAT:  // sürü: yukarıdan dalar, hepsi yukarı kesmeyle
           f->speed = 2.3f;
@@ -285,22 +328,35 @@ struct KlGame {
   // back: hareket tanıma "kolu geri getirmek olabilir" dedi: bir şeye değmezse ıska sayılmaz.
   // Şövalye kombo beklerken sıradaki yön ona gider; değilse menzildeki düşmanlara bakılır.
   // quick: geri dönüş işaretliyse bile hızlıydı (bilerek). Şövalye komboyu yalnız bilerek yapılan kesme ilerletir.
-  void swing(int8_t d, bool back = false, bool quick = true) {
+  // cosq: hareket tanımanın 8 yöne benzerlikleri (×100). Ana yönle komşu çapraz 45°: istenen yön, tanınan yönün
+  // komşusuysa ve kesme ona da yeterince benziyorsa (ve tanınan yönü isteyen biri yoksa) kabul edilir.
+  bool lenient(int8_t want, int8_t got, const int8_t* cosq) const {
+    return cosq && want >= 0 && want < KL_NLIN && got < KL_NLIN && klAdjacent(want, got) && cosq[want] >= 72;
+  }
+  void swing(int8_t d, bool back = false, bool quick = true, const int8_t* cosq = nullptr) {
     if (phase != KP_PLAY || d < 0) return;
     bool knSeq = kn.on && kn.mode == KM_SEQ;
-    if (knSeq && kn.seq[kn.seqI] == d && (!back || quick)) {
-      knightStep(d);
+    int8_t kd = knSeq ? kn.seq[kn.seqI] : (int8_t)-1;
+    if (knSeq && (kd == d || lenient(kd, d, cosq)) && (!back || quick)) {
+      knightStep(kd);
       return;
     }
-    KlFoe* best = nullptr;
-    bool any = knSeq;
+    KlFoe *best = nullptr, *near = nullptr;
+    bool any = knSeq && kd < KL_NLIN, exactWanted = false;  // şövalye daire beklerken düz kesme ıska değil
     for (auto& f : foe)
       if (inRange(f)) {
         any = true;
-        if (need(f) == d && (!best || f.d < best->d)) best = &f;
+        int8_t nd = need(f);
+        if (nd == d) {
+          exactWanted = true;
+          if (!best || f.d < best->d) best = &f;
+        } else if (lenient(nd, d, cosq) && (!near || f.d < near->d))
+          near = &f;
       }
+    if (!best && !exactWanted) best = near;
     if (best) {
-      hit(*best, d);
+      int8_t hd = need(*best);
+      hit(*best, hd);
       if (fxFlame) {  // alevli kılıç: yanındaki bir düşman daha
         KlFoe* two = nullptr;
         float bd = 99;
@@ -314,10 +370,41 @@ struct KlGame {
       return;
     }
     if (any && !back) {
+      missStreak = streak, missMult = mult, missSeqI = knSeq ? kn.seqI : 0;
+      missUndo = true;
       misses++;
       fx.missAt = gt;
       breakStreak();
       if (knSeq) kn.seqI = 0;  // kombo baştan
+      event(KE_MISS);
+    }
+  }
+  // Daire (girdap): şövalye daire bekliyorsa kombo adımı; menzildeki bütün yarasaları biçer.
+  // Dairenin başı düz kesme sanılıp ıska olduysa (az önce) o ıska geri alınır.
+  void circle(int8_t d) {
+    if (phase != KP_PLAY || (d != KD_CW && d != KD_CCW)) return;
+    if (missUndo && gt - fx.missAt < 800) {
+      misses--;
+      streak = missStreak, mult = missMult;
+      if (kn.on && kn.mode == KM_SEQ) kn.seqI = missSeqI;
+      fx.missAt = 0;
+    }
+    missUndo = false;
+    bool knSeq = kn.on && kn.mode == KM_SEQ;
+    if (knSeq && kn.seq[kn.seqI] == d) {
+      knightStep(d);
+      return;
+    }
+    int n = 0;
+    for (auto& f : foe)
+      if (inRange(f) && f.type == KN_BAT) hit(f, KD_UP), n++;
+    fx.whirlAt = gt;
+    event(KE_WHIRL, (uint8_t)n);
+    if (!n && knSeq && kn.seq[kn.seqI] >= KL_NLIN) {  // şövalye öbür yöne daire istiyordu
+      misses++;
+      fx.missAt = gt;
+      breakStreak();
+      kn.seqI = 0;
       event(KE_MISS);
     }
   }
@@ -346,10 +433,18 @@ struct KlGame {
   }
 
   // ---- Şövalye ----
+  // Şövalye kombosu: ilk gelişte 4 ana yön; ikinciden çaprazlar; üçüncüden bir daire de olabilir
+  int8_t knDir() { return kn.appear >= 2 && R(100) < 30 ? (int8_t)(KD_UR + R(4)) : randDir(); }
   void newSeq() {
+    bool circ = false;
     for (int i = 0; i < kn.seqN; i++) {
-      kn.seq[i] = randDir();
-      if (i && kn.seq[i] == kn.seq[i - 1] && R(2)) kn.seq[i] = randDir();  // tekrar az olsun
+      if (kn.appear >= 3 && !circ && i && R(100) < 30) {
+        kn.seq[i] = R(2) ? KD_CW : KD_CCW;
+        circ = true;
+        continue;
+      }
+      kn.seq[i] = knDir();
+      if (i && kn.seq[i] == kn.seq[i - 1] && R(3)) kn.seq[i] = knDir();  // tekrar az olsun
     }
     kn.seqI = 0;
   }
@@ -407,7 +502,7 @@ struct KlGame {
           kn.d = 2.3f;
           newSeq();
           knMode(KM_SEQ);
-          kn.nextAtk = gt + 2400 + R(1400);
+          kn.nextAtk = gt + 3400 + R(1600);  // ilk saldırıdan önce kombo için zaman
         }
         break;
       case KM_SEQ:
@@ -432,14 +527,14 @@ struct KlGame {
       case KM_STRIKE:
         if (gt - kn.modeAt >= 420) {
           knMode(KM_SEQ);
-          kn.nextAtk = gt + 2600 + R(1600) - 120 * (kn.appear - 1);
+          kn.nextAtk = gt + (uint32_t)fmaxf(2200, 3600 + R(1600) - 150.0f * (kn.appear - 1));
         }
         break;
       case KM_STAGGER:
         if (gt - kn.modeAt >= 800) {
           newSeq();
           knMode(KM_SEQ);
-          kn.nextAtk = gt + 1600 + R(1000);  // toparlanınca hemen saldırabilir
+          kn.nextAtk = gt + 2400 + R(1200);  // toparlanınca saldırabilir
         }
         break;
       case KM_DOWN:
@@ -458,7 +553,8 @@ struct KlGame {
       if (gt >= readyUntil) phase = KP_PLAY;
       return;
     }
-    while (spI < spN && gt >= sp[spI].at) spawn(sp[spI++]);
+    if (alive()) quietSince = gt;
+    spawnTick();
     for (auto& f : foe) {
       if (!f.used) continue;
       if (f.dying) {
@@ -475,7 +571,7 @@ struct KlGame {
           f.flipped = true;
           f.flipAt = gt;
           int8_t o = f.dir;
-          while (f.dir == o) f.dir = randDir();
+          while (f.dir == o) f.dir = foeDir();
           event(KE_GOBLIN_FLIP);
         }
       } else if (f.type == KN_BAT) {
