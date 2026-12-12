@@ -38,6 +38,17 @@ static void homeDrawStatus() {
   drawIcon(I_HEADPHONES, x, 4, 16, plBtConnected() ? C_ACC : C_TEXT3, C_BG);
 #endif
   x = deskDrawActs(x);  // arka planda süren işler (sistem alanı)
+#ifndef DX_MUSIC
+  uint32_t kb = klBestScore();  // Gölge Kılıcı rekoru: kılıç ve sayı
+  if (kb) {
+    String s = String(kb);
+    int w = textW(s, F_XS), left = x - 8 - w - 18;
+    if (left > textW(d, F_SM) + 22) {
+      drawIcon(I_SWORD, left, 5, 15, rgbn(220, 180, 70), C_BG);
+      text(s, x - 8, 13, F_XS, C_TEXT2, C_BG, MR_DATUM);
+    }
+  }
+#endif
 }
 
 static void homeDrawClock() {

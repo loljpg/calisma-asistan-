@@ -1,3 +1,4 @@
+#include <array>
 #include <set>
 // DAXEN VANE · birim testleri (bilgisayarda, gerçek yazılım koduyla).
 // ./run.sh test bunları AddressSanitizer ve UndefinedBehaviorSanitizer ile derleyip çalıştırır.
@@ -2663,6 +2664,576 @@ static void testClock() {
   homeShow();
 }
 
+// ---------------------------------------------------------------------------
+// Gölge Kılıcı: hareket tanıma (yapay telefon), kurallar, bağlantı paketleri, ekranlar
+// ---------------------------------------------------------------------------
+#include "../kilic/sim.h"
+static uint16_t gkSeq = 0;
+static const uint32_t GK_IP = 0x2A01A8C0;  // 192.168.1.42
+static void gkHello(uint32_t ip = GK_IP, uint16_t port = 50123) {
+  uint8_t b[6] = {'G', 'K', KL_VER, 'H', 1, 0};
+  klOnPacket(b, 6, ip, port);
+}
+// Telefonun bir örneği: her pakette son 3 örnek (en yeni önde), kayıpları sonraki doldurur
+static std::vector<std::array<int16_t, 7>> gkHist;
+static void gkPacket(uint32_t t, KlVec w, KlVec a, bool drop = false) {
+  std::array<int16_t, 7> s = {(int16_t)(gkSeq++), (int16_t)(int)lroundf(w.x * 1000), (int16_t)(int)lroundf(w.y * 1000),
+                              (int16_t)(int)lroundf(w.z * 1000), (int16_t)(int)lroundf(a.x * 1000),
+                              (int16_t)(int)lroundf(a.y * 1000), (int16_t)(int)lroundf(a.z * 1000)};
+  gkHist.insert(gkHist.begin(), s);
+  static std::vector<uint32_t> times;
+  times.insert(times.begin(), t);
+  if (gkHist.size() > 3) gkHist.pop_back(), times.pop_back();
+  if (drop) return;
+  uint8_t b[64] = {'G', 'K', KL_VER, 'S', (uint8_t)gkHist.size()};
+  for (size_t i = 0; i < gkHist.size(); i++) {
+    uint8_t* o = b + 5 + i * 16;
+    klWr16(o, (uint16_t)gkHist[i][0]);
+    klWr16(o + 2, (uint16_t)times[i]);
+    for (int k = 0; k < 6; k++) klWr16(o + 4 + 2 * k, (uint16_t)gkHist[i][1 + k]);
+  }
+  klOnPacket(b, 5 + gkHist.size() * 16, GK_IP, 50123);
+}
+// Yapay telefonun ürettiklerini parça parça yolla; arada oyun döner (halka taşmasın)
+static void gkFeed(Phone& p, int dropEvery = 0) {
+  int n = 0;
+  for (auto& s : p.out) {
+    gkPacket(s.first, s.second.first, s.second.second, dropEvery && (n % dropEvery == dropEvery - 1));
+    if (++n % 30 == 0) step(20);
+  }
+  p.out.clear();
+  step(20);
+}
+static void gkSwing(Phone& p, int8_t d) {
+  p.swing(d, p.U(8, 11), p.U(170, 230), 0.15f, 1.0f);
+  p.hold(60);
+  p.recoil(0.4f, 360);
+  p.hold(150);
+  gkFeed(p);
+}
+static KlFoe* gkTarget(KlGame& g) {
+  KlFoe* t = nullptr;
+  for (auto& f : g.foe)
+    if (g.inRange(f) && (!t || f.d < t->d)) t = &f;
+  return t;
+}
+static bool gkSentHas(char type, int evCode = -1) {
+  for (auto& b : klHostSent) {
+    if (b.size() < 4 || b[3] != (uint8_t)type) continue;
+    if (evCode < 0) return true;
+    // 'T': olaylar sonda (4 + 1+1+4+1+2+1+1+4+1+3 = 23. bayt sayı)
+    if (b.size() < 24) continue;
+    int n = b[23];
+    for (int k = 0; k < n; k++)
+      if (b[24 + k * 6 + 2] == evCode) return true;
+  }
+  return false;
+}
+
+static void testKilicMotion() {
+  group("Gölge Kılıcı: hareket tanıma (yapay telefon)");
+  int ok = 0, wrong = 0, total = 0, extra = 0, shOk = 0, shTot = 0;
+  for (int seed = 1; seed <= 6; seed++) {
+    Phone p(seed);
+    KlMotion m;
+    m.startCal(true);
+    auto feed = [&](std::vector<KlMotEvent>* ev) {
+      for (auto& s : p.out) {
+        m.sample(s.first, s.second.first, s.second.second);
+        KlMotEvent e;
+        while (m.pop(e))
+          if (ev) ev->push_back(e);
+      }
+      p.out.clear();
+    };
+    p.hold(1200, 0.03f);
+    p.toShield();
+    p.hold(900, 0.03f);
+    p.fromShield();
+    p.hold(400, 0.03f);
+    feed(nullptr);
+    for (int d = 0; d < 4; d++) {
+      p.swing(d, p.U(7, 11), p.U(160, 260), 0.15f, 1.5f);
+      p.hold(150);
+      p.recoil(0.4f, p.U(350, 500));
+      p.hold(400);
+      feed(nullptr);
+    }
+    CHECK(m.calOk());
+    for (int k = 0; k < 24; k++) {
+      int d = (int)p.U(0, 4) % 4;
+      p.swing(d, p.U(5, 14), p.U(120, 320), 0.4f, 2.5f);
+      p.hold(40);
+      std::vector<KlMotEvent> e1;
+      feed(&e1);
+      int got = -1, n = 0;
+      for (auto& e : e1)
+        if (e.type == KM_SWING) n++, got = got < 0 ? e.dir : got;
+      total++;
+      ok += got == d;
+      wrong += got >= 0 && got != d;
+      extra += n > 1 ? n - 1 : 0;
+      p.hold((int)p.U(40, 160));
+      p.recoil(0.4f, p.U(250, 500));
+      p.hold((int)p.U(100, 400), 0.15f);
+      std::vector<KlMotEvent> e2;
+      feed(&e2);
+      for (auto& e : e2)
+        if (e.type == KM_SWING && !e.weak) extra++;  // geri dönüş "weak" değilse ıska sayılabilirdi
+      if (k % 6 == 5) {
+        shTot++;
+        p.toShield(p.U(250, 450));
+        p.hold(400, 0.1f);
+        std::vector<KlMotEvent> e3;
+        feed(&e3);
+        for (auto& e : e3) shOk += e.type == KM_SHIELD_ON;
+        p.fromShield(p.U(250, 450));
+        p.hold(200);
+        feed(nullptr);
+      }
+    }
+  }
+  printf("    tanıma: %d/%d doğru, %d yanlış yön, %d fazladan, kalkan %d/%d\n", ok, total, wrong, extra, shOk, shTot);
+  CHECK(wrong == 0 && ok * 100 >= total * 96 && extra * 100 <= total * 3 && shOk == shTot);
+}
+
+static void testKilicRules() {
+  group("Gölge Kılıcı: kurallar");
+  KlGame g;
+  g.rand = [](uint32_t n) { return n ? esp_random() % n : 0; };
+  g.start();
+  CHECK(g.phase == KP_READY && g.wave == 1 && g.hearts == 3);
+  for (int i = 0; i < 100; i++) g.update(20);
+  CHECK(g.phase == KP_PLAY);
+  auto put = [&](uint8_t type, float d, float x, int8_t dir) {
+    KlFoe* f = g.newFoe(type);
+    f->d = d, f->x = x, f->dir = dir, f->speed = 0;
+    if (type == KN_ORC) f->shieldUp = true;
+    return f;
+  };
+  g.clearField();
+  g.spN = g.spI = 0;
+  // menzil dışı: savurma hiçbir şey yapmaz (ıska da değil)
+  KlFoe* s1 = put(KN_SKEL, 5.0f, 0, KD_RIGHT);
+  g.swing(KD_LEFT);
+  CHECK(g.misses == 0 && !s1->dying);
+  s1->d = 2.0f;
+  g.swing(KD_LEFT);  // yanlış yön: ıska, kombo sıfır
+  CHECK(g.misses == 1 && !s1->dying);
+  g.swing(KD_RIGHT, true);  // doğru yön (geri dönüş işaretli olsa da) keser
+  CHECK(s1->dying && g.kills == 1 && g.score == 10);
+  // ork: önce aşağı, sonra kendi oku
+  KlFoe* o = put(KN_ORC, 2.2f, 0, KD_LEFT);
+  g.swing(KD_LEFT);
+  CHECK(!o->dying && g.misses == 2);
+  g.swing(KD_DOWN);
+  CHECK(!o->shieldUp && !o->dying);
+  g.swing(KD_LEFT);
+  CHECK(o->dying);
+  // geri dönüş işaretli yanlış savurma ıska sayılmaz
+  KlFoe* s2 = put(KN_SKEL, 2.0f, 0, KD_UP);
+  uint32_t m0 = g.misses;
+  g.swing(KD_DOWN, true);
+  CHECK(g.misses == m0 && !s2->dying);
+  g.swing(KD_UP);
+  // kombo: 4 kesmede x2, 10'da x3, 18'de x5
+  g.streak = 0, g.mult = 1;
+  for (int i = 0; i < 18; i++) {
+    KlFoe* f = put(KN_SKEL, 2.0f, 0, KD_RIGHT);
+    g.swing(KD_RIGHT);
+    f->used = false;
+    if (i == 3) CHECK(g.mult == 2);
+    if (i == 9) CHECK(g.mult == 3);
+  }
+  CHECK(g.mult == 5);
+  // alevli kılıç: yan yana iki düşman
+  g.fxFlame = true;
+  KlFoe* a = put(KN_SKEL, 2.1f, -0.85f, KD_UP);
+  KlFoe* b = put(KN_SKEL, 2.2f, 0, KD_LEFT);
+  g.swing(KD_UP);
+  CHECK(a->dying && b->dying);
+  CHECK(g.shieldMax() == 900);
+  g.fxFlame = false;
+  // kan bağı: ıskada bir kademe; en çok x3
+  g.fxBlood = true;
+  g.streak = 20, g.mult = g.multFor(20);
+  CHECK(g.mult == 3);
+  put(KN_SKEL, 2.0f, 0, KD_UP);
+  g.swing(KD_DOWN);
+  CHECK(g.mult == 2);
+  g.fxBlood = false;
+  // zaman büyüsü: skor yarı; iksir: çarpan yok
+  g.clearField();
+  g.streak = 12, g.mult = 3;
+  uint32_t sc0 = g.score;
+  g.fxTime = true;
+  put(KN_SKEL, 2.0f, 0, KD_UP);
+  g.swing(KD_UP);
+  CHECK(g.score - sc0 == 15);  // 10 × 3 / 2
+  g.fxTime = false;
+  g.fxPotion = true;
+  sc0 = g.score;
+  put(KN_GOBLIN, 2.0f, 0, KD_DOWN);
+  g.swing(KD_DOWN);
+  CHECK(g.score - sc0 == 15 && g.effMult() == 1);
+  g.fxPotion = false;
+  // ruh kalkanı: hasarı engeller; yarasa sürüsü ulaşınca tek hasar (uzaktaki bekçi dalgayı açık tutar)
+  g.clearField();
+  put(KN_SKEL, 8.5f, 0, KD_UP);
+  g.soul = true;
+  uint8_t h0 = g.hearts;
+  KlFoe* z = put(KN_SKEL, 1.3f, 0, KD_UP);
+  z->speed = 1;
+  g.update(100);
+  CHECK(g.hearts == h0 && !g.soul && g.blocks >= 1);
+  for (int i = 0; i < 4; i++) {
+    KlFoe* bt = put(KN_BAT, 1.3f + i * 0.01f, 0, KD_UP);
+    bt->speed = 2;
+  }
+  g.update(60);
+  CHECK(g.hearts == h0 - 1);
+  // goblin: menzile girerken ok değişir
+  g.clearField();
+  put(KN_SKEL, 8.5f, 0, KD_UP);
+  KlFoe* gb = put(KN_GOBLIN, 3.05f, 0, KD_RIGHT);
+  gb->speed = 2.0f;
+  g.update(50);
+  CHECK(gb->flipped && gb->dir != KD_RIGHT);
+  // kartlar: üç farklı; iksir yalnız eksik kalpte; seçim sonraki dalgayı başlatır
+  g.clearField();
+  g.hearts = 3;
+  g.waveDone();
+  CHECK(g.phase == KP_CARDS && g.offer[0] != g.offer[1] && g.offer[1] != g.offer[2] && g.offer[0] != g.offer[2]);
+  bool potion = false;
+  for (int i = 0; i < 3; i++) potion |= g.offer[i] == KK_POTION;
+  CHECK(!potion);
+  uint16_t w0 = g.wave;
+  CHECK(!g.pick((uint8_t)(g.offerId + 1), 0));  // eski teklif
+  int soulIdx = -1;
+  for (int i = 0; i < 3; i++)
+    if (g.offer[i] == KK_SOUL) soulIdx = i;
+  CHECK(g.pick(g.offerId, (uint8_t)(soulIdx >= 0 ? soulIdx : 0)) && g.wave == w0 + 1 && g.phase == KP_READY);
+  // şövalye: yanlış savurma komboyu baştan alır; kılıç kalkınca kalkan engeller
+  g.clearField();
+  g.wave = 4;
+  g.nextWave();
+  CHECK(g.bossWave(g.wave) && g.kn.on && g.kn.seqN == 3);
+  g.phase = KP_PLAY;
+  g.kn.d = 2.31f;
+  g.kn.modeAt = 0;
+  for (int i = 0; i < 50 && g.kn.mode != KM_SEQ; i++) g.update(40);
+  CHECK(g.kn.mode == KM_SEQ);
+  g.kn.nextAtk = g.gt + 100000;
+  g.swing(g.kn.seq[0]);
+  CHECK(g.kn.seqI == 1);
+  g.swing((int8_t)((g.kn.seq[1] + 1) % 4));
+  CHECK(g.kn.seqI == 0);
+  for (int i = 0; i < g.kn.seqN; i++) g.swing(g.kn.seq[i]);
+  CHECK(g.kn.hp == g.kn.hpMax - 1 && g.kn.mode == KM_STAGGER);
+  for (int i = 0; i < 20; i++) g.update(50);
+  CHECK(g.kn.mode == KM_SEQ);
+  g.kn.nextAtk = g.gt;
+  g.update(20);
+  CHECK(g.kn.mode == KM_WINDUP);
+  g.shield(true);
+  uint32_t b0 = g.blocks;
+  h0 = g.hearts;
+  for (int i = 0; i < 20; i++) g.update(50);
+  CHECK(g.kn.mode == KM_STRIKE && g.blocks == b0 + 1 && g.hearts == h0);
+  // kalkan çok uzun tutulursa yorulur: sonraki saldırı geçer
+  for (int i = 0; i < 10; i++) g.update(50);
+  g.soul = false;  // kart seçiminden kalmış olabilir
+  g.kn.nextAtk = g.gt;
+  for (int i = 0; i < 40; i++) g.update(50);
+  CHECK(g.hearts == h0 - 1);
+  g.shield(false);
+}
+
+static void testKilicNet() {
+  group("Gölge Kılıcı: bağlantı paketleri");
+  CHECK(klNetOpen());
+  klHostSent.clear();
+  gkSeq = 0;
+  gkHist.clear();
+  gkHello();
+  CHECK(KLL->peerPort == 50123 && KLL->helloNew);
+  // başka biri örnek yollarsa yok sayılır
+  uint8_t foreign[21] = {'G', 'K', KL_VER, 'S', 1};
+  klOnPacket(foreign, 21, 0x2B01A8C0, 50123);
+  CHECK(KLL->samples == 0);
+  for (int i = 0; i < 10; i++) gkPacket(1000 + i * 10, KlVec{0.1f * i, 0, 0}, KlVec{0, 1, 0}, i == 4 || i == 5);
+  // 10 örnek, 2 paket düştü ama sonraki paketler taşıdı: kayıp yok, tekrar yok
+  KlSample s;
+  int n = 0;
+  float last = -1;
+  bool mono = true;
+  while (klNextSample(s)) {
+    mono &= s.g[0] / 1000.0f > last - 1e-3f;
+    last = s.g[0] / 1000.0f;
+    n++;
+  }
+  CHECK(n == 10 && KLL->lost == 0 && mono);
+  // 4 ardışık paket düşerse 1 örnek kaybolur (3'lük yedek yetmez)
+  for (int i = 10; i < 16; i++) gkPacket(1000 + i * 10, KlVec{1, 0, 0}, KlVec{0, 1, 0}, i >= 11 && i <= 14);
+  n = 0;
+  while (klNextSample(s)) n++;
+  CHECK(n == 4 && KLL->lost == 2);  // 11 ve 12 gitti; 15'in paketi 13-14'ü taşıdı
+  // telefon saati 16 bitte taşar: açılır
+  gkPacket(65530, KlVec{0, 0, 0}, KlVec{0, 1, 0});
+  gkPacket(4, KlVec{0, 0, 0}, KlVec{0, 1, 0});
+  KlSample s1, s2;
+  CHECK(klNextSample(s1) && klNextSample(s2) && s2.t - s1.t == 10);
+  // kart seçimi
+  uint8_t c[6] = {'G', 'K', KL_VER, 'C', 7, 2};
+  klOnPacket(c, 6, GK_IP, 50123);
+  CHECK(KLL->choiceId == 7 && KLL->choiceIdx == 2);
+  // durum paketi: olaylar ve yaşları
+  KlGame g;
+  g.nowMs = []() { return (uint32_t)millis(); };
+  g.event(KE_KILL, KN_SKEL);
+  g_ms += 30;
+  klSendState(g, KP_PLAY, KCS_DONE);
+  CHECK(klHostSent.size() == 1 && klHostSent[0][3] == 'T' && klHostSent[0][23] == 1 && klHostSent[0][26] == KE_KILL &&
+        klRd16(&klHostSent[0][28]) == 30);
+  klNetClose();
+  CHECK(KLL == nullptr);
+}
+
+static void testKilicUi() {
+  group("Gölge Kılıcı: ekranlar ve oynanış");
+  printf("    bellek: çizici %u, oyun %u, bağlantı %u bayt (bilgisayarda; kartta işaretçiler 4 bayt)\n", (unsigned)sizeof(KlGfx),
+         (unsigned)sizeof(KlCtx), (unsigned)sizeof(KlLink));
+  klHostSent.clear();
+  gkSeq = 0;
+  gkHist.clear();
+  appOpen(&APP_GAMES);
+  int x, y;
+  gmCell(0, x, y);
+  tap(x + 40, y + 15);
+  CHECK(curApp == &APP_KILIC && KC && KG && KLL && (netHold & HOLD_GAME) && g_ledQuiet);
+  CHECK(KC->scr == KW_MENU && !klLinked());
+  shot("kilic_menu_bekliyor");
+  tap(160, 166);  // Başla: telefon yokken olmaz
+  CHECK(KC->scr == KW_MENU);
+  gkHello();
+  step(60);
+  CHECK(klLinked() && gkSentHas('W') && gkSentHas('T'));
+  shot("kilic_menu");
+  // kalibrasyon
+  tap(60, 209);
+  CHECK(KC->scr == KW_CAL && KC->m.calibrating && KC->m.calStep == KCS_READY);
+  shot("kilic_kalibrasyon_hazir");
+  Phone p(7);
+  p.hold(1200, 0.03f);
+  gkFeed(p);
+  CHECK(KC->m.calStep == KCS_SHIELD && gkSentHas('T', KE_CAL_OK));
+  p.toShield();
+  p.hold(900, 0.03f);
+  gkFeed(p);
+  CHECK(KC->m.calStep == KCS_RIGHT);
+  p.fromShield();
+  p.hold(400, 0.03f);
+  gkFeed(p);
+  shot("kilic_kalibrasyon_kes");
+  for (int d = 0; d < 4; d++) {
+    p.swing(d, 9, 200, 0.15f, 1.0f);
+    p.hold(150);
+    p.recoil(0.4f, 420);
+    p.hold(400);
+    gkFeed(p);
+  }
+  CHECK(KC->m.calOk() && !KC->m.calibrating);
+  shot("kilic_kalibrasyon_bitti");
+  step(1400);
+  CHECK(KC->scr == KW_MENU);
+  {
+    Lock l;
+    prefs.begin("kilic", true);
+    CHECK(prefs.getBytesLength("cal") == sizeof(KlCal));
+    prefs.end();
+  }
+  // hareket testi
+  tap(160, 209);
+  CHECK(KC->scr == KW_TEST);
+  p.hold(200);
+  gkFeed(p);
+  p.swing(KD_UP, 10, 200, 0.1f, 1.0f);
+  p.hold(60);
+  gkFeed(p);
+  CHECK(KC->tDir == KD_UP && KC->tCount[KD_UP] == 1);
+  step(40);
+  shot("kilic_test");
+  p.hold(100);
+  p.recoil(0.4f, 420);
+  p.hold(300);
+  gkFeed(p);
+  tap(20, 16);
+  CHECK(KC->scr == KW_MENU);
+  // oyun: kısa hazırlık, sonra dalga 1
+  tap(160, 166);
+  CHECK(KC->scr == KW_GAME && KC->ov == KO_PREP);
+  shot("kilic_hazirlan");
+  p.hold(1000, 0.03f);
+  gkFeed(p);
+  CHECK(KC->ov == KO_READY && KC->g.phase == KP_READY && KC->g.wave == 1);
+  shot("kilic_dalga1");
+  step(1900);
+  KlGame& g = KC->g;
+  CHECK(g.phase == KP_PLAY && KC->ov == KO_NONE);
+  // telefonla oyna: menzildeki en yakın düşmana doğru yönde savur
+  bool shotMid = false;
+  uint32_t fullFrames = 0, frames = 0, pixSum = 0;
+  for (int guard = 0; guard < 3000 && g.phase == KP_PLAY; guard++) {
+    step(20);
+    frames++;
+    pixSum += KG->pixels;
+    if (KG->pixels >= (uint32_t)(KL_SW * KL_SH)) fullFrames++;
+    if (!shotMid && g.alive() >= 2) {
+      shot("kilic_oyun");
+      shotMid = true;
+    }
+    KlFoe* t = gkTarget(g);
+    if (t) gkSwing(p, g.need(*t));
+    else {
+      p.hold(20);
+      gkFeed(p);
+    }
+  }
+  printf("    dalga 1: %u öldürme, %u ıska, %u hasar; ortalama %u piksel/kare, %u tam kare / %u\n", g.kills, g.misses,
+         g.hurts, frames ? pixSum / frames : 0, fullFrames, frames);
+  CHECK(g.phase == KP_CARDS && g.kills >= 4 && g.hearts == 3 && gkSentHas('T', KE_KILL));
+  CHECK(frames && pixSum / frames < (uint32_t)(KL_SW * KL_SH / 4) && fullFrames <= 3);
+  step(40);
+  shot("kilic_kartlar_telefon");
+  uint8_t c[6] = {'G', 'K', KL_VER, 'C', g.offerId, 1};
+  uint8_t chosen = g.offer[1];
+  klOnPacket(c, 6, GK_IP, 50123);
+  step(40);
+  CHECK(g.wave == 2 && g.phase == KP_READY && KC->ov == KO_READY);
+  if (chosen == KK_TIME) CHECK(g.fxTime);
+  if (chosen == KK_FLAME) CHECK(g.fxFlame);
+  // vitrin sahnesi: düşmanlar elle yerleşir
+  step(1900);
+  g.clearField();
+  g.spN = g.spI = 0;
+  auto put = [&](uint8_t type, float d, float xx, int8_t dir) {
+    KlFoe* f = g.newFoe(type);
+    f->d = d, f->x = xx, f->dir = dir, f->speed = 0, f->lane = xx / 0.85f;
+    if (type == KN_ORC) f->shieldUp = true;
+    if (type == KN_BAT) f->y = 1.6f;
+    return f;
+  };
+  put(KN_SKEL, 2.3f, 0.0f, KD_LEFT);
+  put(KN_GOBLIN, 4.2f, -0.85f, KD_UP);
+  put(KN_ORC, 3.3f, 0.85f, KD_RIGHT);
+  KlFoe* bat = put(KN_BAT, 3.6f, -0.3f, KD_UP);
+  put(KN_BAT, 3.9f, 0.35f, KD_UP);
+  put(KN_SKEL, 6.5f, 0.85f, KD_DOWN);
+  (void)bat;
+  KG->full = true;
+  step(20);
+  shot("kilic_sahne");
+  gkSwing(p, KD_LEFT);  // ön iskelet
+  step(20);
+  shot("kilic_kesme");
+  // şövalye
+  g.clearField();
+  g.wave = 4;
+  g.nextWave();
+  step(1900);
+  g.kn.d = 2.3f;
+  g.kn.mode = KM_SEQ;
+  g.kn.modeAt = g.gt;
+  g.kn.nextAtk = g.gt + 60000;
+  g.newSeq();
+  step(40);
+  shot("kilic_sovalye");
+  gkSwing(p, g.kn.seq[0]);
+  CHECK(g.kn.seqI == 1);  // kolu geri getirmek (yavaş ters dönüş) komboyu ilerletmez
+  g.kn.nextAtk = g.gt;
+  step(220);
+  CHECK(g.kn.mode == KM_WINDUP);
+  shot("kilic_sovalye_kalkan");
+  p.toShield(300);
+  p.hold(300, 0.05f);
+  gkFeed(p);
+  CHECK(g.shieldOn);
+  uint32_t b0 = g.blocks;
+  for (int i = 0; i < 100 && g.kn.mode == KM_WINDUP; i++) step(20);  // zaman büyüsü kılıcı yavaşlatmış olabilir
+  CHECK(g.blocks == b0 + 1);
+  p.fromShield(300);
+  p.hold(200);
+  gkFeed(p);
+  // telefon susarsa oyun durur
+  step(4000);
+  CHECK(KC->ov == KO_LINK && g.phase == KP_PAUSE);
+  shot("kilic_baglanti");
+  gkHello();
+  step(60);
+  tap(96, 154);  // Devam
+  CHECK(g.phase == KP_PLAY && KC->ov == KO_NONE);
+  // kalpler biter: oyun sonu, rekor
+  g.clearField();
+  g.hearts = 1;
+  g.soul = false;
+  KlFoe* last = put(KN_SKEL, 1.3f, 0, KD_UP);
+  last->speed = 1.2f;
+  for (int i = 0; i < 20 && g.phase != KP_OVER; i++) {
+    gkHello();
+    step(20);
+  }
+  CHECK(g.phase == KP_OVER && KC->ov == KO_OVER && g.newBest && klBestScore() == g.score && gkSentHas('T', KE_OVER));
+  step(40);
+  shot("kilic_bitti");
+  uint32_t best = g.score;
+  tap(224, 190);  // Menü
+  CHECK(KC->scr == KW_MENU);
+  // dokunmatik kip: kaydır = kesme, basılı tut = kalkan, kartlar CYD'de
+  tap(253, 209);
+  CHECK(KC->scr == KW_GAME && KC->touch && g.phase == KP_READY);
+  step(1900);
+  g.clearField();
+  g.spN = g.spI = 0;
+  put(KN_SKEL, 2.2f, 0, KD_RIGHT);
+  drag(100, 150, 200, 150);
+  CHECK(g.kills == 1);
+  shellTouch(true, 160, 150);
+  step(300);
+  CHECK(g.shieldOn);
+  shellTouch(false, 0, 0);
+  g_ms += 50;
+  shellTouch(false, 0, 0);
+  step(20);
+  CHECK(!g.shieldOn);
+  g.clearField();
+  g.waveDone();
+  step(40);
+  CHECK(KC->ov == KO_CARDS);
+  shot("kilic_kartlar_cyd");
+  uint16_t w0 = g.wave;
+  tap(160, 60 + 58 + 20);
+  step(20);
+  CHECK(g.wave == w0 + 1);
+  tap(160, 10);  // gösterge: duraklat
+  CHECK(KC->ov == KO_PAUSE && g.phase == KP_PAUSE);
+  shot("kilic_duraklat");
+  tap(100, 136);
+  CHECK(g.phase == KP_READY || g.phase == KP_PLAY);
+  // çıkış: bellek ve bulut geri
+  appExit();
+  CHECK(KC == nullptr && KG == nullptr && KLL == nullptr && !(netHold & HOLD_GAME) && !g_ledQuiet);
+  CHECK(klBestScore() == best && gameBest("kilic") == best);
+  shScreen = SH_HOME;
+  shellRedraw(true);
+  shot("kilic_ana_ekran");
+}
+static void testKilic() {
+  testKilicMotion();
+  testKilicRules();
+  testKilicNet();
+  testKilicUi();
+}
+
 int main() {
   setupState();
   testCalib();
@@ -2691,6 +3262,7 @@ int main() {
   testBench();
   testMarket();
   testCards();
+  testKilic();
   testSession();
   testClock();
   group("kalıcı ayarlar");

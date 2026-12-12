@@ -8,6 +8,9 @@
 #include "games/chess.h"
 #include "games/smac.h"
 #include "games/cardhub.h"  // 21, Pişti, Klondike
+#ifndef DX_MUSIC
+#include "games/kilic/kilic.h"  // Gölge Kılıcı (telefonla; müzik oturumunda Wi-Fi yok)
+#endif
 
 struct GameDef {
   const App* app;
@@ -15,6 +18,9 @@ struct GameDef {
   const char* bestNs;  // en iyi skorun saklandığı ad alanı (yoksa boş)
 };
 static const GameDef GAMES[] = {
+#ifndef DX_MUSIC
+    {&APP_KILIC, "Telefonu savur", "kilic"},
+#endif
     {&APP_SMAC, "Potadan potaya at", "smac"},
     {&APP_BLOKPATLAT, "Satırları patlat", "bp"},
     {&APP_SNAKE, "Yemi ye, uza", "snake"},
@@ -25,8 +31,8 @@ static const GameDef GAMES[] = {
     {&APP_KG_HUB, "21, Pişti, Klondike", ""},
 };
 static const int GAME_N = sizeof(GAMES) / sizeof(GAMES[0]);
-// İki sütunlu döşeme (en çok 8 oyun)
-static const int GM_W = 152, GM_H = 48, GM_GAP = 4;
+// İki sütunlu döşeme (en çok 10 oyun)
+static const int GM_W = 152, GM_H = 38, GM_GAP = 3;
 static void gmCell(int i, int& x, int& y) { x = 6 + (i % 2) * (GM_W + GM_GAP), y = HDR_H + 4 + (i / 2) * (GM_H + GM_GAP); }
 
 static uint32_t gameBest(const char* ns) {
@@ -45,13 +51,13 @@ static void gmDraw(bool full) {
     int x, y;
     gmCell(i, x, y);
     panel(x, y, GM_W, GM_H, C_SURF, C_LINE);
-    drawIcon(GAMES[i].app->icon, x + 8, y + 14, 20, C_TEXT2, C_SURF);
+    drawIcon(GAMES[i].app->icon, x + 8, y + 9, 20, C_TEXT2, C_SURF);
     uint32_t b = gameBest(GAMES[i].bestNs);
     String bs = b ? String(b) : String("");
     int bw = bs.length() ? textW(bs, F_XS) + 6 : 0;
-    text(fit(GAMES[i].app->name, F_SM, GM_W - 44 - bw), x + 36, y + 6, F_SM, C_TEXT, C_SURF);
-    if (bw) text(bs, x + GM_W - 6, y + 9, F_XS, C_TEXT3, C_SURF, TR_DATUM);
-    text(fit(GAMES[i].desc, F_XS, GM_W - 42), x + 36, y + 28, F_XS, C_TEXT2, C_SURF);
+    text(fit(GAMES[i].app->name, F_SM, GM_W - 44 - bw), x + 36, y + 3, F_SM, C_TEXT, C_SURF);
+    if (bw) text(bs, x + GM_W - 6, y + 6, F_XS, C_TEXT3, C_SURF, TR_DATUM);
+    text(fit(GAMES[i].desc, F_XS, GM_W - 42), x + 36, y + 21, F_XS, C_TEXT2, C_SURF);
   }
 }
 

@@ -1,0 +1,866 @@
+#pragma once
+// Gölge Kılıcı: telefonu kılıç gibi savurarak oynanan, birinci şahıs, karanlık fantastik hayatta kalma.
+// Telefon (ayrı "Gölge Kılıcı" uygulaması) jiroskop ve ivmeyi aynı Wi-Fi'den UDP ile yollar; tanıma,
+// oyun ve çizim burada. Telefon yoksa ekranda kaydırarak (kesme) ve basılı tutarak (kalkan) oynanır.
+// Bellek: açılınca ~25 KB ayrılır, kapanınca geri verilir. Açıkken bulut eşitlemesi bekler.
+#include "kl_draw.h"
+#include "kl_motion.h"
+#include "kl_net.h"
+
+enum KlScreen : uint8_t { KW_MENU, KW_CAL, KW_TEST, KW_GAME };
+enum KlOverlay : uint8_t { KO_NONE, KO_READY, KO_CARDS, KO_PAUSE, KO_LINK, KO_OVER, KO_PREP };
+
+struct KlCtx {
+  KlGame g;
+  KlMotion m;
+  uint8_t scr = KW_MENU;
+  bool touch = false;      // dokunmatik kip (telefon yok)
+  bool startAfterCal = false;
+  uint8_t ov = KO_NONE, ovShown = 0xFF;
+  uint8_t pausedFrom = KP_PLAY;
+  uint32_t lastMs = 0, lastSend = 0, lastHud = 0, calDoneAt = 0, linkLostAt = 0;
+  uint16_t sentEv = 0, ledEv = 0;
+  uint32_t lastHello = 0;
+  // gösterge önbelleği
+  uint8_t hHearts = 99, hMult = 0, hFlags = 0xFF, hWarn = 0xFF;
+  uint32_t hScore = 0xFFFFFFFF;
+  uint16_t hWave = 0xFFFF;
+  bool hLink = false;
+  // deneme ekranı
+  int8_t tDir = KD_NONE;
+  uint32_t tAt = 0;
+  uint8_t tConf = 0;
+  bool tWeak = false, tShield = false;
+  uint16_t tCount[4] = {0, 0, 0, 0};
+  bool tDirty = true;
+  // kalibrasyon ekranı
+  uint8_t calShownStep = 0xFF;
+  bool calRetry = false;
+  uint8_t calBar = 0xFF;
+  // dokunmatik
+  int16_t tx0 = 0, ty0 = 0;
+  uint32_t tDownAt = 0;
+  bool tCap = false, tShieldOn = false, tSwung = false;
+  // ölçüm
+  uint32_t fpsAt = 0, fpsN = 0, fps = 0, frameMax = 0;
+};
+static KlCtx* KC = nullptr;
+static bool gkActive() { return KC != nullptr; }
+static uint32_t klRand(uint32_t n) { return n ? esp_random() % n : 0; }
+static uint32_t klNow() { return millis(); }
+
+static uint32_t klBestCache = 0xFFFFFFFF;
+static uint32_t klBestScore() {  // ana ekran da okur
+  if (klBestCache == 0xFFFFFFFF) {
+    Lock l;
+    prefs.begin("kilic", true);
+    klBestCache = prefs.getUInt("best", 0);
+    prefs.end();
+  }
+  return klBestCache;
+}
+static void klSaveBest(uint32_t v) {
+  klBestCache = v;
+  Lock l;
+  prefs.begin("kilic", false);
+  prefs.putUInt("best", v);
+  prefs.end();
+}
+static void klSaveCal() {
+  Lock l;
+  prefs.begin("kilic", false);
+  prefs.putBytes("cal", &KC->m.cal, sizeof(KlCal));
+  prefs.end();
+}
+static void klLoadCal() {
+  Lock l;
+  prefs.begin("kilic", true);
+  if (prefs.getBytesLength("cal") == sizeof(KlCal)) prefs.getBytes("cal", &KC->m.cal, sizeof(KlCal));
+  prefs.end();
+}
+
+// ---------------------------------------------------------------------------
+// Yardımcı çizimler
+// ---------------------------------------------------------------------------
+static const uint16_t KL_HUDBG = grayn(0x0b), KL_GOLD = rgbn(255, 206, 64), KL_RED = rgbn(235, 70, 60),
+                      KL_BLUE = rgbn(90, 160, 255);
+// Görseli olduğu gibi (ölçeksiz) bir zemin rengine bas
+static void klBlit(uint8_t id, int x, int y, uint16_t bg, int scale = 1) {
+  const KlSprite& s = KL_SPR[id];
+  int w = s.w * scale, h = s.h * scale;
+  uint16_t* buf = KG->band;
+  int rows = std::max(1, (int)(sizeof(KG->band) / 2 / w));
+  for (int y0 = 0; y0 < h; y0 += rows) {
+    int n = std::min(rows, h - y0);
+    for (int k = 0; k < n; k++) {
+      uint16_t* r = buf + k * w;
+      for (int i = 0; i < w; i++) r[i] = klSwap(bg);
+      // ölçekli satır: hedef y = y0+k
+      const uint8_t* src = s.px + ((y0 + k) / scale) * ((s.w + 1) >> 1);
+      for (int i = 0; i < w; i++) {
+        int ix = i / scale;
+        uint8_t v = src[ix >> 1];
+        v = (ix & 1) ? (v & 15) : (v >> 4);
+        if (v) r[i] = klSwap(s.pal[v]);
+      }
+    }
+    tft.setSwapBytes(false);
+    tft.pushImage(x, y + y0, w, n, buf);
+    tft.setSwapBytes(true);
+  }
+}
+static void klPanel(int x, int y, int w, int h) {
+  tft.fillRoundRect(x, y, w, h, 8, grayn(0x0e));
+  tft.drawRoundRect(x, y, w, h, 8, rgbn(90, 70, 40));
+}
+static void klBackMark() {  // tam ekran: sol üstte geri oku
+  tft.fillRoundRect(4, 4, 30, 24, 6, grayn(0x0e));
+  drawIcon(I_BACK, 8, 5, 22, C_TEXT2, grayn(0x0e));
+}
+static String klFmt(uint32_t v) {  // 12 340
+  String s = String(v), o;
+  int n = s.length();
+  for (int i = 0; i < n; i++) {
+    o += s[i];
+    if ((n - 1 - i) % 3 == 0 && i < n - 1) o += ' ';
+  }
+  return o;
+}
+static const char* const KL_DIRNAME[4] = {"Sağa", "Sola", "Yukarı", "Aşağı"};
+static const uint8_t KL_DIRICON[4] = {I_RIGHT, I_BACK, I_UP, I_DOWN};
+
+// ---------------------------------------------------------------------------
+// Gösterge şeridi (üst 20 px)
+// ---------------------------------------------------------------------------
+static void klHud(bool force) {
+  KlGame& g = KC->g;
+  bool link = KC->touch || klLinked();
+  uint8_t warn = g.phase == KP_PLAY && g.kn.on && g.kn.mode == KM_WINDUP ? (uint8_t)(((g.gt - g.kn.modeAt) / 110) & 1) + 1 : 0;
+  uint8_t fl = g.flags();
+  if (!force && g.hearts == KC->hHearts && g.score == KC->hScore && g.effMult() == KC->hMult && g.wave == KC->hWave &&
+      fl == KC->hFlags && link == KC->hLink && warn == KC->hWarn)
+    return;
+  bool all = force || g.hearts != KC->hHearts || fl != KC->hFlags || link != KC->hLink;
+  if (all) {
+    tft.fillRect(0, 0, SCR_W, KL_HUD, KL_HUDBG);
+    tft.drawFastHLine(0, KL_HUD - 1, SCR_W, rgbn(60, 46, 30));
+    for (int i = 0; i < 3; i++) klBlit(i < g.hearts ? KS_HEART1 : KS_HEART0, 4 + i * 16, 4, KL_HUDBG);
+    int x = 54;
+    if (g.soul) tft.fillCircle(x + 5, 10, 5, rgbn(150, 240, 255)), tft.drawCircle(x + 5, 10, 5, C_TEXT), x += 14;
+    if (fl & KF_SHIELD) text("Kalkan", x, 10, F_XS, KL_BLUE, KL_HUDBG, ML_DATUM), x += 46;
+    const char* eff = g.fxFlame ? "Alev" : g.fxTime ? "Zaman" : g.fxBlood ? "Kan bağı" : g.fxPotion ? "İksir" : nullptr;
+    uint16_t ec = g.fxFlame ? rgbn(255, 140, 40) : g.fxTime ? rgbn(150, 200, 255) : g.fxBlood ? KL_RED : rgbn(200, 120, 220);
+    if (eff) text(eff, x, 10, F_XS, ec, KL_HUDBG, ML_DATUM);
+    if (!KC->touch) tft.fillCircle(SCR_W - 6, 10, 3, link ? rgbn(80, 200, 110) : KL_RED);
+  }
+  // orta: dalga ya da uyarı
+  tft.fillRect(118, 1, 84, KL_HUD - 2, KL_HUDBG);
+  if (warn) text("KALKAN!", 160, 10, F_SM, warn == 1 ? KL_RED : rgbn(255, 160, 60), KL_HUDBG, MC_DATUM);
+  else if (g.wave) text((g.kn.on ? "Şövalye " : "Dalga ") + String(g.wave), 160, 10, F_SM, C_TEXT2, KL_HUDBG, MC_DATUM);
+  // sağ: çarpan ve skor
+  tft.fillRect(204, 1, SCR_W - 216, KL_HUD - 2, KL_HUDBG);
+  String sc = klFmt(g.score);
+  int sw = textW(sc, F_SM);
+  text(sc, SCR_W - 14, 10, F_SM, C_TEXT, KL_HUDBG, MR_DATUM);
+  if (g.effMult() > 1) text("x" + String(g.effMult()), SCR_W - 20 - sw, 10, F_SM, KL_GOLD, KL_HUDBG, MR_DATUM);
+  KC->hHearts = g.hearts;
+  KC->hScore = g.score;
+  KC->hMult = g.effMult();
+  KC->hWave = g.wave;
+  KC->hFlags = fl;
+  KC->hLink = link;
+  KC->hWarn = warn;
+}
+
+// ---------------------------------------------------------------------------
+// Ekranlar
+// ---------------------------------------------------------------------------
+static void klSceneFrozen() {  // menü ve kalibrasyonda arkada boş koridor
+  KC->g.clearField();
+  KC->g.phase = KP_MENU;
+  KG->full = true;
+  KG->partN = 0;
+  klFrame(KC->g, true);
+}
+static void klMenuDraw() {
+  klSceneFrozen();
+  tft.fillRect(0, 0, SCR_W, KL_HUD, KL_HUDBG);
+  klBackMark();
+  klPanel(60, 30, 200, 34);
+  text("Gölge Kılıcı", 160, 47, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
+  klPanel(14, 74, 292, 160);
+  uint32_t best = klBestScore();
+  text("Rekor", 26, 92, F_SM, C_TEXT3, grayn(0x0e), ML_DATUM);
+  text(klFmt(best), 294, 92, F_SM, KL_GOLD, grayn(0x0e), MR_DATUM);
+  bool linked = klLinked();
+  String st, sub;
+  uint16_t dot;
+  if (!wifiConnected()) {
+    st = "Wi-Fi bağlı değil";
+    sub = "Telefonla oynamak için Wi-Fi gerekli";
+    dot = KL_RED;
+  } else if (linked) {
+    st = "Telefon bağlı";
+    sub = String(KLL->hz) + " örnek/sn · kayıp %" + String(KLL->lossPct) + (KC->m.calOk() ? "" : " · kalibrasyon gerekli");
+    dot = rgbn(80, 200, 110);
+  } else {
+    st = "Telefon bekleniyor";
+    sub = "Telefonda uygulamayı aç (aynı Wi-Fi) · " + wifiIp();
+    dot = KL_GOLD;
+  }
+  tft.fillCircle(30, 115, 4, dot);
+  text(st, 40, 115, F_SM, C_TEXT, grayn(0x0e), ML_DATUM);
+  text(fit(sub, F_XS, 268), 26, 133, F_XS, C_TEXT3, grayn(0x0e), ML_DATUM);
+  button(24, 148, 272, 36, "Başla", linked ? B_PRIMARY : B_DISABLED, I_PLAY);
+  button(24, 192, 86, 34, "Kalibre", linked ? B_NORMAL : B_DISABLED);
+  button(117, 192, 86, 34, "Test", linked && KC->m.calOk() ? B_NORMAL : B_DISABLED);
+  button(210, 192, 86, 34, "Ekranla", B_NORMAL);
+  KC->hLink = linked;
+}
+
+static const char* klCalTitle(uint8_t st) {
+  switch (st) {
+    case KCS_READY: return "Hazır duruş";
+    case KCS_SHIELD: return "Kalkan duruşu";
+    case KCS_RIGHT: return "Sağa savur";
+    case KCS_LEFT: return "Sola savur";
+    case KCS_UP: return "Yukarı savur";
+    case KCS_DOWN: return "Aşağı savur";
+  }
+  return "Hazır!";
+}
+static const char* klCalHelp(uint8_t st) {
+  switch (st) {
+    case KCS_READY: return "Telefonu kılıç gibi tut, ucunu ekrana doğrult. Kıpırdatmadan bekle.";
+    case KCS_SHIELD: return "Telefonu dik kaldır (kalkan) ve kıpırdatmadan bekle.";
+    case KCS_DONE: return "Kesmelerini öğrendim. Oyunda da böyle savur.";
+  }
+  return "Kılıcı bir kez güçlüce savur, sonra kolunu geri getirip bekle.";
+}
+static void klCalDraw(bool full) {
+  KlMotion& m = KC->m;
+  uint8_t st = m.calibrating ? m.calStep : KCS_DONE;
+  if (full) klSceneFrozen(), tft.fillRect(0, 0, SCR_W, KL_HUD, KL_HUDBG), klBackMark();
+  if (!full && st == KC->calShownStep) return;
+  KC->calShownStep = st;
+  KC->calBar = 0xFF;
+  klPanel(16, 40, 288, 192);
+  bool quick = !m.fullCal;
+  String step = quick ? String("Hazırlan") : String(std::min<int>(st, 5) + 1) + "/6 · " + klCalTitle(st);
+  if (st == KCS_DONE) step = "Hazır!";
+  text(step, 160, 62, F_MD, st == KCS_DONE ? rgbn(110, 220, 130) : KL_GOLD, grayn(0x0e), MC_DATUM);
+  auto ls = wrapText(klCalHelp(st), F_SM, 260, 3);
+  for (size_t i = 0; i < ls.size(); i++) text(ls[i], 160, 92 + i * 19, F_SM, C_TEXT, grayn(0x0e), MC_DATUM);
+  if (st >= KCS_RIGHT && st <= KCS_DOWN) {
+    tft.fillCircle(160, 174, 30, grayn(0x18));
+    drawIcon(KL_DIRICON[st - KCS_RIGHT], 136, 150, 48, KL_GOLD, grayn(0x18));
+  }
+  if (KC->calRetry) text("Öncekine çok benzedi: bir daha, belirgin savur", 160, 220, F_XS, KL_RED, grayn(0x0e), MC_DATUM);
+}
+static void klCalBar(int y = 168) {  // sabit durma ilerlemesi
+  KlMotion& m = KC->m;
+  if (!m.calibrating || (m.calStep != KCS_READY && m.calStep != KCS_SHIELD)) return;
+  uint32_t need = m.calStep == KCS_READY ? 700 : 500, el = m.calStill ? m.lastT - m.calStill : 0;
+  uint8_t pct = (uint8_t)std::min<uint32_t>(100, el * 100 / need);
+  if (pct == KC->calBar) return;
+  KC->calBar = pct;
+  tft.fillRoundRect(60, y, 200, 12, 6, grayn(0x18));
+  if (pct) tft.fillRoundRect(60, y, std::max(12, 200 * pct / 100), 12, 6, KL_GOLD);
+  tft.fillRect(80, y + 16, 160, 14, grayn(0x0e));
+  text(pct ? "Kıpırdama…" : "Bekleniyor", 160, y + 23, F_XS, C_TEXT3, grayn(0x0e), MC_DATUM);
+}
+
+static void klTestDraw(bool full) {
+  if (full) {
+    tft.fillScreen(C_BG);
+    klBackMark();
+    text("Hareket testi", 160, 16, F_MD, KL_GOLD, C_BG, MC_DATUM);
+    text("Savur: tanınan yön burada. Dik tut: kalkan.", 160, 40, F_XS, C_TEXT3, C_BG, MC_DATUM);
+  }
+  if (!full && !KC->tDirty) return;
+  KC->tDirty = false;
+  tft.fillRect(0, 52, SCR_W, SCR_H - 52, C_BG);
+  bool fresh = KC->tDir >= 0 && millis() - KC->tAt < 700;
+  tft.fillCircle(80, 120, 50, fresh ? (KC->tWeak ? grayn(0x24) : rgbn(60, 46, 20)) : grayn(0x14));
+  if (KC->tDir >= 0)
+    drawIcon(KL_DIRICON[KC->tDir], 44, 84, 72, fresh ? KL_GOLD : C_TEXT3, fresh ? (KC->tWeak ? grayn(0x24) : rgbn(60, 46, 20)) : grayn(0x14));
+  String lab = KC->tDir >= 0 ? String(KL_DIRNAME[KC->tDir]) + (KC->tWeak ? " (geri dönüş?)" : "") : "Savur";
+  text(lab, 80, 186, F_SM, C_TEXT, C_BG, MC_DATUM);
+  // şablon benzerlikleri
+  for (int d = 0; d < 4; d++) {
+    int y = 70 + d * 30;
+    float c = KC->m.lastCos[d];
+    text(KL_DIRNAME[d], 156, y + 7, F_XS, C_TEXT2, C_BG, ML_DATUM);
+    tft.fillRect(210, y + 2, 96, 10, grayn(0x18));
+    int w = (int)(fmaxf(0, c) * 96);
+    if (w) tft.fillRect(210, y + 2, w, 10, d == KC->tDir ? KL_GOLD : grayn(0x50));
+    text(String(KC->tCount[d]), 312, y + 20, F_XS, C_TEXT3, C_BG, MR_DATUM);
+  }
+  tft.fillRoundRect(156, 196, 150, 22, 6, KC->tShield ? rgbn(30, 60, 120) : grayn(0x14));
+  text(KC->tShield ? "Kalkan kalkık" : "Kalkan aşağıda", 231, 207, F_XS, KC->tShield ? KL_BLUE : C_TEXT3,
+       KC->tShield ? rgbn(30, 60, 120) : grayn(0x14), MC_DATUM);
+  if (KLL)
+    text(String(KLL->hz) + " örnek/sn · kayıp %" + String(KLL->lossPct) + " · güven %" + String(KC->tConf), 160, 230, F_XS,
+         C_TEXT3, C_BG, MC_DATUM);
+}
+
+// Oyun üstü yazılar (sahne o sırada donar)
+static void klCard(int x, int y, int w, uint8_t c, bool sel);
+static void klOverlayDraw() {
+  KlGame& g = KC->g;
+  switch (KC->ov) {
+    case KO_READY: {
+      klPanel(50, 92, 220, 62);
+      bool boss = g.bossWave(g.wave);
+      text(boss ? "Şövalye geliyor" : "Dalga " + String(g.wave), 160, 112, F_MD, boss ? KL_RED : KL_GOLD, grayn(0x0e), MC_DATUM);
+      String sub = boss ? "Okları sırayla kes · kılıcı kalkınca kalkan" + String("") : "Okların yönünde kes";
+      if (boss) sub = String(g.kn.seqN) + " yönlü kombo · kılıcını kaldırınca kalkan";
+      else if (g.wave == 2) sub = "Goblinin oku son anda değişir";
+      else if (g.wave == 3) sub = "Ork: önce aşağı kes, kalkanı düşsün";
+      else if (g.wave == 4) sub = "Yarasalar yukarıdan: yukarı kes";
+      text(fit(sub, F_XS, 204), 160, 138, F_XS, C_TEXT2, grayn(0x0e), MC_DATUM);
+      break;
+    }
+    case KO_CARDS:
+      KC->hLink = klLinked();
+      if (KC->touch || !klLinked()) {
+        klPanel(8, 26, 304, 210);
+        text("Güçlendirme geldi", 160, 42, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
+        for (int i = 0; i < 3; i++) klCard(16, 60 + i * 58, 288, g.offer[i], false);
+      } else {
+        klPanel(40, 96, 240, 58);
+        text("Güçlendirme geldi", 160, 115, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
+        text("Seçim telefonda", 160, 139, F_XS, C_TEXT2, grayn(0x0e), MC_DATUM);
+      }
+      break;
+    case KO_PAUSE:
+      klPanel(40, 70, 240, 110);
+      text("Duraklatıldı", 160, 92, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
+      button(56, 116, 100, 40, "Devam", B_PRIMARY, I_PLAY);
+      button(164, 116, 100, 40, "Menü", B_NORMAL);
+      break;
+    case KO_LINK: {
+      klPanel(24, 62, 272, 132);
+      text("Telefon bağlantısı koptu", 160, 84, F_MD, KL_RED, grayn(0x0e), MC_DATUM);
+      text("Telefonda uygulamayı aç; aynı Wi-Fi", 160, 106, F_XS, C_TEXT2, grayn(0x0e), MC_DATUM);
+      bool ok = klLinked();
+      button(40, 132, 112, 44, ok ? "Devam" : "Bekleniyor", ok ? B_PRIMARY : B_DISABLED);
+      button(168, 132, 112, 44, "Ekranla oyna", B_NORMAL);
+      break;
+    }
+    case KO_OVER: {
+      klPanel(24, 34, 272, 196);
+      text("Oyun bitti", 160, 54, F_MD, KL_RED, grayn(0x0e), MC_DATUM);
+      text(klFmt(g.score), 160, 84, F_LG, g.newBest ? KL_GOLD : C_TEXT, grayn(0x0e), MC_DATUM);
+      text(g.newBest ? "Yeni rekor!" : "Rekor " + klFmt(klBestScore()), 160, 108, F_SM, g.newBest ? KL_GOLD : C_TEXT3,
+           grayn(0x0e), MC_DATUM);
+      String s1 = "Dalga " + String(g.wave) + " · " + String(g.kills) + " düşman · en çok x" + String(g.bestMult);
+      text(fit(s1, F_XS, 250), 160, 130, F_XS, C_TEXT2, grayn(0x0e), MC_DATUM);
+      String s2 = String(g.blocks) + " engel · " + String(g.misses) + " ıska";
+      text(s2, 160, 146, F_XS, C_TEXT3, grayn(0x0e), MC_DATUM);
+      button(40, 168, 112, 44, "Yeni oyun", B_PRIMARY);
+      button(168, 168, 112, 44, "Menü", B_NORMAL);
+      break;
+    }
+    case KO_PREP: {
+      klPanel(30, 72, 260, 112);
+      text("Hazırlan", 160, 92, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
+      text("Telefonu kılıç gibi tut, kıpırdatma", 160, 118, F_XS, C_TEXT2, grayn(0x0e), MC_DATUM);
+      KC->calBar = 0xFF;
+      break;
+    }
+    case KO_NONE:
+      break;
+  }
+  KC->ovShown = KC->ov;
+}
+static const char* const KL_CARD_NAME[KK_N] = {"Alevli kılıç", "Can iksiri", "Zaman büyüsü", "Ruh kalkanı", "Kan bağı"};
+static const char* const KL_CARD_PLUS[KK_N] = {"Bir kesme yan yana iki düşmanı vurur", "Bir kalp geri gelir",
+                                                "Düşmanlar bu dalga yavaşlar", "Sıradaki hasarı kendiliğinden engeller",
+                                                "Iska komboyu sıfırlamaz, bir kademe düşürür"};
+static const char* const KL_CARD_MINUS[KK_N] = {"Kalkan daha kısa sürer", "Bu dalga kombo puanı yok",
+                                                 "Bu dalga skor yarı yarıya", "Sonraki dalgada bir düşman fazla",
+                                                 "En yüksek çarpan x3'te kalır"};
+static void klCard(int x, int y, int w, uint8_t c, bool sel) {
+  uint16_t bg = sel ? rgbn(60, 46, 20) : grayn(0x16);
+  tft.fillRoundRect(x, y, w, 52, 8, bg);
+  tft.drawRoundRect(x, y, w, 52, 8, sel ? KL_GOLD : rgbn(90, 70, 40));
+  text(KL_CARD_NAME[c], x + 10, y + 11, F_SM, KL_GOLD, bg, ML_DATUM);
+  text(fit(String("+ ") + KL_CARD_PLUS[c], F_XS, w - 16), x + 10, y + 28, F_XS, rgbn(120, 220, 140), bg, ML_DATUM);
+  text(fit(String("− ") + KL_CARD_MINUS[c], F_XS, w - 16), x + 10, y + 42, F_XS, rgbn(240, 110, 100), bg, ML_DATUM);
+}
+
+// ---------------------------------------------------------------------------
+// Akış
+// ---------------------------------------------------------------------------
+static void klShowMenu() {
+  KC->scr = KW_MENU;
+  KC->ov = KO_NONE;
+  KC->m.calibrating = false;
+  klMenuDraw();
+}
+static void klStartCal(bool thenPlay) {
+  KC->scr = KW_CAL;
+  KC->startAfterCal = thenPlay;
+  KC->calRetry = false;
+  KC->calShownStep = 0xFF;
+  KC->m.reset();
+  KC->m.startCal(true);
+  KC->calDoneAt = 0;
+  klCalDraw(true);
+}
+static void klBeginGame() {  // asıl oyun başlar (hazırlıktan sonra)
+  KlGame& g = KC->g;
+  g.best = klBestScore();
+  g.start();
+  KC->ov = KO_READY;
+  KC->ovShown = 0xFF;
+  KG->full = true;
+  KG->partN = 0;
+  KC->lastMs = millis();
+}
+static void klPlay(bool touch) {
+  KC->touch = touch;
+  KC->scr = KW_GAME;
+  KC->g.phase = KP_MENU;
+  KC->hHearts = 99;
+  KG->full = true;
+  if (touch) {
+    klBeginGame();
+    return;
+  }
+  // kısa hazırlık: duruşu ve jiroskop sapmasını tazele
+  KC->m.reset();
+  KC->m.startCal(false);
+  KC->ov = KO_PREP;
+  KC->ovShown = 0xFF;
+}
+static void klPause(uint8_t why) {
+  KlGame& g = KC->g;
+  if (g.phase == KP_PLAY || g.phase == KP_READY) KC->pausedFrom = g.phase;
+  g.phase = KP_PAUSE;
+  g.shield(false);
+  KC->ov = why;
+  KC->ovShown = 0xFF;
+}
+static void klResume() {
+  KC->g.phase = KC->pausedFrom;
+  KC->ov = KC->g.phase == KP_READY ? KO_READY : KO_NONE;
+  KC->ovShown = 0xFF;
+  KG->full = true;
+  KC->lastMs = millis();
+}
+
+// Olaylar: LED ve telefon (durum paketi her yeni olayda hemen gider)
+static void klLedFor(const KlEv& e) {
+  switch (e.code) {
+    case KE_KILL:
+    case KE_BOSS_STEP: sysLedPulse(255, 170, 50, 70); break;
+    case KE_SHIELD_BREAK: sysLedPulse(255, 110, 30, 100); break;
+    case KE_HURT: sysLedPulse(255, 0, 0, 360); break;
+    case KE_BLOCK: e.val ? sysLedPulse(120, 230, 255, 240) : sysLedPulse(30, 100, 255, 220); break;
+    case KE_COMBO: sysLedPulse(200, 60, 255, 170); break;
+    case KE_BOSS_WARN: sysLedPulse(255, 80, 0, 200); break;
+    case KE_BOSS_DOWN: sysLedPulse(255, 220, 120, 500); break;
+    case KE_OVER: sysLedPulse(160, 0, 0, 700); break;
+    case KE_CUT: sysLedPulse(120, 100, 60, 50); break;
+  }
+}
+static void klEvents() {
+  KlGame& g = KC->g;
+  bool fresh = false;
+  for (int i = 0; i < g.evN; i++) {
+    const KlEv& e = g.ev[i];
+    if ((int16_t)(e.seq - KC->ledEv) <= 0) continue;
+    KC->ledEv = e.seq;
+    klLedFor(e);
+    fresh = true;
+  }
+  uint32_t now = millis();
+  if (KLL && KLL->peerPort && (fresh || now - KC->lastSend >= 100)) {
+    KC->lastSend = now;
+    uint8_t ph = KC->scr == KW_MENU ? KP_MENU : KC->scr == KW_CAL ? KP_CAL : KC->scr == KW_TEST ? KP_TEST : g.phase;
+    if (KC->scr == KW_GAME && KC->ov == KO_PREP) ph = KP_CAL;
+    uint8_t cs = KC->m.calibrating ? KC->m.calStep : KCS_DONE;
+    klSendState(g, ph, cs);
+  }
+}
+
+// Hareket olayları
+static void klMotionEvent(const KlMotEvent& e) {
+  KlGame& g = KC->g;
+  switch (KC->scr) {
+    case KW_CAL:
+      if (e.type == KM_CAL_STEP) {
+        KC->calRetry = false;
+        g.event(KE_CAL_OK, (uint8_t)e.dir);
+        if (KC->m.calOk() && !KC->m.calibrating) {
+          klSaveCal();
+          KC->calDoneAt = millis();
+        }
+        klCalDraw(false);
+      } else if (e.type == KM_CAL_RETRY) {
+        KC->calRetry = true;
+        g.event(KE_CAL_RETRY, (uint8_t)e.dir);
+        KC->calShownStep = 0xFF;
+        klCalDraw(false);
+      }
+      break;
+    case KW_TEST:
+      if (e.type == KM_SWING) {
+        KC->tDir = e.dir;
+        KC->tAt = millis();
+        KC->tConf = e.conf;
+        KC->tWeak = e.weak;
+        if (!e.weak) KC->tCount[e.dir]++;
+        g.event(KE_CUT, (uint8_t)KN_SKEL);
+      } else if (e.type == KM_SHIELD_ON || e.type == KM_SHIELD_OFF) {
+        KC->tShield = e.type == KM_SHIELD_ON;
+        if (KC->tShield) g.event(KE_SHIELD_UP);
+      }
+      KC->tDirty = true;
+      break;
+    case KW_GAME:
+      if (KC->ov == KO_PREP) {
+        if (e.type == KM_CAL_STEP) klBeginGame();
+        break;
+      }
+      if (e.type == KM_SWING) g.swing(e.dir, e.weak, e.quick);
+      else if (e.type == KM_SHIELD_ON) g.shield(true);
+      else if (e.type == KM_SHIELD_OFF) g.shield(false);
+      break;
+  }
+}
+static void klPumpMotion() {
+  KlSample s;
+  int n = 0;
+  while (n < 48 && klNextSample(s)) {
+    n++;
+    KlVec w{s.g[0] / 1000.0f, s.g[1] / 1000.0f, s.g[2] / 1000.0f}, a{s.a[0] / 1000.0f, s.a[1] / 1000.0f, s.a[2] / 1000.0f};
+    if (KC->scr == KW_MENU) continue;  // menüde örnekler atılır
+    KC->m.sample(s.t, w, a);
+    KlMotEvent e;
+    while (KC->m.pop(e)) klMotionEvent(e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Uygulama kancaları
+// ---------------------------------------------------------------------------
+static uint32_t gkRetryUntil = 0;  // bulut bağlantısı kapanıp bellek boşalana dek yeniden dene
+static bool gkAlloc() {
+  // ~25 KB: çizici tabloları ve bant (en büyük parça) + oyun + bağlantı (+ UDP görevi)
+  if (!memAsk(MJ_GAME, sizeof(KlGfx) + sizeof(KlCtx) + sizeof(KlLink) + 6144, sizeof(KlGfx), nullptr)) return false;
+  KC = new (std::nothrow) KlCtx();
+  KG = KC ? new (std::nothrow) KlGfx() : nullptr;
+  if (!KC || !KG) {
+    delete KC;
+    delete KG;
+    KC = nullptr;
+    KG = nullptr;
+    return false;
+  }
+  KC->g.rand = klRand;
+  KC->g.nowMs = klNow;
+  klLoadCal();
+  KC->g.best = klBestScore();
+  klGfxInit();
+  if (wifiConnected()) klNetOpen();
+  sysLedQuiet(true);
+  KC->lastMs = millis();
+  return true;
+}
+static void gkOpen() {
+  if (KC) return;
+  netHold |= HOLD_GAME;  // önce bulut bırakır (canlı bağlantının belleği), sonra ayırırız
+  gkRetryUntil = 0;
+  if (!gkAlloc()) gkRetryUntil = millis() + 5000;
+}
+static void gkClose() {
+  gkRetryUntil = 0;
+  if (KC && KC->g.score > klBestScore()) klSaveBest(KC->g.score);
+  klNetClose();
+  delete KG;
+  KG = nullptr;
+  delete KC;
+  KC = nullptr;
+  netHold &= ~HOLD_GAME;
+  sysLedQuiet(false);
+}
+
+static void gkDraw(bool full) {
+  if (!KC) {
+    tft.fillScreen(C_BG);
+    klBackMark();
+    if (gkRetryUntil) {
+      text("Hazırlanıyor…", 160, 120, F_SM, C_TEXT2, C_BG, MC_DATUM);
+      return;
+    }
+    text("Gölge Kılıcı için bellek yetmedi", 160, 110, F_SM, C_TEXT, C_BG, MC_DATUM);
+    text("Açık uygulamaları kapatıp yeniden dene", 160, 134, F_XS, C_TEXT3, C_BG, MC_DATUM);
+    return;
+  }
+  switch (KC->scr) {
+    case KW_MENU: klMenuDraw(); break;
+    case KW_CAL: klCalDraw(true); break;
+    case KW_TEST: klTestDraw(true); break;
+    case KW_GAME:
+      KG->full = true;
+      klFrame(KC->g, KC->ov != KO_NONE);
+      klHud(true);
+      KC->ovShown = 0xFF;
+      if (KC->ov) klOverlayDraw();
+      break;
+  }
+}
+
+static void gkTap(int x, int y) {
+  if (!KC) {
+    if (x < 44 && y < 40) appExit();
+    return;
+  }
+  KlGame& g = KC->g;
+  bool corner = x < 44 && y < 36;
+  switch (KC->scr) {
+    case KW_MENU:
+      if (corner) {
+        appExit();
+        return;
+      }
+      if (y >= 148 && y < 186) {
+        if (!klLinked()) return;
+        if (!KC->m.calOk()) klStartCal(true);
+        else klPlay(false);
+      } else if (y >= 192 && y < 228) {
+        if (x < 112) {
+          if (klLinked()) klStartCal(false);
+        } else if (x < 206) {
+          if (klLinked() && KC->m.calOk()) {
+            KC->scr = KW_TEST;
+            KC->m.reset();
+            KC->tDirty = true;
+            klTestDraw(true);
+          }
+        } else klPlay(true);
+      }
+      return;
+    case KW_CAL:
+    case KW_TEST:
+      if (corner) {
+        if (KC->scr == KW_CAL && !KC->m.calOk()) klLoadCal();  // yarım kalan kalibrasyon eskiyi bozmasın
+        KC->m.calibrating = false;
+        klShowMenu();
+      }
+      return;
+    case KW_GAME:
+      break;
+  }
+  // oyun
+  switch (KC->ov) {
+    case KO_PAUSE:
+      if (y >= 116 && y < 156) {
+        if (x < 160) klResume();
+        else {
+          if (g.score > klBestScore()) klSaveBest(g.score);
+          klShowMenu();
+        }
+      }
+      return;
+    case KO_LINK:
+      if (y >= 132 && y < 176) {
+        if (x < 160 && klLinked()) klResume();
+        else if (x >= 160) {
+          KC->touch = true;
+          klResume();
+        }
+      }
+      return;
+    case KO_OVER:
+      if (y >= 168 && y < 212) {
+        if (x < 160) klPlay(KC->touch);
+        else klShowMenu();
+      }
+      return;
+    case KO_CARDS:
+      KC->hLink = klLinked();
+      if (KC->touch || !klLinked()) {
+        for (int i = 0; i < 3; i++)
+          if (y >= 60 + i * 58 && y < 112 + i * 58) {
+            klCard(16, 60 + i * 58, 288, g.offer[i], true);
+            g.pick(g.offerId, (uint8_t)i);
+          }
+      }
+      return;
+    case KO_PREP:
+      if (y < KL_HUD + 20) {
+        KC->m.calibrating = false;
+        klShowMenu();
+      }
+      return;
+    default:
+      break;
+  }
+  if (y < KL_HUD) klPause(KO_PAUSE);  // gösterge şeridine dokun: duraklat
+}
+
+// Dokunmatik kip: kaydır = kesme, basılı tut = kalkan
+static bool gkRaw(uint8_t ev, int x, int y) {
+  if (!KC || KC->scr != KW_GAME || !KC->touch || KC->ov != KO_NONE) return false;
+  KlGame& g = KC->g;
+  if (ev == TE_DOWN) {
+    if (y < KL_HUD) return false;  // duraklat dokunuşu
+    KC->tCap = true;
+    KC->tx0 = (int16_t)x;
+    KC->ty0 = (int16_t)y;
+    KC->tDownAt = millis();
+    KC->tSwung = false;
+    return true;
+  }
+  if (!KC->tCap) return false;
+  if (ev == TE_MOVE) {
+    int dx = x - KC->tx0, dy = y - KC->ty0;
+    if (dx * dx + dy * dy >= 22 * 22) {
+      int8_t d = abs(dx) > abs(dy) ? (dx > 0 ? KD_RIGHT : KD_LEFT) : (dy < 0 ? KD_UP : KD_DOWN);
+      if (KC->tShieldOn) g.shield(false), KC->tShieldOn = false;
+      g.swing(d);
+      KC->tSwung = true;
+      KC->tx0 = (int16_t)x;  // aynı dokunuşta zikzak: her 22 px yeni kesme
+      KC->ty0 = (int16_t)y;
+      KC->tDownAt = millis();
+    }
+  } else if (ev == TE_UP) {
+    KC->tCap = false;
+    if (KC->tShieldOn) g.shield(false);
+    KC->tShieldOn = false;
+  }
+  return true;
+}
+static void klTouchHold() {  // basılı ve kıpırdamıyorsa kalkan
+  if (!KC->touch || !KC->tCap || KC->tShieldOn) return;
+  if (millis() - KC->tDownAt >= 160) {
+    KC->tShieldOn = true;
+    KC->g.shield(true);
+  }
+}
+
+static void gkTick() {
+  if (!KC) {
+    static uint32_t lastTry = 0;
+    if (gkRetryUntil && millis() - lastTry > 250) {
+      lastTry = millis();
+      if (gkAlloc()) gkRetryUntil = 0, gkDraw(true);
+      else if ((int32_t)(millis() - gkRetryUntil) > 0) gkRetryUntil = 0, gkDraw(true);
+    }
+    return;
+  }
+  uint32_t now = millis();
+  uint32_t dt = now - KC->lastMs;
+  KC->lastMs = now;
+  KlGame& g = KC->g;
+  // bağlantı
+  if (KLL) {
+    klRateTick();
+    if (KLL->helloNew) {
+      KLL->helloNew = false;
+      klSendWelcome(klBestScore());
+    }
+  }
+  klPumpMotion();
+  if (KC->scr != KW_MENU) {
+    lastInteract = now;  // oynarken ekran kilitlenmez, gece kısılmaz
+    wakeUntil = now + 30000;
+  }
+  switch (KC->scr) {
+    case KW_MENU:
+      if (klLinked() != KC->hLink || (KLL && now - KC->lastHud > 2000 && klLinked())) {
+        KC->lastHud = now;
+        klMenuDraw();
+      }
+      break;
+    case KW_CAL:
+      klCalBar();
+      if (KC->calDoneAt && now - KC->calDoneAt > 1300) {
+        KC->calDoneAt = 0;
+        if (KC->startAfterCal) klPlay(false);
+        else klShowMenu();
+      }
+      break;
+    case KW_TEST:
+      if (KC->tDir >= 0 && now - KC->tAt > 700 && now - KC->tAt < 800) KC->tDirty = true;
+      klTestDraw(false);
+      break;
+    case KW_GAME: {
+      if (KC->touch) klTouchHold();
+      // telefon koptu: oyun durur
+      if (!KC->touch && (g.phase == KP_PLAY || g.phase == KP_READY) && KC->ov != KO_PREP) {
+        if (!klLinked()) {
+          if (!KC->linkLostAt) KC->linkLostAt = now;
+          if (now - KC->linkLostAt > 1200) klPause(KO_LINK);
+        } else KC->linkLostAt = 0;
+      }
+      if (KC->ov == KO_LINK && KC->ovShown == KO_LINK && klLinked() != KC->hLink) {
+        KC->hLink = klLinked();
+        klOverlayDraw();
+      }
+      // kart seçimi telefondan
+      if (g.phase == KP_CARDS && KLL && KLL->choiceId == g.offerId && KLL->choiceIdx >= 0) {
+        g.pick((uint8_t)KLL->choiceId, (uint8_t)KLL->choiceIdx);
+        KLL->choiceIdx = -1;
+      }
+      uint8_t ph0 = g.phase;
+      g.update(dt);
+      // evre değişince üst yazı
+      uint8_t want = KC->ov;
+      if (KC->ov != KO_PAUSE && KC->ov != KO_LINK && KC->ov != KO_PREP) {
+        want = g.phase == KP_READY ? KO_READY : g.phase == KP_CARDS ? KO_CARDS : g.phase == KP_OVER ? KO_OVER : KO_NONE;
+      }
+      if (g.phase == KP_OVER && ph0 != KP_OVER && g.newBest) klSaveBest(g.score);
+      if (want != KC->ov) {
+        if (want == KO_NONE || KC->ov != KO_NONE) KG->full = true;  // yazı kalktı ya da değişti: sahne baştan
+        KC->ov = want;
+        KC->ovShown = 0xFF;
+      }
+      bool frozen = KC->ov != KO_NONE;
+      bool wasFull = KG->full;
+      klFrame(g, frozen);
+      klHud(wasFull);
+      if (KC->ov && (KC->ovShown != KC->ov || wasFull)) klOverlayDraw();
+      if (KC->ov == KO_PREP) klCalBar(144);
+      if (KC->ov == KO_CARDS && KC->ovShown == KO_CARDS && !KC->touch && klLinked() != KC->hLink) {
+        KC->hLink = klLinked();  // telefon gitti ya da geldi: kartlar CYD'de ya da telefonda
+        KG->full = true;
+        KC->ovShown = 0xFF;
+      }
+      // kare hızı
+      KC->fpsN++;
+      if (KG->lastUs > KC->frameMax) KC->frameMax = KG->lastUs;
+      if (now - KC->fpsAt >= 1000) {
+        KC->fps = KC->fpsN;
+        KC->fpsN = 0;
+        KC->fpsAt = now;
+      }
+      break;
+    }
+  }
+  klEvents();
+}
+
+static bool gkBack() {
+  if (!KC) return false;
+  if (KC->scr == KW_GAME) {
+    if (KC->ov == KO_NONE || KC->ov == KO_READY) {
+      klPause(KO_PAUSE);
+      return true;
+    }
+    klShowMenu();
+    return true;
+  }
+  if (KC->scr != KW_MENU) {
+    klShowMenu();
+    return true;
+  }
+  return false;
+}
+
+static const App APP_KILIC = {"Gölge Kılıcı", "Gölge Kılıcı", I_SWORD, gkOpen, gkDraw, gkTap, nullptr, nullptr,
+                              gkRaw, gkTick, gkBack, gkClose, true};

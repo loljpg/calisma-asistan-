@@ -939,7 +939,10 @@ static void netTask(void*) {
     if (netHold) {
       // Kullanıcının başlattığı ağ aracı ya da web sunucusu belleğe ihtiyaç duyuyor: bulut bekler
       if (live.c) liveClose();
-      setNet(netHold & HOLD_BENCH ? "Bulut duraklatıldı (kıyas testi)" : "Bulut duraklatıldı (ağ aracı açık)", true);
+      setNet(netHold & HOLD_BENCH  ? "Bulut duraklatıldı (kıyas testi)"
+             : netHold & HOLD_GAME ? "Bulut duraklatıldı (Gölge Kılıcı)"
+                                   : "Bulut duraklatıldı (ağ aracı açık)",
+             true);
     } else if (hasCreds()) {
       netPhase = "bulut girişi";
       if (ensureAuth()) {

@@ -37,13 +37,13 @@ enum KlPhase : uint8_t {
 
 // Kalibrasyon adımları
 enum KlCalStep : uint8_t {
-  KC_READY = 0,   // telefonu kılıç gibi CYD'ye doğrult, sabit tut
-  KC_SHIELD = 1,  // dik kaldır (kalkan), sabit tut
-  KC_RIGHT = 2,   // sağa savur
-  KC_LEFT = 3,
-  KC_UP = 4,
-  KC_DOWN = 5,
-  KC_DONE = 6,
+  KCS_READY = 0,   // telefonu kılıç gibi CYD'ye doğrult, sabit tut
+  KCS_SHIELD = 1,  // dik kaldır (kalkan), sabit tut
+  KCS_RIGHT = 2,   // sağa savur
+  KCS_LEFT = 3,
+  KCS_UP = 4,
+  KCS_DOWN = 5,
+  KCS_DONE = 6,
 };
 
 // Durum bayrakları

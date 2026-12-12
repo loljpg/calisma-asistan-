@@ -36,6 +36,7 @@ struct KlMotEvent {
   uint8_t conf;  // güven 0-100
   uint32_t t;
   bool weak;     // KM_SWING: önceki kesmenin hemen ardından ters yön: kolu geri getirmek olabilir (oyun ıska saymaz)
+  bool quick;    // KM_SWING: ters yöndeyse bile asıl kesme kadar hızlı (bilerek yapılmış karşı kesme)
 };
 
 struct KlMotion {
@@ -49,7 +50,7 @@ struct KlMotion {
 
   KlCal cal{};
   bool calibrating = false;
-  uint8_t calStep = KC_DONE;
+  uint8_t calStep = KCS_DONE;
 
   // Durum
   bool inSwing = false, decided = false;
@@ -77,8 +78,8 @@ struct KlMotion {
   // Son karar (deneme ekranı için)
   float lastCos[4] = {0, 0, 0, 0};
 
-  void push(uint8_t type, int8_t dir, uint8_t conf, uint32_t t, bool weak = false) {
-    if (qn < 8) q[qn++] = KlMotEvent{type, dir, conf, t, weak};
+  void push(uint8_t type, int8_t dir, uint8_t conf, uint32_t t, bool weak = false, bool quick = true) {
+    if (qn < 8) q[qn++] = KlMotEvent{type, dir, conf, t, weak, quick};
   }
   bool pop(KlMotEvent& e) {
     if (!qn) return false;
@@ -99,7 +100,7 @@ struct KlMotion {
   }
   void startCal(bool full) {  // full: bütün adımlar; değilse yalnız hazır duruş (sapma)
     calibrating = true;
-    calStep = KC_READY;
+    calStep = KCS_READY;
     accN = 0;
     calStill = 0;
     accG = accW = KlVec{0, 0, 0};
@@ -186,7 +187,7 @@ struct KlMotion {
       lastDir = KD_NONE;
       return;
     }
-    push(KM_SWING, d, conf, t, back);
+    push(KM_SWING, d, conf, t, back, !back || peak >= 0.85f * lastPeak);
     lastDir = d;
     lastPeak = peak;
     lastBack = back;
@@ -215,10 +216,10 @@ struct KlMotion {
 
   // ---- Kalibrasyon ----
   void calSample(uint32_t t, const KlVec& w, float dt) {
-    if (calStep == KC_READY || calStep == KC_SHIELD) {
+    if (calStep == KCS_READY || calStep == KCS_SHIELD) {
       bool still = wMag < 0.45f;
       KlVec gn = klNorm(g);
-      if (calStep == KC_SHIELD && klDot(gn, cal.gReady) > 0.82f) still = false;  // hazır duruştan en az ~35° ayrıl
+      if (calStep == KCS_SHIELD && klDot(gn, cal.gReady) > 0.82f) still = false;  // hazır duruştan en az ~35° ayrıl
       if (!still) {
         calStill = 0;
         accN = 0;
@@ -229,24 +230,24 @@ struct KlMotion {
       accG = KlVec{accG.x + gn.x, accG.y + gn.y, accG.z + gn.z};
       accW = KlVec{accW.x + w.x, accW.y + w.y, accW.z + w.z};
       accN++;
-      uint32_t need = calStep == KC_READY ? 700 : 500;
+      uint32_t need = calStep == KCS_READY ? 700 : 500;
       if (t - calStill >= need && accN >= 10) {
         KlVec m = klNorm(accG);
-        if (calStep == KC_READY) {
+        if (calStep == KCS_READY) {
           cal.gReady = m;
           cal.bias = KlVec{accW.x / accN, accW.y / accN, accW.z / accN};
-          push(KM_CAL_STEP, KC_READY, 100, t);
+          push(KM_CAL_STEP, KCS_READY, 100, t);
           if (!fullCal) {
             calibrating = false;
-            calStep = KC_DONE;
+            calStep = KCS_DONE;
             lastEnd = t;
             return;
           }
-          calStep = KC_SHIELD;
+          calStep = KCS_SHIELD;
         } else {
           cal.gShield = m;
-          push(KM_CAL_STEP, KC_SHIELD, 100, t);
-          calStep = KC_RIGHT;
+          push(KM_CAL_STEP, KCS_SHIELD, 100, t);
+          calStep = KCS_RIGHT;
           armed = false;
         }
         calStill = 0;
@@ -255,7 +256,7 @@ struct KlMotion {
       }
       return;
     }
-    if (calStep >= KC_RIGHT && calStep <= KC_DOWN) {
+    if (calStep >= KCS_RIGHT && calStep <= KCS_DOWN) {
       KlVec wb{w.x - cal.bias.x, w.y - cal.bias.y, w.z - cal.bias.z};
       float m = klLen(wb);
       if (!inSwing && !armed) {  // önceki savurmadan (ya da kalkandan) sonra hazır duruşa dönüp durulmalı
@@ -280,7 +281,7 @@ struct KlMotion {
         calStill = 0;
         if (klLen(I) < 0.5f) return;  // küçük: sayılmaz, yeniden bekle
         KlVec n = klNorm(I);
-        int d = calStep - KC_RIGHT;
+        int d = calStep - KCS_RIGHT;
         bool distinct = true;
         for (int k = 0; k < d; k++)
           if (klDot(n, cal.tpl[k]) > 0.55f) distinct = false;
@@ -291,7 +292,7 @@ struct KlMotion {
         cal.tpl[d] = n;
         push(KM_CAL_STEP, (int8_t)calStep, 100, t);
         calStep++;
-        if (calStep == KC_DONE) {
+        if (calStep == KCS_DONE) {
           cal.magic = 0xC5;
           calibrating = false;
         }

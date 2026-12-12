@@ -17,9 +17,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "src", "apps", "games", "kilic", "kl_art.h")
 
 
-def rgb565(c):
+def rgb565(c):  # yuvarlayarak (ui/theme.h rgbn ile aynı)
     r, g, b = c
-    return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+    return (((r * 31 + 127) // 255) << 11) | (((g * 63 + 127) // 255) << 5) | ((b * 31 + 127) // 255)
 
 
 class Spr:
@@ -114,6 +114,31 @@ class Spr:
 
 
 OUTLINE = (14, 12, 16)
+
+
+class Shift:
+    """Çizim komutlarını kaydırarak bir tuvale ileten sarmalayıcı (koordinatlar aynı kalır)."""
+
+    def __init__(self, spr, dx, dy):
+        self.s, self.dx, self.dy = spr, dx, dy
+
+    def __getattr__(self, n):
+        return getattr(self.s, n)
+
+    def put(self, x, y, c, mat=None):
+        self.s.put(x + self.dx, y + self.dy, c, mat)
+
+    def rect(self, x0, y0, x1, y1, c, mat=None):
+        self.s.rect(x0 + self.dx, y0 + self.dy, x1 + self.dx, y1 + self.dy, c, mat)
+
+    def ellipse(self, cx, cy, rx, ry, c, mat=None):
+        self.s.ellipse(cx + self.dx, cy + self.dy, rx, ry, c, mat)
+
+    def poly(self, pts, c, mat=None):
+        self.s.poly([(x + self.dx, y + self.dy) for x, y in pts], c, mat)
+
+    def line(self, x0, y0, x1, y1, c, w=1, mat=None):
+        self.s.line(x0 + self.dx, y0 + self.dy, x1 + self.dx, y1 + self.dy, c, w, mat)
 
 
 # ----------------------------------------------------------------------------
@@ -315,7 +340,8 @@ def knight(pose):
     armor = (AD, AM, AL)
     cape = (CD, CM, CM)
     blade = (SM, SL, SL)
-    s = Spr("knight%d" % pose, 64, 96, pal)
+    s = Spr("knight%d" % pose, 64, 116, pal)
+    s = Shift(s, 0, 20)  # üstte kalkık kılıca yer
     # pelerin (arkada)
     s.poly([(18, 22), (46, 22), (52, 88), (12, 88)], CM, cape)
     # bacaklar
@@ -344,12 +370,13 @@ def knight(pose):
         s.line(32, 46, 52, 88, SM, 4, blade)
         s.rect(26, 44, 38, 47, GOLD)
         s.rect(30, 40, 34, 45, AD)
-    elif pose == 1:  # kılıç başın üstünde (saldırı geliyor)
-        s.line(18, 30, 22, 12, AM, 6, armor)
-        s.line(46, 30, 42, 12, AM, 6, armor)
-        s.rect(24, 6, 40, 9, GOLD)
-        s.line(32, 5, 8, -30, SM, 4, blade)  # yukarı çıkar (kırpılır)
-        s.line(32, 5, 2, -20, SM, 4, blade)
+    elif pose == 1:  # kılıç başın üstünde (saldırı geliyor): kollar miğferin iki yanından yukarı
+        s.line(17, 28, 19, 4, AM, 5, armor)
+        s.line(47, 28, 45, 4, AM, 5, armor)
+        s.line(19, 4, 30, -3, AM, 4, armor)
+        s.line(45, 4, 34, -3, AM, 4, armor)
+        s.line(32, -5, 10, -19, SM, 4, blade)  # başın üstünden geriye çapraz
+        s.rect(29, -6, 35, -3, GOLD)
     else:  # vuruş: kılıç öne aşağı
         s.line(18, 30, 26, 50, AM, 6, armor)
         s.line(46, 30, 38, 52, AM, 6, armor)
@@ -364,7 +391,7 @@ def knight(pose):
         for x in range(27, 38, 3):
             s.put(x, y, AD)
     s.outline(O)
-    return s
+    return s.s
 
 
 # ----------------------------------------------------------------------------

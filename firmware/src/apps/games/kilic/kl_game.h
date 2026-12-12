@@ -157,6 +157,12 @@ struct KlGame {
     nextWave();
   }
   bool bossWave(uint16_t w) const { return w % 5 == 0; }
+  void clearField() {  // sahneyi boşalt (menü arkası)
+    memset(foe, 0, sizeof foe);
+    kn = KlKnight{};
+    fx = KlFx{};
+    spN = spI = 0;
+  }
   void nextWave() {
     wave++;
     waveScore = 0;
@@ -278,10 +284,11 @@ struct KlGame {
 
   // back: hareket tanıma "kolu geri getirmek olabilir" dedi: bir şeye değmezse ıska sayılmaz.
   // Şövalye kombo beklerken sıradaki yön ona gider; değilse menzildeki düşmanlara bakılır.
-  void swing(int8_t d, bool back = false) {
+  // quick: geri dönüş işaretliyse bile hızlıydı (bilerek). Şövalye komboyu yalnız bilerek yapılan kesme ilerletir.
+  void swing(int8_t d, bool back = false, bool quick = true) {
     if (phase != KP_PLAY || d < 0) return;
     bool knSeq = kn.on && kn.mode == KM_SEQ;
-    if (knSeq && kn.seq[kn.seqI] == d) {
+    if (knSeq && kn.seq[kn.seqI] == d && (!back || quick)) {
       knightStep(d);
       return;
     }

@@ -52,6 +52,16 @@ static void sysLed(uint8_t r, uint8_t g, uint8_t b) {
   ledOv[2] = b;
   ledOverrideUntil = millis() + 400;
 }
+// Oyun: hemen yanar (servis 50 ms'de bir döner, beklemesin), ms sonra söner
+static bool ledQuiet = false;  // oyun açık: durum ışığı (bulut, kronometre…) susar
+static void sysLedQuiet(bool on) { ledQuiet = on; }
+static void sysLedPulse(uint8_t r, uint8_t g, uint8_t b, uint16_t ms) {
+  ledOv[0] = r;
+  ledOv[1] = g;
+  ledOv[2] = b;
+  ledOverrideUntil = millis() + ms;
+  setLed(r, g, b);
+}
 
 // ============================================================================
 // Hoparlör: SPEAK soketi (IO26 → kart üzerindeki ses yükselteci). Kartla hoparlör gelmez; takılırsa
@@ -114,6 +124,7 @@ static void updateLeds() {
     ok = cloudOk;
   }
   if (otaProgress >= 0) setLed(0, 0, blinkFast ? 60 : 0);
+  else if (ledQuiet) setLed(0, 0, 0);
   else if (pomoBreak) setLed(0, 0, blinkSlow ? 50 : 0);
   else if (swRunning) setLed(0, 35, 0);
   else if (upcomingSoon) setLed(0, 0, blinkSlow ? 40 : 0);

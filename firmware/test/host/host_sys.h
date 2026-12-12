@@ -138,6 +138,11 @@ static void sysSetBacklight(int) {}
 static int sysLight() { return g_ldr; }
 static int sysLightPct() { return 100 - g_ldr * 100 / 4095; }
 static void sysLed(uint8_t, uint8_t, uint8_t) {}
+static uint8_t g_led[3];
+static int g_ledPulses = 0;
+static void sysLedPulse(uint8_t r, uint8_t g, uint8_t b, uint16_t) { g_led[0] = r, g_led[1] = g, g_led[2] = b, g_ledPulses++; }
+static bool g_ledQuiet = false;
+static void sysLedQuiet(bool on) { g_ledQuiet = on; }
 static int g_beeps = 0, g_tone = 0;  // hoparlör: istenen bip sayısı, çalan ses
 static void sysBeep(uint8_t n) {
   if (cfg.speaker) g_beeps += n;
