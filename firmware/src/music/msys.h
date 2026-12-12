@@ -19,6 +19,7 @@ static void webStop() {}
 static bool webRunning() { return false; }
 static String webCode() { return ""; }
 static bool ndBusy() { return false; }
+static bool agBusy() { return false; }
 
 // --- Güncelleme ve yeniden başlatma ---
 // Bu yazılım kendini hiç "sağlam" işaretlemez (çökerse kart Araçlar'a döner). Yeniden başlarken

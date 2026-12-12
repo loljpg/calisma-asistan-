@@ -1086,7 +1086,7 @@ static void testNet() {
   CHECK(at[AID_TRANSFER] == &APP_TRANSFER && at[AID_CALC] == &APP_CALC && at[AID_PLAYER] == &APP_SESSION);
   CHECK(at[AID_CLOCK] == &APP_CLOCK && at[AID_WEATHER] == &APP_WEATHER && at[AID_TODO] == &APP_TODO && at[AID_GAMES] == &APP_GAMES);
   CHECK(at[AID_PHOTOS] == &APP_PHOTOS && at[AID_READER] == &APP_READER && at[AID_DRAW] == &APP_DRAW && at[AID_CARDS] == &APP_CARDS);
-  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && at[AID_MARKET] == &APP_MARKET && at[AID_SESSION] == &APP_SESSION && appTableCount() == 26);
+  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_BENCH] == &APP_BENCH && at[AID_MARKET] == &APP_MARKET && at[AID_SENTRY] == &APP_SENTRY && at[AID_RADAR] == &APP_RADAR && at[AID_SESSION] == &APP_SESSION && appTableCount() == 28);
   CHECK(at[AID_STYLO] == &APP_SESSION && at[AID_FOCUS] == &APP_SESSION);  // müzik uygulamaları Araçlar'da oturum geçişi
 
   group("terminal ağ komutları");
@@ -3790,6 +3790,241 @@ static void testKilic() {
   testKilicUi();
 }
 
+// --- Oda Nöbetçisi (core/sentrycalc.h) -----------------------------------------------------
+static void testSentry() {
+  group("Nöbetçi: CSI genlikleri ve titreme");
+  {
+    int8_t buf[128];
+    for (int i = 0; i < 64; i++) buf[2 * i] = 3, buf[2 * i + 1] = 4;
+    float a[64];
+    CHECK(csiAmps(buf, 128, a) == CSI_SUB);
+    CHECK_NEAR(a[0], 5, 1e-4);
+    CHECK(csiAmps(buf, 100, a) == 0);  // kısa tampon
+    float prev[CSI_SUB], cur[CSI_SUB];
+    bool have = false;
+    for (int i = 0; i < CSI_SUB; i++) cur[i] = 10 + i % 5;
+    CHECK(csiJitter(prev, have, cur, CSI_SUB) < 0);  // ilk paket
+    CHECK_NEAR(csiJitter(prev, have, cur, CSI_SUB), 0, 1e-5);
+    for (int i = 0; i < CSI_SUB; i++) cur[i] *= 2;  // kazanç değişimi titreme değildir
+    CHECK_NEAR(csiJitter(prev, have, cur, CSI_SUB), 0, 1e-5);
+    for (int i = 0; i < CSI_SUB; i += 2) cur[i] *= 1.5f;
+    CHECK(csiJitter(prev, have, cur, CSI_SUB) > 0.05f);
+  }
+  group("Nöbetçi: hareket algılayıcı");
+  {
+    MotionDet d;
+    for (int i = 0; i < ST_LEARN_N; i++) CHECK(!d.feed(0.02f + (i % 3) * 0.001f));
+    CHECK(d.learned && d.learnPct() == 100);
+    CHECK_NEAR(d.mu, 0.021, 0.0015);
+    CHECK(d.sigma >= 0.004f);
+    d.feed(0.3f);  // tek paketlik sıçrama: ortanca süzer
+    for (int i = 0; i < 6; i++) d.feed(0.02f);
+    CHECK(!d.motion);
+    int start = -1;
+    for (int i = 0; i < 10 && start < 0; i++)
+      if (d.feed(0.15f) && d.motion) start = i;
+    CHECK(start >= 1 && start <= 4);  // birkaç pencerede başlar
+    CHECK(d.motion);
+    int end = -1;
+    for (int i = 0; i < 40 && end < 0; i++)
+      if (d.feed(0.02f) && !d.motion) end = i;
+    CHECK(end >= 7 && end <= 20);  // ani bitmez (8 sakin pencere)
+    CHECK(!d.feed(NAN) && !d.feed(-1));
+    MotionDet low;
+    low.sens = SS_LOW;
+    for (int i = 0; i < ST_LEARN_N; i++) low.feed(0.02f);
+    for (int i = 0; i < 6; i++) low.feed(0.045f);  // Orta'da hareket, Düşük'te değil
+    CHECK(!low.motion);
+    MotionDet mid;
+    for (int i = 0; i < ST_LEARN_N; i++) mid.feed(0.02f);
+    for (int i = 0; i < 6; i++) mid.feed(0.045f);
+    CHECK(mid.motion);
+  }
+  group("Nöbetçi: ışık değişimi");
+  {
+    LightDet l;
+    CHECK(!l.feed(50, 0, false));
+    for (int i = 1; i <= 20; i++) CHECK(!l.feed(50 + i % 3, i * 250, false));  // küçük oynama
+    CHECK(!l.feed(80, 6000, false) && !l.feed(80, 6250, false) && !l.feed(80, 6500, false));
+    CHECK(l.feed(80, 6750, false));
+    CHECK(l.lastDelta >= 28);
+    for (int i = 0; i < 8; i++) CHECK(!l.feed(20, 7000 + i * 250, false));  // 10 sn susar
+    LightDet b;
+    b.feed(50, 0, false);
+    for (int i = 0; i < 10; i++) CHECK(!b.feed(90, 250 + i * 250, true));  // kendi ışığımız
+  }
+  group("Nöbetçi: kurma, öğrenme, olaylar");
+  {
+    Sentry s;
+    uint32_t ms = 1000, ut = 1765560000;
+    s.arm(true, ms);
+    CHECK(s.mode == SM_ARMING && s.armLeftSec(ms + 5000) == 10);
+    s.window(0.02f, SRC_CSI, ms + 5000, ut);
+    CHECK(s.mode == SM_ARMING);
+    ms += 15000;
+    for (int i = 0; i < ST_LEARN_N; i++, ms += 250) s.window(0.02f, SRC_CSI, ms, ut + i / 4);
+    CHECK(s.mode == SM_WATCH && s.armedUnix == ut);
+    for (int i = 0; i < 12; i++, ms += 250) s.window(0.2f, SRC_CSI, ms, ut + 100);
+    CHECK(s.motionNow() && s.evOpen && s.evN == 1 && s.unseen == 1);
+    CHECK(s.ev[0].kind == SE_MOTION && s.ev[0].val > 10 && s.ev[0].t == ut + 100);
+    for (int i = 0; i < 30; i++, ms += 250) s.window(0.02f, SRC_CSI, ms, ut + 110);
+    CHECK(!s.evOpen && s.ev[0].secs >= 3 && s.ev[0].secs <= 10 && s.dirty);
+    CHECK(s.hN == 103);  // her pencere grafiğe bir nokta
+    // ışık olayı yalnızca kuruluyken yazılır
+    for (int i = 0; i < 4; i++) s.light(40, ms + i * 250, ut + 200, false);
+    for (int i = 0; i < 4; i++) s.light(90, ms + 1000 + i * 250, ut + 201, false);
+    CHECK(s.evN == 2 && s.ev[1].kind == SE_LIGHT && s.ev[1].val >= 40);
+    // kaynak değişince yeniden öğrenir
+    s.window(1.0f, SRC_RSSI, ms, ut);
+    CHECK(s.mode == SM_LEARN && s.det.minSig > 0.5f);
+    s.arm(false, ms);
+    CHECK(s.mode == SM_IDLE && !s.armed);
+    // canlı izleme olay yazmaz
+    Sentry v;
+    v.live(true);
+    for (int i = 0; i < ST_LEARN_N; i++) v.window(0.02f, SRC_CSI, i * 250, 0);
+    for (int i = 0; i < 12; i++) v.window(0.3f, SRC_CSI, 20000 + i * 250, 0);
+    CHECK(v.motionNow() && v.evN == 0);
+    // 10 dakikadan uzun hareket bölünür
+    Sentry w;
+    w.resume(ut);
+    CHECK(w.mode == SM_LEARN && w.armed);
+    uint32_t t = 0;
+    for (int i = 0; i < ST_LEARN_N; i++, t += 250) w.window(0.02f, SRC_CSI, t, ut);
+    for (int i = 0; i < 4 * 610; i++, t += 250) w.window(0.25f, SRC_CSI, t, ut);
+    CHECK(w.evN == 1 && !w.evOpen && w.ev[0].secs >= 599 && w.ev[0].secs <= 602);
+    for (int i = 0; i < ST_EV_MAX + 5; i++) w.addEvent(StEvent());
+    CHECK(w.evN == ST_EV_MAX);
+  }
+  group("Nöbetçi: kayıt satırı");
+  {
+    StEvent e;
+    e.t = 1765560123;
+    e.secs = 75;
+    e.kind = SE_MOTION;
+    e.val = 42;
+    StEvent r;
+    CHECK(nbParseEvent(nbEventLine(e), r));
+    CHECK(r.t == e.t && r.secs == 75 && r.kind == SE_MOTION && r.val == 42);
+    e.kind = SE_LIGHT, e.val = -35, e.secs = 0;
+    CHECK(nbParseEvent(nbEventLine(e), r) && r.val == -35 && r.kind == SE_LIGHT);
+    CHECK(!nbParseEvent("bozuk", r) && !nbParseEvent("1|5|2|3", r) && !nbParseEvent("1|0|2|300", r));
+    CHECK(nbDur(45) == "45 sn" && nbDur(200) == "3 dk 20 sn" && nbDur(120) == "2 dk" && nbDur(3720) == "1 sa 2 dk");
+  }
+}
+
+// --- Ağ Radarı (core/radarcalc.h) --------------------------------------------------------------
+static void testRadar() {
+  group("Radar: üretici tablosu (SD paketi)");
+  {
+    hostOuiLoad();
+    CHECK(g_oui.ok && g_oui.vendors() >= 60);
+    CHECK(g_oui.count > 10000);
+    uint8_t apple[6] = {0x00, 0x03, 0x93, 1, 2, 3}, tp[6] = {0x00, 0x0A, 0xEB, 1, 2, 3}, none[6] = {0xFC, 0xFF, 0xFF, 0, 0, 0};
+    int a = hostVendor(apple), t = hostVendor(tp);
+    CHECK(a >= 0 && g_oui.name(a) == "Apple");
+    CHECK(t >= 0 && g_oui.name(t).startsWith("TP-Link") && g_oui.kind(t) == RK_NET);
+    CHECK(hostVendor(none) == -1);
+    CHECK(g_oui.name(-1) == "" && g_oui.kind(999) == RK_UNKNOWN);
+    OuiIndex bad;
+    const uint8_t junk[] = "OUIX....";
+    CHECK(!bad.parse(junk, 8, 8) && bad.find(apple, [](uint32_t, uint8_t*, size_t) { return true; }) == -1);
+    CHECK(macRandom((const uint8_t*)"\x7A\x11\x22") && !macRandom(apple));
+  }
+  group("Radar: mDNS ve NetBIOS adları");
+  {
+    uint8_t q[128];
+    const uint8_t ip[4] = {192, 168, 1, 23};
+    int n = mdnsPtrQuery(q, sizeof q, ip, 0x4D07);
+    CHECK(n > 30 && q[0] == 0x4D && q[1] == 0x07 && q[12] == 2 && q[13] == '2' && q[14] == '3');
+    CHECK(q[n - 3] == 12);  // PTR
+    // yanıt: soru + yanıt adı sıkıştırılmış (0xC00C), hedef "Sinan-iPhone.local"
+    std::vector<uint8_t> r(q, q + n);
+    r[2] = 0x84, r[3] = 0, r[4] = 0, r[5] = 1, r[6] = 0, r[7] = 1;
+    const uint8_t rr[] = {0xC0, 0x0C, 0, 12, 0, 1, 0, 0, 0, 10, 0, 20,
+                          12, 'S', 'i', 'n', 'a', 'n', '-', 'i', 'P', 'h', 'o', 'n', 'e', 5, 'l', 'o', 'c', 'a', 'l', 0};
+    r.insert(r.end(), rr, rr + sizeof rr);
+    CHECK(mdnsPtrAnswer(r.data(), r.size(), 0x4D07) == "Sinan-iPhone");
+    CHECK(mdnsPtrAnswer(r.data(), r.size(), 0x4D08) == "");  // başka sorgunun yanıtı
+    CHECK(mdnsPtrAnswer(r.data(), r.size() - 5, 0x4D07) == "");  // kesik paket
+    uint8_t loop[] = {0, 1, 0x84, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0xC0, 12, 0, 12, 0, 1};  // kendini gösteren ad
+    CHECK(mdnsPtrAnswer(loop, sizeof loop, 1) == "");
+    n = nbstatQuery(q, sizeof q, 0x4E02);
+    CHECK(n == 50 && q[12] == 32 && q[13] == 'C' && q[14] == 'K' && q[47] == 0x21);
+    std::vector<uint8_t> b(q, q + 46);
+    b[2] = 0x84, b[5] = 0, b[7] = 1;
+    const uint8_t hd[] = {0, 0x21, 0, 1, 0, 0, 0, 0, 0, 37, 2};
+    b.insert(b.end(), hd, hd + sizeof hd);
+    auto ent = [&](const char* nm, uint8_t suf, uint16_t fl) {
+      uint8_t e[18];
+      memset(e, ' ', 15);
+      memcpy(e, nm, strlen(nm));
+      e[15] = suf, e[16] = fl >> 8, e[17] = fl & 255;
+      b.insert(b.end(), e, e + 18);
+    };
+    ent("WORKGROUP", 0x00, 0x8400);  // grup adı atlanır
+    ent("DESKTOP-SINAN", 0x00, 0x0400);
+    CHECK(nbstatAnswer(b.data(), b.size(), 0x4E02) == "DESKTOP-SINAN");
+    CHECK(nbstatAnswer(b.data(), b.size() - 10, 0x4E02) == "");
+  }
+  group("Radar: SSDP ve cihaz türü");
+  {
+    SsdpInfo s;
+    CHECK(ssdpParse("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nServer: Linux/4.9 UPnP/1.0 Roku/9.4\r\n"
+                    "ST: urn:dial-multiscreen-org:service:dial:1\r\n\r\n",
+                    s));
+    CHECK(s.kind == RK_TV && s.product == "Roku");
+    CHECK(ssdpParse("HTTP/1.1 200 OK\r\nSERVER: Linux UPnP/1.0 miniupnpd/2.1\r\n"
+                    "ST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n",
+                    s));
+    CHECK(s.kind == RK_NET && s.product == "");
+    CHECK(!ssdpParse("GET / HTTP/1.1\r\n\r\n", s));
+    CHECK(kindFromText("Sinan-iPhone") == RK_PHONE && kindFromText("HP-LaserJet-M110") == RK_PRINTER &&
+          kindFromText("DESKTOP-ABC") == RK_PC && kindFromText("PlayStation 5") == RK_CONSOLE && kindFromText("x") == RK_UNKNOWN);
+  }
+  group("Radar: ad, konum, bilinen cihazlar");
+  {
+    hostSampleRadar();
+    CHECK(g_rd.size() == 9);
+    CHECK(radTitle(g_rd[0], g_oui) == "DAXEN VANE (bu kart)" && radRadius(g_rd[0]) == 0);
+    CHECK(radTitle(g_rd[1], g_oui).endsWith(" modem") && radKind(g_rd[1]) == RK_NET);
+    CHECK(radTitle(g_rd[2], g_oui) == "Sinan-iPhone" && radKind(g_rd[2]) == RK_PHONE);
+    CHECK(radTitle(g_rd[3], g_oui) == "Samsung" && radKind(g_rd[3]) == RK_TV);
+    CHECK(radTitle(g_rd[6], g_oui) == "Telefon (gizli adres)" && radVendorName(g_rd[6], g_oui) == "Gizli adres");
+    CHECK(radRadius(g_rd[8]) == 1000 && radRadius(g_rd[5]) < radRadius(g_rd[6]));
+    RadDev c = g_rd[3];
+    c.custom = "Salon TV";
+    CHECK(radTitle(c, g_oui) == "Salon TV");
+    CHECK(radAngle(g_rd[2].mac) == radAngle(g_rd[2].mac) && radAngle(g_rd[2].mac) < 360);
+    CHECK(radIpText(g_rd[2].ip) == "192.168.1.23");
+    String line = radKnownLine(g_rd[2].mac, 100, 200, "Annemin|telefonu\n");
+    uint8_t m[6];
+    uint32_t f, l;
+    String cu;
+    CHECK(radParseKnown(line, m, f, l, cu));
+    CHECK(!memcmp(m, g_rd[2].mac, 6) && f == 100 && l == 200 && cu == "Annemin/telefonu");
+    CHECK(!radParseKnown("00112233|1|2|x", m, f, l, cu) && !radParseKnown("0011223344ZZ|1|2|", m, f, l, cu));
+  }
+  group("Radar ve Nöbetçi: ekranlar");
+  {
+    g_wifi = true;
+    ndConsented = true;
+    openApp(AID_RADAR);
+    agStart();
+    CHECK(agProgress() == 0 && agDevices().size() == 9);
+    CHECK(agOrder().size() == 9);
+    tap(160, HDR_H + 12);  // Liste sekmesi
+    agTab = 1;
+    agDraw(true);
+    agTab = 0;
+    appExit();
+    openApp(AID_SENTRY);
+    CHECK(g_stOpen);
+    appExit();
+    CHECK(!g_stOpen);
+  }
+}
+
 int main() {
   setupState();
   testCalib();
@@ -3821,6 +4056,8 @@ int main() {
   testKilic();
   testSession();
   testClock();
+  testSentry();
+  testRadar();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);  // her kullanım begin()/end() içinde
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

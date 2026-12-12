@@ -19,7 +19,7 @@ static uint8_t memRunning() {
   if (LS) m |= 1 << MJ_LUA;  // önizlemede süreç yok, durum doğrudan
 #endif
   if (webRunning()) m |= 1 << MJ_WEB;
-  if (ndBusy()) m |= 1 << MJ_NETTOOL;
+  if (ndBusy() || agBusy()) m |= 1 << MJ_NETTOOL;
   if (chAiBusy) m |= 1 << MJ_CHESS;
   if (bnBusy()) m |= 1 << MJ_BENCH;
 #ifndef DX_MUSIC

@@ -109,7 +109,35 @@ static String ndError();
 static void ndPoll();  // bekleyen işi başlatır, biteni kapatır (saat servisi ve ekranlar çağırır)
 #endif
 static bool ndBusy();
+static bool agBusy();  // Ağ Radarı taraması sürüyor (bellek bütçesinde "ağ aracı")
 #ifndef DX_MUSIC
+// --- Oda Nöbetçisi (sys/sentry.h; hesaplar core/sentrycalc.h) ---
+#include "sentrycalc.h"
+static Sentry& nbGet();
+static void nbArm(bool on);   // kurar (15 sn gecikmeyle) ya da kaldırır; NVS'e yazılır
+static void nbOpen(bool on);  // uygulama açıldı / kapandı (kurulu değilken canlı izler)
+static void nbSeen();         // görülmemiş olaylar görüldü
+static void nbRelearn();
+static uint8_t nbSensGet();
+static void nbSetSens(uint8_t s);
+static void nbClear();
+static String nbSourceText();
+static uint8_t nbLedMode();  // durum ışığı (sys/power.h): 1 hareket, 2 görülmemiş olay
+// --- Ağ Radarı (sys/radar.h; hesaplar core/radarcalc.h) ---
+#include "radarcalc.h"
+static bool agScan();  // false: sürüyor ya da bellek / ağ yok (agError)
+static void agCancel();
+static int agProgress();  // tarama sürmüyorsa -1
+static std::vector<RadDev>& agDevices();
+static const OuiIndex& agOui();
+static String agError();
+static uint32_t agLastScan();  // unix
+static bool agNotify();
+static void agSetNotify(bool on);
+static int agNewSeen();  // arka planda görülen yeni cihaz sayısı (uygulama açılınca sıfırlanır)
+static void agOpen(bool on);
+static void agRename(int i, const String& name);
+static void agForgetAll();
 static bool netLiveOpen();  // bulutun canlı akışı açık mı
 static void ndConnInfo(std::vector<String>& out);  // bağlı ağın ayrıntıları (anında)
 static void ndSaved(std::vector<String>& out);     // kayıtlı ağlar

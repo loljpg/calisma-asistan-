@@ -255,6 +255,126 @@ static bool sysWake() {
   return true;
 }
 
+// Oda Nöbetçisi ve Ağ Radarı: sistem tarafının sahteleri. Hesaplar gerçek (core/sentrycalc.h,
+// core/radarcalc.h); CSI, ARP ve UDP yerine testler ve önizleme değer verir.
+static bool g_rdBusy = false;
+static bool agBusy() { return g_rdBusy; }
+#ifndef DX_MUSIC
+static Sentry g_st;
+static uint8_t g_stSens = SS_MID;
+static bool g_stOpen = false;
+static String g_stSrc = "Wi-Fi CSI · 1520 paket";
+static Sentry& nbGet() { return g_st; }
+static void nbArm(bool on) {
+  g_st.det.sens = g_stSens;
+  g_st.arm(on, millis());
+  if (!on && g_stOpen) g_st.live(true);
+}
+static void nbOpen(bool on) {
+  g_stOpen = on;
+  if (!g_st.armed) g_st.live(on);
+}
+static void nbSeen() { g_st.unseen = 0; }
+static void nbRelearn() { g_st.relearn(); }
+static uint8_t nbSensGet() { return g_stSens; }
+static void nbSetSens(uint8_t s) { g_stSens = s, g_st.det.sens = s; }
+static void nbClear() { g_st.clearEvents(); }
+static String nbSourceText() { return g_stSrc; }
+static uint8_t nbLedMode() { return g_st.armed && g_st.motionNow() ? 1 : g_st.unseen > 0 && !g_stOpen ? 2 : 0; }
+
+static std::vector<RadDev> g_rd;
+static OuiIndex g_oui;
+static int g_rdProg = -1, g_rdNew = 0;
+static String g_rdErr;
+static bool g_rdNotify = false;
+static uint32_t g_rdLast = 0;
+static void hostOuiLoad() {
+  if (g_oui.ok) return;
+  uint32_t off, len;
+  if (!packFind("oui", off, len)) return;
+  std::vector<uint8_t> b(std::min<uint32_t>(len, 2048));
+  if (packRead(off, b.data(), b.size())) g_oui.parse(b.data(), b.size(), len);
+}
+static int hostVendor(const uint8_t* mac) {
+  uint32_t off, len;
+  if (!packFind("oui", off, len)) return -1;
+  return g_oui.find(mac, [off](uint32_t o, uint8_t* b, size_t n) { return packRead(off + o, b, n); });
+}
+// Örnek ev ağı: bu kart, modem, iPhone, Samsung TV, HP yazıcı, Windows bilgisayar, gizli adresli
+// telefon, Xiaomi telefon, Espressif akıllı priz
+static void hostSampleRadar() {
+  hostOuiLoad();
+  struct S {
+    uint8_t mac[6];
+    uint8_t last;
+    int rtt;
+    const char* host;
+    const char* via;
+    const char* product;
+    uint8_t skind;
+    bool gw, self, isNew;
+  };
+  const S smp[] = {
+      {{0x24, 0x6F, 0x28, 0x11, 0x22, 0x33}, 57, 0, "", "", "", 0, false, true, false},
+      {{0x00, 0x0A, 0xEB, 0x10, 0x20, 0x30}, 1, 2, "", "", "", RK_NET, true, false, false},
+      {{0x00, 0x03, 0x93, 0xAA, 0xBB, 0x01}, 23, 38, "Sinan-iPhone", "mDNS", "", 0, false, false, false},
+      {{0x00, 0x00, 0xF0, 0x42, 0x42, 0x42}, 31, 6, "", "", "Samsung", RK_TV, false, false, false},
+      {{0x00, 0x01, 0xE6, 0x55, 0x66, 0x77}, 40, 4, "HP-LaserJet-M110", "mDNS", "", 0, false, false, false},
+      {{0x00, 0x02, 0xB3, 0x01, 0x02, 0x03}, 12, 3, "DESKTOP-SINAN", "NetBIOS", "", 0, false, false, false},
+      {{0x7A, 0x11, 0x22, 0x33, 0x44, 0x55}, 44, 95, "", "", "", 0, false, false, true},
+      {{0x00, 0x9E, 0xC8, 0x0A, 0x0B, 0x0C}, 51, 61, "", "", "", 0, false, false, false},
+      {{0x00, 0x4B, 0x12, 0xD0, 0xD1, 0xD2}, 70, -1, "", "", "", 0, false, false, false},
+  };
+  g_rd.clear();
+  for (auto& x : smp) {
+    RadDev d;
+    memcpy(d.mac, x.mac, 6);
+    d.ip[0] = 192, d.ip[1] = 168, d.ip[2] = 1, d.ip[3] = x.last;
+    d.rtt = x.rtt;
+    d.host = x.host;
+    d.via = x.via;
+    d.product = x.product;
+    d.skind = x.skind;
+    d.gateway = x.gw;
+    d.self = x.self;
+    d.isNew = x.isNew;
+    d.vendor = x.self ? -1 : hostVendor(d.mac);
+    d.vkind = g_oui.kind(d.vendor);
+    d.first = d.last = 1765560000;
+    g_rd.push_back(d);
+  }
+  g_rdLast = 1765560000;
+}
+static bool agScan() {
+  if (!g_wifi) {
+    g_rdErr = "Wi-Fi'ye bağlı değil";
+    return false;
+  }
+  g_rdErr = "";
+  hostSampleRadar();
+  g_rdProg = 0;
+  return true;
+}
+static void agCancel() { g_rdProg = -1; }
+static int agProgress() { return g_rdProg; }
+static std::vector<RadDev>& agDevices() { return g_rd; }
+static const OuiIndex& agOui() { return g_oui; }
+static String agError() { return g_rdErr; }
+static uint32_t agLastScan() { return g_rdLast; }
+static bool agNotify() { return g_rdNotify; }
+static void agSetNotify(bool on) { g_rdNotify = on; }
+static int agNewSeen() { return g_rdNew; }
+static void agOpen(bool on) {
+  if (on) g_rdNew = 0, hostOuiLoad();
+}
+static void agRename(int i, const String& n) {
+  if (i >= 0 && i < (int)g_rd.size()) g_rd[i].custom = n;
+}
+static void agForgetAll() {
+  for (auto& d : g_rd) d.custom = "", d.isNew = false;
+}
+#endif
+
 #include "core/touch.h"
 #include "os/calibrate.h"
 #ifndef DX_MUSIC

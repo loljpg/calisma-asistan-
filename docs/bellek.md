@@ -39,6 +39,8 @@ Kendi yığını ya da büyük tamponu olan işler başlamadan önce bellek bek�
 | Lua uygulaması | 14 KB yığın + en az 16 KB Lua belleği | 14 KB | Uygulama açılırken |
 | Web sunucusu (Aktarım) | 10 KB yığın + 4 KB tampon + 4 KB sunucu | 10 KB | Aktarım açılırken |
 | Ağ aracı (ping, dns, tcp, traceroute, test) | 6 KB yığın | 6 KB | Komut verilince, iş bitince kapanır |
+| Ağ Radarı taraması | ~9 KB (cihaz listesi en çok 48, ARP ve UDP tamponları); ağ aracıyla aynı bütçe | 2 KB | Tarama sürerken; uygulama kapanınca listeler bırakılır |
+| Oda Nöbetçisi | ~4 KB durağan (geçmiş, öğrenme tamponu, olaylar) | — | Hep (servis 40 ms); CSI yalnızca kurulu ya da uygulama açıkken |
 | Satranç motoru | Konum tablosu ve hamle yığını tek blok: boş belleğe göre 59 KB'tan 13 KB'a (müzik oturumunda en çok 16 KB); 6 KB karma tablosu (sığarsa); süreç yığını 16 KB (müzik oturumunda 10 KB) | Blok kadar | Blok satranç açıkken; süreç DAXEN düşünürken, ipucu ve analizde, İmkansız'da sen düşünürken de |
 | Gölge Kılıcı | Çizici tabloları + 8 satırlık bant ~21,9 KB (en büyük parça), ekrandaki kol ve kılıç ~1,9 KB (ayrı blok; seçili kılıç ve piksel paletleri dahil), oyun ~2,3 KB, telefon bağlantısı ~1 KB (UDP soketi her karede okunur, ayrı görev yok) | 21,9 KB | Oyun ekranı açıkken (menü dahil); önce bulut akışı bırakılır, sığana dek 5 sn denenir. Kapanınca hepsi geri verilir |
 | Kıyas testi (Infinity) | 4 × 5 KB bant + 2 × 3 KB işçi yığını (yetmezse 4 × 2,5 KB, sonra 2 × 2,5 KB; iki işçi hep önce, tek işçi en son) | 5 KB | Görüntü hesaplanırken ve test sürerken; boştayken hepsi geri verilir. Başlarken bulut akışı bırakılır, en iyi düzen sığana dek en çok 3 sn beklenir |

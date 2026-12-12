@@ -27,7 +27,7 @@ static void testLauncher() {
   const App* const* at = appTable();
   CHECK(appTableCount() == AID_COUNT && at[AID_PLAYER] == &APP_PLAYER && at[AID_SESSION] == &APP_SESSION);
   for (uint8_t id : {AID_TERMINAL, AID_NETWORK, AID_TRANSFER, AID_WEATHER, AID_STORE, AID_BENCH, AID_MARKET, AID_FILES, AID_TASKS,
-                     AID_CALC, AID_PHOTOS, AID_READER, AID_DRAW, AID_CARDS, AID_LIGHT})
+                     AID_CALC, AID_PHOTOS, AID_READER, AID_DRAW, AID_CARDS, AID_LIGHT, AID_SENTRY, AID_RADAR})
     CHECK(at[id] == &APP_SESSION);  // Wi-Fi'liler ve dinlerken gerekmeyenler: yerlerinde "Araçlar"
   for (uint8_t id : {AID_YKS, AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK, AID_SETTINGS, AID_STYLO, AID_FOCUS}) CHECK(at[id] && at[id] != &APP_SESSION);
   // Başlatıcı: her uygulama bir kez, "Araçlar" en sonda
