@@ -14,11 +14,19 @@
 // aracı" işi sayar. Bilinen cihazlar /daxen/radar/cihazlar.txt'de (MAC, ilk ve son görülme, verilen ad).
 // "Yeni cihaz bildir" açıksa 10 dakikada bir yalnızca ARP turu atılır; bilinmeyen bir MAC görülürse mavi
 // ışık yanar ve bildirim çıkar.
+// Liste kalıcı (uygulama ya da DAXEN Gözcü açıkken): her tarama sıfırdan başlamaz, görülmeyen cihaz
+// "uykuda" olur, 30 dk ses vermezse listeden düşer. Telefonlar uyurken ARP'ye yanıt vermez; o yüzden
+// sayı turdan tura oynuyordu.
+// Dinleme (karışık kip): liste tutulurken kart, cihazların modeme yolladığı veri paketlerini dinler
+// (yalnızca başlık: kimden, ne güçte). Sinyal gücü karta yakınlığı verir; 2 sn'de bir geçmişe yazılır
+// (hareket: yaklaşıyor / uzaklaşıyor). Yön ölçülemez. 15 sn'de bir listedeki cihazlara ping atılır ki
+// telefon yanıt verirken duyulsun.
 // main.cpp'den sırayla eklenir (tek çeviri birimi); kendinden önceki dosyalardaki tanımları kullanır.
 #include <lwip/etharp.h>
 #include <lwip/tcpip.h>
 #include <lwip/raw.h>
 #include <lwip/netif.h>
+#include <esp_wifi.h>
 
 #define RD_DIR "/daxen/radar"
 #define RD_FILE RD_DIR "/cihazlar.txt"
@@ -39,6 +47,10 @@ static std::vector<RadDev> agList;
 static std::vector<RdKnown> agKnownL;
 static bool agKnownLoaded = false, agNotifyOn = false, agPrefsRead = false, agAppOpen = false;
 static uint8_t agPhase = RP_IDLE;
+static bool agLinkHold = false;  // DAXEN Gözcü bağlı (sys/vanelink.h)
+static uint32_t agHistAt = 0, agKeepAt = 0;
+static int agKeepI = 0;
+static bool agHeld() { return agAppOpen || agLinkHold; }
 static bool agBgFirst = false;  // arka plan turu, hiç tarama yokken: herkes bilinen sayılır
 static bool agBg = false;               // arka plan turu (yalnızca ARP, sonuç listeye girmez)
 static std::vector<RdKnown> agBgNew;    // arka plan turunda görülen yeni cihazlar
@@ -137,6 +149,62 @@ static bool agPost(tcpip_callback_fn fn) {
   return true;
 }
 
+// --- Dinleme: istasyon → modem veri paketlerinin göndereni ve sinyal gücü ---
+#define AG_SN 48
+static portMUX_TYPE agSnMux = portMUX_INITIALIZER_UNLOCKED;
+static uint8_t agSnMac[AG_SN][6];
+static int16_t agSnRssi4[AG_SN];  // dBm × 4, yumuşatılmış
+static uint32_t agSnAt[AG_SN];
+static volatile uint8_t agSnN = 0;
+static uint8_t agSnBssid[6];
+static bool agSnOn = false;
+
+static void agSnCb(void* buf, wifi_promiscuous_pkt_type_t type) {
+  if (type != WIFI_PKT_DATA) return;
+  auto* p = (const wifi_promiscuous_pkt_t*)buf;
+  if (p->rx_ctrl.sig_len < 24) return;
+  const uint8_t* h = p->payload;
+  if ((h[1] & 3) != 1 || memcmp(h + 4, agSnBssid, 6)) return;  // yalnızca bizim modeme giden
+  const uint8_t* src = h + 10;
+  if (src[0] & 1) return;
+  int r4 = (int)p->rx_ctrl.rssi * 4;
+  uint32_t now = millis();
+  portENTER_CRITICAL(&agSnMux);
+  int i = 0, old = 0;
+  for (; i < agSnN; i++) {
+    if (!memcmp(agSnMac[i], src, 6)) break;
+    if (agSnAt[i] < agSnAt[old]) old = i;
+  }
+  if (i == agSnN) {
+    if (agSnN < AG_SN) agSnN++;
+    else i = old;
+    memcpy(agSnMac[i], src, 6);
+    agSnRssi4[i] = r4;
+  } else agSnRssi4[i] += (r4 - agSnRssi4[i]) / 3;
+  agSnAt[i] = now;
+  portEXIT_CRITICAL(&agSnMux);
+}
+static void agSniff(bool on) {
+  if (on == agSnOn) return;
+  if (on) {
+    if (WiFi.status() != WL_CONNECTED) return;
+    const uint8_t* b = WiFi.BSSID();
+    if (!b) return;
+    memcpy(agSnBssid, b, 6);
+    agSnN = 0;
+    wifi_promiscuous_filter_t f = {};
+    f.filter_mask = WIFI_PROMIS_FILTER_MASK_DATA;
+    esp_wifi_set_promiscuous_filter(&f);
+    esp_wifi_set_promiscuous_rx_cb(agSnCb);
+    if (esp_wifi_set_promiscuous(true) != ESP_OK) return;
+    sysLog("radar", "dinleme açıldı");
+  } else {
+    esp_wifi_set_promiscuous(false);
+    esp_wifi_set_promiscuous_rx_cb(nullptr);
+  }
+  agSnOn = on;
+}
+
 // --- Üretici tablosu ve bilinen cihazlar ---
 static void agOuiLoad() {
   if (agOuiIdx.ok || agOuiTried) return;
@@ -227,24 +295,28 @@ static void agFinish() {
     }
     agBgNew.clear();
     agBgNew.shrink_to_fit();
-    if (!agAppOpen) {
+    if (!agHeld()) {
       agKnownL.clear();
       agKnownL.shrink_to_fit();
       agKnownLoaded = false;
     }
     return;
   }
-  // sonuçlar: süre, bilinenler dosyası
+  // sonuçlar: süre, bilinenler dosyası; bu turda yanıt vermeyen ve son 1 dk duyulmayan: uykuda
+  uint32_t ms = millis();
   for (size_t i = 0; i < agList.size(); i++) {
-    if (agRtt[i] >= 0 && !agList[i].self) agList[i].rtt = agRtt[i];
-    RdKnown* k = agKnownFind(agList[i].mac);
+    RadDev& d = agList[i];
+    if (agRtt[i] >= 0 && !d.self) d.rtt = agRtt[i];
+    if (!d.self && !d.seenScan && !(d.heardMs && ms - d.heardMs < 60000)) d.away = true;
+    if (!d.seenScan) continue;
+    RdKnown* k = agKnownFind(d.mac);
     if (k) k->last = ut;
   }
   agKnownSave();
   agScanUnix = ut;
-  int newN = 0;
-  for (auto& d : agList) newN += d.isNew;
-  sysLog("radar", String((int)agList.size()) + " cihaz bulundu, " + String(newN) + " yeni");
+  int newN = 0, on = 0;
+  for (auto& d : agList) newN += d.isNew, on += !d.away && !d.self;
+  sysLog("radar", String(on) + " cihaz çevrimiçi, " + String((int)agList.size() - 1 - on) + " uykuda, " + String(newN) + " yeni");
 }
 
 // ARP tablosundan gelenleri listeye katar
@@ -265,6 +337,7 @@ static void agMerge() {
     for (auto& d : agList)
       if (!memcmp(d.mac, e.mac, 6)) {
         memcpy(d.ip, e.ip, 4);
+        d.seenScan = true, d.away = false, d.seenMs = millis(), d.last = ut;
         have = true;
       }
     if (have || (int)agList.size() >= RD_MAX) continue;
@@ -284,6 +357,8 @@ static void agMerge() {
       d.first = ut;
     }
     d.last = ut;
+    d.seenScan = true;
+    d.seenMs = millis();
     agList.push_back(d);
   }
 }
@@ -318,16 +393,21 @@ static bool agScan() {
     agErr = why;
     return false;
   }
+  if (agJobBusy) return false;
   agBg = false;
-  agList.clear();
   for (int i = 0; i < RD_MAX; i++) agRtt[i] = -1;
   if (!agStartCommon()) return false;
-  RadDev self;
-  WiFi.macAddress(self.mac);
-  memcpy(self.ip, agSelfIp, 4);
-  self.self = true;
-  self.rtt = 0;
-  agList.push_back(self);
+  for (auto& d : agList) d.seenScan = d.self;  // liste kalır: görülmeyen sonunda "uykuda" olur
+  if (agList.empty() || !agList[0].self) {
+    RadDev self;
+    WiFi.macAddress(self.mac);
+    self.self = true;
+    self.rtt = 0;
+    self.seenScan = true;
+    agList.insert(agList.begin(), self);
+  }
+  memcpy(agList[0].ip, agSelfIp, 4);
+  agScanMs = millis();
   sysLog("radar", "tarama başladı");
   return true;
 }
@@ -405,11 +485,114 @@ static void agSendProbe(int i) {
   if (n) lwip_sendto(agSock, q, n, MSG_DONTWAIT, (struct sockaddr*)&to, sizeof to);
 }
 
+// Liste tutulurken (uygulama ya da Gözcü açık): dinleme, 2 sn'de bir sinyal geçmişi, uykuya geçen,
+// 30 dk'dır duyulmayanı atma, 15 sn'de bir ping, 5 dk'da bir yeniden tarama (kullanıcı bir kez taradıysa)
+static void agHeldTick(uint32_t ms) {
+  bool want = agHeld() && WiFi.status() == WL_CONNECTED;
+  if (want && agSnOn) {
+    const uint8_t* b = WiFi.BSSID();
+    if (b && memcmp(b, agSnBssid, 6)) agSniff(false);  // başka modeme geçti
+  }
+  agSniff(want);
+  if (!want || ms - agHistAt < 2000) return;
+  agHistAt = ms;
+  uint8_t mac[AG_SN][6];
+  int16_t r4[AG_SN];
+  uint32_t at[AG_SN];
+  int n;
+  portENTER_CRITICAL(&agSnMux);
+  n = agSnN;
+  memcpy(mac, agSnMac, n * 6);
+  memcpy(r4, agSnRssi4, n * 2);
+  memcpy(at, agSnAt, n * 4);
+  portEXIT_CRITICAL(&agSnMux);
+  uint32_t ut = timeOk() ? (uint32_t)time(nullptr) : 0;
+  bool idle = agPhase == RP_IDLE && !agJobBusy;
+  for (int i = 0; i < n; i++) {
+    if (ms - at[i] > 600000) continue;
+    RadDev* d = nullptr;
+    for (auto& x : agList)
+      if (!memcmp(x.mac, mac[i], 6)) d = &x;
+    if (!d) {  // ARP'de görülmemiş ama konuşan cihaz (IP'si henüz yok)
+      if (ms - at[i] > 10000 || (int)agList.size() >= RD_MAX || agList.empty()) continue;
+      RadDev nd;
+      memcpy(nd.mac, mac[i], 6);
+      nd.vendor = agVendor(nd.mac);
+      nd.vkind = agOuiIdx.kind(nd.vendor);
+      RdKnown* k = agKnownFind(nd.mac);
+      if (k) nd.custom = k->custom, nd.first = k->first;
+      else {
+        nd.isNew = !agKnownL.empty();
+        agKnownAdd(nd.mac, ut);
+        nd.first = ut;
+      }
+      nd.last = ut;
+      agRtt[agList.size()] = -1;
+      agList.push_back(nd);
+      d = &agList.back();
+    }
+    if (at[i] != d->heardMs) {
+      d->rssi = (int8_t)std::max(-100, std::min(-1, r4[i] / 4));
+      d->heardMs = at[i];
+      d->seenMs = std::max(d->seenMs, at[i]);
+      d->away = false;
+      d->last = ut;
+    }
+  }
+  for (size_t i = 0; i < agList.size(); i++) {
+    RadDev& d = agList[i];
+    if (d.self) continue;
+    if (idle && agRtt[i] >= 0) d.rtt = agRtt[i], d.seenMs = ms, d.away = false, agRtt[i] = -1;
+    radPushHist(d, d.heardMs && ms - d.heardMs < 2500 ? d.rssi : 0);
+    if (!d.away && d.seenMs && ms - d.seenMs > 180000) d.away = true;
+  }
+  if (!idle) return;
+  size_t before = agList.size();  // 30 dk sessiz: listeden düşer (adı verilmişse bilinenler dosyasında kalır)
+  agList.erase(std::remove_if(agList.begin(), agList.end(), [ms](const RadDev& d) { return !d.self && ms - d.seenMs > 1800000; }), agList.end());
+  if (agList.size() != before)
+    for (int i = 0; i < RD_MAX; i++) agRtt[i] = -1;
+  if (agScanMs && ms - agScanMs > 300000) {  // 5 dk'da bir sessiz tarama
+    agScanMs = ms;
+    if (agScan()) return;
+  }
+  if (ms - agKeepAt >= 15000) {  // uyuyan telefonu dürt: ping yanıtlarken paketi duyulur
+    agKeepAt = ms;
+    int k = 0;
+    for (size_t c = 0; c < agList.size() && k < 8; c++) {
+      int i = (agKeepI + c) % agList.size();
+      if (agList[i].self || !agList[i].ip[0]) continue;
+      memcpy(agJobPing[k], agList[i].ip, 4);
+      agJobPingIdx[k] = i;
+      agRtt[i] = -1;
+      k++;
+    }
+    agKeepI = (agKeepI + 8) % std::max<size_t>(1, agList.size());
+    agJobPingN = k;
+    if (k) agPost(agNetCb);
+  }
+}
+// Kimse tutmuyorsa: dinleme durur, liste ve bellek geri verilir
+static void agRelease() {
+  if (agHeld()) return;
+  agSniff(false);
+  if (agPhase != RP_IDLE && !agBg) agFinish();
+  else if (agRaw && !agJobBusy) agPost(agRawClose);
+  agList.clear();
+  agList.shrink_to_fit();
+  agScanMs = 0;
+  if (agPhase == RP_IDLE) {
+    agKnownL.clear();
+    agKnownL.shrink_to_fit();
+    agKnownLoaded = false;
+  }
+}
+
 static void agSvc() {
   uint32_t ms = millis();
+  if (agHeld()) agHeldTick(ms);
   if (agPhase == RP_IDLE) {
     agPrefsLoad();
-    if (agNotifyOn && !agAppOpen && WiFi.status() == WL_CONNECTED && ms > 120000 && ms - agBgAt >= 600000 && !ndBusy()) {
+    if (agNotifyOn && !agHeld() && WiFi.status() == WL_CONNECTED && ms > 120000 && ms - agBgAt >= 600000 && !ndBusy()) {
       agBgAt = ms;
       agBg = true;
       agBgNew.clear();
@@ -508,14 +691,21 @@ static void agOpen(bool on) {
     agNewCount = 0;
     agOuiLoad();
     agKnownLoad();
-  } else {  // kapanınca tarama durur, bellek geri verilir; sonuçlar bir sonraki açılışa kalmaz
-    if (agPhase != RP_IDLE && !agBg) agFinish();
-    agList.clear();
-    agList.shrink_to_fit();
-    agKnownL.clear();
-    agKnownL.shrink_to_fit();
-    agKnownLoaded = false;
-  }
+  } else agRelease();  // Gözcü bağlı değilse tarama durur, bellek geri verilir
+}
+// DAXEN Gözcü bağlanınca / kopunca (sys/vanelink.h)
+static void agLink(bool on) {
+  if (on == agLinkHold) return;
+  agLinkHold = on;
+  if (on) {
+    agOuiLoad();
+    agKnownLoad();
+  } else agRelease();
+}
+static int agOnline() {
+  int n = 0;
+  for (auto& d : agList) n += !d.self && !d.away;
+  return n;
 }
 static void agCancel() {
   if (agPhase != RP_IDLE && !agBg) {

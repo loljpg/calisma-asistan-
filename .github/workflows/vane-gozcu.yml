@@ -1,0 +1,70 @@
+name: DAXEN Gözcü APK
+
+# Telefon uygulaması (vane-gozcu/): Oda Nöbetçisi + Ağ Radarı canlı izleme ve ev haritası. main'de gozcu-vN sürümü
+# yayınlanır; "en son sürüm" işaretlenmez (Çalışma Asistanı ve CYD kendi sürümlerini arar).
+on:
+  push:
+    branches: [main, "dev/**"]
+    paths:
+      - "vane-gozcu/**"
+      - ".github/workflows/vane-gozcu.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vane-gozcu-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vane-gozcu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: İmza anahtarı
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          else
+            cp ../app/keys/debug.keystore ~/.android/debug.keystore
+          fi
+
+      - name: APK derle
+        run: gradle assembleRelease -Pvcode=${GITHUB_RUN_NUMBER} --no-daemon --stacktrace
+
+      - name: APK'yı adlandır
+        run: cp app/build/outputs/apk/release/app-release.apk "../vane-gozcu-v${GITHUB_RUN_NUMBER}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vane-gozcu-v${{ github.run_number }}
+          path: vane-gozcu-v${{ github.run_number }}.apk
+
+      - name: Release oluştur
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gozcu-v${{ github.run_number }}
+          name: DAXEN Gözcü v${{ github.run_number }}
+          make_latest: false
+          body: |
+            DAXEN VANE'nin telefon uygulaması: Oda Nöbetçisi ve Ağ Radarı'nı canlı izler, ev haritasını çizip karta gönderir.
+            Aşağıdaki .apk dosyasını telefona indir ve aç. Telefon ve DAXEN VANE aynı Wi-Fi'de olmalı; kartta Gözcü bağlantısını getiren firmware güncellemesi kurulu olmalı.
+          files: vane-gozcu-v${{ github.run_number }}.apk

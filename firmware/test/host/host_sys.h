@@ -270,6 +270,7 @@ static void nbArm(bool on) {
   g_st.arm(on, millis());
   if (!on && g_stOpen) g_st.live(true);
 }
+static void nbLink(bool) {}
 static void nbOpen(bool on) {
   g_stOpen = on;
   if (!g_st.armed) g_st.live(on);
@@ -280,6 +281,9 @@ static uint8_t nbSensGet() { return g_stSens; }
 static void nbSetSens(uint8_t s) { g_stSens = s, g_st.det.sens = s; }
 static void nbClear() { g_st.clearEvents(); }
 static String nbSourceText() { return g_stSrc; }
+static bool g_stLog = false;
+static bool nbLogGet() { return g_stLog; }
+static void nbLogSet(bool on) { g_stLog = on; }
 static uint8_t nbLedMode() { return g_st.armed && g_st.motionNow() ? 1 : g_st.unseen > 0 && !g_stOpen ? 2 : 0; }
 
 static std::vector<RadDev> g_rd;
@@ -343,7 +347,60 @@ static void hostSampleRadar() {
     d.first = d.last = 1765560000;
     g_rd.push_back(d);
   }
+  // sinyal (dinlenen paketlerden): modem -48, iPhone yaklaşıyor, Xiaomi uykuda
+  const int8_t rs[] = {0, -48, -62, -55, -70, -58, -80, -74, 0};
+  for (size_t i = 0; i < g_rd.size(); i++) {
+    RadDev& d = g_rd[i];
+    d.rssi = rs[i];
+    d.seenMs = millis();
+    d.heardMs = d.rssi ? millis() : 0;
+    for (int k = 0; k < 12 && d.rssi; k++) radPushHist(d, (int8_t)(d.rssi + (i == 2 ? (k - 11) * 2 : (k % 2))));
+  }
+  g_rd[7].away = true, g_rd[7].heardMs = 0, g_rd[7].seenMs = millis() - 7 * 60000;
   g_rdLast = 1765560000;
+}
+// Örnek ev haritası: salon, mutfak, yatak odası, banyo, koridor; kart salonda
+static VaneMap g_vm;
+static bool g_vmOn = false, g_vlLinked = false;
+static void hostSampleMap() {
+  g_vm.clear();
+  auto room = [](int x0, int y0, int x1, int y1, int r, const char* nm) {
+    for (int y = y0; y <= y1; y++)
+      for (int x = x0; x <= x1; x++) {
+        bool edge = x == x0 || y == y0 || x == x1 || y == y1;
+        uint8_t& c = g_vm.cell[y * VM_W + x];
+        if (edge) {
+          if ((c & 3) != VK_FLOOR) c = VK_WALL;
+        } else c = VK_FLOOR | r << 4;
+      }
+    strncpy(g_vm.name[r - 1], nm, VM_NAME - 1);
+  };
+  room(2, 2, 18, 14, 1, "Salon");
+  room(18, 2, 28, 10, 2, "Mutfak");
+  room(2, 14, 14, 25, 3, "Yatak odası");
+  room(14, 14, 20, 20, 4, "Banyo");
+  room(18, 10, 32, 14, 5, "Koridor");
+  // kapılar
+  for (auto xy : {std::pair<int, int>{18, 6}, {8, 14}, {17, 14}, {22, 10}, {18, 12}}) g_vm.cell[xy.second * VM_W + xy.first] = VK_FLOOR;
+  g_vm.cardX = 6, g_vm.cardY = 5;
+  g_vm.fp[0] = -50, g_vm.fp[1] = -63, g_vm.fp[2] = -72, g_vm.fp[3] = -79, g_vm.fp[4] = -58;
+  g_vm.ver = 3;
+  g_vm.ok = true;
+  g_vmOn = true;
+}
+static const VaneMap* vlMap() { return g_vmOn ? &g_vm : nullptr; }
+static bool vlLinked() { return g_vlLinked; }
+static int vlRoomOf(const RadDev& d) {
+  if (!g_vmOn) return 0;
+  if (d.self) return vmCardRoom(g_vm);
+  if (!d.heardMs || d.away) return 0;
+  return vmRoomFor(g_vm, d.rssi);
+}
+static void agLink(bool) {}
+static int agOnline() {
+  int n = 0;
+  for (auto& d : g_rd) n += !d.self && !d.away;
+  return n;
 }
 static bool agScan() {
   if (!g_wifi) {

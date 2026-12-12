@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Radar halkaları, tarayan çizgi ve iki nokta (108×108, güvenli alan ortadaki 72) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#3E5568"
+        android:strokeWidth="2.5"
+        android:fillColor="#00000000"
+        android:pathData="M54,26 A28,28 0 1,1 53.99,26 Z" />
+    <path
+        android:strokeColor="#3E5568"
+        android:strokeWidth="2.5"
+        android:fillColor="#00000000"
+        android:pathData="M54,40 A14,14 0 1,1 53.99,40 Z" />
+    <path
+        android:fillColor="#7892A5"
+        android:pathData="M54,54 L54,26 A28,28 0 0,1 78.2,40 Z" />
+    <path
+        android:fillColor="#C5C9CE"
+        android:pathData="M51,54 A3,3 0 1,1 57,54 A3,3 0 1,1 51,54 Z" />
+    <path
+        android:fillColor="#5AB4AA"
+        android:pathData="M66,42 A3,3 0 1,1 72,42 A3,3 0 1,1 66,42 Z" />
+    <path
+        android:fillColor="#D05550"
+        android:pathData="M37,66 A3,3 0 1,1 43,66 A3,3 0 1,1 37,66 Z" />
+</vector>

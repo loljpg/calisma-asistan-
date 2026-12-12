@@ -52,7 +52,8 @@ static float csiJitter(float* prev, bool& havePrev, const float* cur, int n) {
 // --- Hareket algılayıcı ---------------------------------------------------------
 // Pencere değerleri (titreme) gelir. Öğrenirken tabanı (ortanca) ve oynamayı (MAD × 1.4826) çıkarır.
 // Puan = (son üç değerin ortancası, yumuşatılmış − taban) / (k · oynama); k hassasiyete göre. 2 pencere puan ≥ 1 ise
-// hareket başlar, 8 pencere puan < 0.5 ise biter. Sakin dönemde taban yavaşça güncellenir.
+// hareket başlar, 6 pencere puan < 0,6 ise biter; sürerken 1 sn eşik altı ve yeniden üstü yeni harekettir.
+// Sakin dönemde taban güncellenir: aşağı hızlı (öğrenirken biri odadaysa), yukarı yavaş.
 #define ST_LEARN_N 60  // 250 ms × 60 = 15 sn
 enum StSens : uint8_t { SS_HIGH, SS_MID, SS_LOW };
 static float nbSensK(uint8_t s) { return s == SS_HIGH ? 3.f : s == SS_LOW ? 8.f : 5.f; }
@@ -63,7 +64,9 @@ struct MotionDet {
   int n = 0;
   bool learned = false, motion = false;
   float mu = 0, sigma = 0, ema = 0, score = 0;
-  int hi = 0, lo = 0;
+  int hi = 0, lo = 0, dip = 0;
+  float peak = 0;
+  bool retrig = false;  // bu pencerede hareket sürerken yeni bir hareket başladı
   float r[3] = {0, 0, 0};
   uint32_t rn = 0;
   uint8_t sens = SS_MID;
@@ -72,7 +75,8 @@ struct MotionDet {
   void reset() {
     n = 0;
     learned = motion = false;
-    hi = lo = 0;
+    hi = lo = dip = 0;
+    retrig = false;
     rn = 0;
     score = 0;
   }
@@ -91,15 +95,25 @@ struct MotionDet {
     ema = 0.5f * ema + 0.5f * m;
     score = (ema - mu) / (nbSensK(sens) * sigma);
     bool was = motion;
+    retrig = false;
     if (!motion) {
       hi = score >= 1 ? hi + 1 : 0;
-      if (hi >= 2) motion = true, lo = 0;
+      if (hi >= 2) motion = true, lo = 0, dip = 0, peak = score;
     } else {
-      lo = score < 0.5f ? lo + 1 : 0;
-      if (lo >= 8) motion = false, hi = 0;
+      // Yeni hareket: hareket sürerken puan en az 1 sn eşiğin altına inip yeniden çıkarsa ayrı olay
+      // sayılır (durup yeniden yürümek). Hareketin bitmesi için 1,5 sn puan < 0,6 yeter.
+      if (score < 1) dip++;
+      else {
+        if (dip >= 4) retrig = true;
+        dip = 0;
+      }
+      if (score > peak) peak = score;
+      lo = score < 0.6f ? lo + 1 : 0;
+      if (lo >= 6) motion = false, hi = 0;
     }
-    if (!motion && score < 0.5f) {  // sakin: taban oda koşullarına yavaşça uyar
-      mu += 0.003f * (v - mu);
+    if (!motion && score < 0.5f) {  // sakin: taban oda koşullarına uyar (aşağı hızlı, yukarı yavaş)
+      float k = v < mu ? 0.03f : 0.003f;
+      mu += k * (v - mu);
       sigma += 0.003f * (std::fabs(v - mu) * 1.25f - sigma);
       floorSigma();
     }
@@ -183,6 +197,7 @@ struct Sentry {
   int evN = 0, unseen = 0;
   bool evOpen = false;  // son hareket olayı sürüyor
   uint32_t evStartMs = 0;
+  int retrigN = 0;      // sürerken yeniden başlayan hareketler (sistem katmanı günlüğe yazar)
   bool dirty = false;   // kaydedilecek olay var (sistem katmanı SD'ye yazar)
   // geçmiş: puan ×20 (0..255) ve ışık yüzdesi, son 60 sn
   uint8_t hScore[ST_HIST], hLight[ST_HIST];
@@ -262,6 +277,10 @@ struct Sentry {
         if (ch) {
           if (det.motion) openEvent(ms, ut);
           else closeEvent(ms);
+        } else if (det.retrig) {  // durup yeniden hareket: önceki olay kapanır, yenisi açılır
+          closeEvent(ms);
+          openEvent(ms, ut);
+          retrigN++;
         }
         if (evOpen) {
           StEvent& e = ev[evN - 1];

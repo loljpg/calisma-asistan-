@@ -21,6 +21,7 @@
 #define ST_FILE ST_DIR "/olaylar.txt"
 
 static Sentry nbS;
+static bool nbLinkHold = false;  // DAXEN Gözcü bağlı: canlı izler
 static bool nbInited = false, nbAppOpen = false, nbCsiOn = false, nbCsiFail = false;
 static uint8_t nbSens = SS_MID;
 // CSI geri çağrısı (Wi-Fi görevi) ile servis arasında
@@ -40,6 +41,10 @@ static uint32_t nbWinAt = 0, nbPingAt = 0, nbLastCsi = 0, nbBlindUntil = 0;
 static int nbBlLast = -2;
 static int nbRssiPrev = 0;
 static bool nbRssiHave = false;
+static bool nbCsiSeen = false;    // bu açılışta en az bir CSI paketi geldi
+static bool nbLogOn = false;       // ölçüm kaydı (SD, ayar için)
+static uint32_t nbLogAt = 0, nbLogN = 0;
+static int nbRetrigSeen = 0;
 
 static void nbCsiCb(void*, wifi_csi_info_t* info) {
   if (!info || !info->buf || !nbBssidOk || memcmp(info->mac, nbBssid, 6)) return;
@@ -83,6 +88,8 @@ static void nbCsi(bool on) {
     nbBssidOk = false;
   }
   nbCsiOn = on;
+  nbCsiSeen = false;
+  nbLastCsi = millis();  // açılır açılmaz "CSI yok" sayılıp RSSI'ye geçilmesin
 }
 
 static void nbPingClose() {
@@ -135,6 +142,34 @@ static void nbPrefs() {
   prefs.end();
 }
 
+// Ölçüm kaydı: her pencere bir satır (ms, kaynak, değer, puan, hareket). Eşikleri gerçek odaya göre
+// ayarlamak için; en çok 1 saat (14 400 satır), sonra kendiliğinden kapanır.
+#define ST_LOG ST_DIR "/olcum.csv"
+static void nbLogWrite(uint32_t ms, float v, uint8_t src) {
+  if (!sdOk || nbLogN >= 14400) {
+    nbLogOn = false;
+    return;
+  }
+  File f = SD.open(ST_LOG, FILE_APPEND);
+  if (!f) return;
+  char b[64];
+  snprintf(b, sizeof b, "%lu,%d,%.4f,%.2f,%d\n", (unsigned long)ms, src, v, nbS.det.score, nbS.motionNow() ? 1 : 0);
+  f.print(b);
+  f.close();
+  nbLogN++;
+}
+static bool nbLogGet() { return nbLogOn; }
+static void nbLogSet(bool on) {
+  if (on && sdOk) {
+    if (!SD.exists("/daxen")) SD.mkdir("/daxen");
+    if (!SD.exists(ST_DIR)) SD.mkdir(ST_DIR);
+    File f = SD.open(ST_LOG, FILE_WRITE);
+    if (f) f.print("ms,kaynak,deger,puan,hareket\n"), f.close();
+    nbLogN = 0;
+  }
+  nbLogOn = on && sdOk;
+}
+
 static void nbInit() {
   nbInited = true;
   bool armed;
@@ -166,7 +201,8 @@ static void nbInit() {
   }
 }
 
-static bool nbActive() { return nbS.armed || nbAppOpen; }
+static bool nbViewed() { return nbAppOpen || nbLinkHold; }
+static bool nbActive() { return nbS.armed || nbViewed(); }
 
 static void nbSvc() {
   if (!nbInited) nbInit();
@@ -196,10 +232,11 @@ static void nbSvc() {
     portEXIT_CRITICAL(&nbMux);
     if (n) {
       nbLastCsi = ms;
+      nbCsiSeen = true;
       v = acc / n;
       src = SRC_CSI;
-    } else if (nbCsiOn && ms - nbLastCsi < 5000) {
-      src = SRC_CSI;  // bu pencerede paket yok ama akış sürüyor
+    } else if (nbCsiOn && ms - nbLastCsi < (nbCsiSeen ? 20000u : 5000u)) {
+      src = SRC_CSI;  // bu pencerede paket yok ama akış sürüyor (kısa kesinti kaynağı değiştirmez)
     } else {
       int r = WiFi.RSSI();
       if (r < 0) {
@@ -223,6 +260,11 @@ static void nbSvc() {
   }
   nbS.light(sysLightPct(), ms, ut, (int32_t)(nbBlindUntil - ms) > 0);
   if (nbS.motionNow() && !wasMotion && nbS.armed) sysLog("nöbetçi", "hareket algılandı");
+  if (nbS.retrigN != nbRetrigSeen) {
+    nbRetrigSeen = nbS.retrigN;
+    if (nbS.armed) sysLog("nöbetçi", "yeni hareket (öncekinin ardından)");
+  }
+  if (nbLogOn) nbLogWrite(ms, v, src);
   if (nbS.evN != evBefore && nbS.armed && nbS.ev[nbS.evN - 1].kind == SE_LIGHT) sysLog("nöbetçi", "ışık değişti");
   if (nbS.dirty) {
     nbS.dirty = false;
@@ -236,18 +278,26 @@ static Sentry& nbGet() { return nbS; }
 static void nbArm(bool on) {
   nbS.det.sens = nbSens;
   nbS.arm(on, millis());
-  if (!on && nbAppOpen) nbS.live(true);
+  if (!on && nbViewed()) nbS.live(true);
   nbPrefs();
   sysLog("nöbetçi", on ? "nöbet kuruldu" : "nöbet kaldırıldı");
 }
-static void nbOpen(bool on) {
-  nbAppOpen = on;
-  if (on) {
+static void nbView() {
+  if (nbViewed()) {
     if (!nbInited) nbInit();
-    if (!nbS.armed) nbS.live(true);
+    if (!nbS.armed && nbS.mode == SM_IDLE) nbS.live(true);  // zaten izliyorsa yeniden öğrenmez
   } else if (!nbS.armed) {
     nbS.live(false);
   }
+}
+static void nbOpen(bool on) {
+  nbAppOpen = on;
+  nbView();
+}
+static void nbLink(bool on) {
+  if (on == nbLinkHold) return;
+  nbLinkHold = on;
+  nbView();
 }
 static void nbSeen() {
   if (!nbS.unseen) return;
@@ -278,6 +328,6 @@ static String nbSourceText() {
 // Durum ışığı (sys/power.h): 1 hareket (hızlı kırmızı), 2 görülmemiş olay (yavaş kırmızı), 0 yok
 static uint8_t nbLedMode() {
   if (nbS.armed && nbS.motionNow()) return 1;
-  if (nbS.unseen > 0 && !nbAppOpen) return 2;
+  if (nbS.unseen > 0 && !nbViewed()) return 2;
   return 0;
 }

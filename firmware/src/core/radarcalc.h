@@ -277,6 +277,7 @@ static bool ssdpParse(const String& r, SsdpInfo& out) {
 }
 
 // --- Cihaz -------------------------------------------------------------------------------------
+#define RD_HIST 30  // 2 sn × 30 = 1 dk sinyal geçmişi
 struct RadDev {
   uint8_t mac[6] = {0};
   uint8_t ip[4] = {0};
@@ -288,6 +289,15 @@ struct RadDev {
   String product;          // SSDP
   String custom;           // kullanıcının verdiği ad
   uint32_t first = 0, last = 0;  // ut
+  // Varlık ve sinyal: kart, cihazın modeme yolladığı paketleri dinler (karışık kip); sinyal gücü
+  // karta yakınlığı verir. Yön ölçülemez (tek anten).
+  int8_t rssi = 0;           // dBm, yumuşatılmış; 0: hiç duyulmadı
+  uint32_t heardMs = 0;      // son duyulduğu an (kart saati)
+  uint32_t seenMs = 0;       // son görüldüğü an (ARP yanıtı ya da paket)
+  bool seenScan = false;     // bu taramada ARP'ye yanıt verdi
+  bool away = false;         // bir süredir ses yok (uykuda ya da ağdan çıktı): soluk gösterilir
+  int8_t hist[RD_HIST] = {0};  // 2 sn'de bir sinyal (0: o an duyulmadı), sonuncusu en yeni
+  uint8_t histN = 0;
 };
 static uint8_t radKind(const RadDev& d) {
   if (d.gateway) return RK_NET;
@@ -325,13 +335,64 @@ static int radAngle(const uint8_t* m) {
   for (int i = 0; i < 6; i++) h = (h ^ m[i]) * 16777619u;
   return (int)(h % 360);
 }
+// Radarda merkeze uzaklık (0..1000): sinyal gücünden. Duyulmamış cihaz dış halkada.
+// -35 dBm ve üstü (kartın dibi) 120, -90 dBm ve altı 1000.
 static int radRadius(const RadDev& d) {
   if (d.self) return 0;
-  if (d.gateway) return 220;
-  if (d.rtt < 0) return 1000;
-  int r = d.rtt, lg = 0;
-  while (r > 0 && lg < 8) r >>= 1, lg++;  // log2(rtt+1): 1 ms → 1, 100 ms → 7
-  return 300 + lg * 600 / 8;
+  if (!d.rssi) return 1000;
+  int r = std::min(-35, std::max(-90, (int)d.rssi));
+  return 120 + (-35 - r) * 880 / 55;
+}
+// Sinyal gücünden kaba uzaklık (m): 1 m'de -42 dBm, kapalı alan üssü 2,7. Duvarlar ve vücut bunu
+// büyütür; yalnızca "yakın / uzak" fikri verir.
+static float radMeters(int rssi) {
+  if (rssi >= 0) return -1;
+  return std::pow(10.f, (-42.f - rssi) / 27.f);
+}
+static String radMetersText(int rssi) {
+  float m = radMeters(rssi);
+  if (m < 0) return "";
+  if (m < 1.5f) return "~1 m";
+  if (m < 10) return "~" + String((int)std::lround(m)) + " m";
+  return "10 m+";
+}
+// Geçmişe bir örnek (2 sn'de bir): duyulmadıysa 0
+static void radPushHist(RadDev& d, int8_t v) {
+  if (d.histN < RD_HIST) d.hist[d.histN++] = v;
+  else {
+    memmove(d.hist, d.hist + 1, RD_HIST - 1);
+    d.hist[RD_HIST - 1] = v;
+  }
+}
+// Son 8 örnekteki oynama (dB, standart sapma) ve eğilim (son 4'ün ortalaması − önceki 4'ün).
+// En az 5 örnek yoksa false.
+static bool radMotion(const RadDev& d, float& spread, float& trend) {
+  float v[8];
+  int n = 0;
+  for (int i = d.histN - 1; i >= 0 && n < 8; i--)
+    if (d.hist[i]) v[n++] = d.hist[i];  // v[0] en yeni
+  if (n < 5) return false;
+  float m = 0;
+  for (int i = 0; i < n; i++) m += v[i];
+  m /= n;
+  float q = 0;
+  for (int i = 0; i < n; i++) q += (v[i] - m) * (v[i] - m);
+  spread = std::sqrt(q / n);
+  int h = n / 2;
+  float a = 0, b = 0;
+  for (int i = 0; i < h; i++) a += v[i];
+  for (int i = h; i < n; i++) b += v[i];
+  trend = a / h - b / (n - h);
+  return true;
+}
+// "Yaklaşıyor", "uzaklaşıyor", "hareket ediyor" ya da boş
+static String radMoveText(const RadDev& d) {
+  float sp, tr;
+  if (!radMotion(d, sp, tr)) return "";
+  if (tr >= 5) return "yaklaşıyor";
+  if (tr <= -5) return "uzaklaşıyor";
+  if (sp >= 4) return "hareket ediyor";
+  return "";
 }
 
 // Bilinen cihazlar dosyası: "MAC|ilk|son|ad" (ad isteğe bağlı; | ve satır sonu atılır)

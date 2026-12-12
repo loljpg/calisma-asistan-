@@ -33,6 +33,8 @@ Firebase kurulumu ve veri yapısı: [docs/firebase.md](docs/firebase.md)
 
 Masa saati **DAXEN VANE** adlı küçük bir işletim sistemi çalıştırır: YKS planı ve sayaç, notlar, hava, saat ve alarm, oyunlar, piyasa takibi, Bluetooth kulaklıkla müzik (ayrı müzik oturumu) ve kendi yazdığın Lua uygulamaları. Yazılım yükleme, ilk kurulum ve uygulamalar: [firmware/README.md](firmware/README.md)
 
+**DAXEN Gözcü** (`vane-gozcu/`, Releases'te `gozcu-vN`): Oda Nöbetçisi ve Ağ Radarı'nı telefondan canlı izleyen, ev haritasını çizip karta gönderen ayrı uygulama: [docs/gozcu.md](docs/gozcu.md)
+
 ## Nasıl derleniyor
 
 `main` dalına `app/` altında bir değişiklik gönderildiğinde GitHub Actions:
