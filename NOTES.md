@@ -37,6 +37,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Tempo: yavaş başlangıç, yeni düşmanlar alan sakinken ve tek başına; çapraz oklar 7'den, daire 3. şövalyeden.
   - Ekranda kol ve kılıç (telefonun duruşunu izler), güçlendirmeye göre ışıltı, kaybedilen kalpler kolda yara.
   - Kullanıcı bittiğinde doğrudan yayınlanmasını istedi ("Bitince direkt yayınla").
+  - **Yayınlandı:** main = 215c5b3 → fw-v125 (CYD) ve kilic-v5 (APK). En son sürüm işareti v12'de kaldı.
+    Flaş %85,3, durağan RAM değişmedi (65 472 B).
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
