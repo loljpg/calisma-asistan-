@@ -18,7 +18,7 @@ import android.view.View;
 
 /**
  * Telefonun tek ekranı. CYD'nin evresine göre: bağlanma, menü, kalibrasyon yönergesi, oyun göstergesi,
- * güçlendirme sandıkları (seçim burada: dokunulan sandık açılır), duraklama, oyun sonu. Oyun sürerken
+ * güçlendirme sandıkları (seçim burada: dokunulan sandık açılır), demirci (alışveriş burada), duraklama, oyun sonu. Oyun sürerken
  * dokunuşlar yok sayılır (telefon elde savrulur).
  */
 final class GameView extends View {
@@ -41,6 +41,10 @@ final class GameView extends View {
     private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final RectF[] cardR = {new RectF(), new RectF(), new RectF()};
+    private final RectF[] shopR = new RectF[Proto.SH_N];
+    private final RectF doneR = new RectF();
+    private long buyFlashAt;
+    private int buyFlash = -1;
     private final RectF ipR = new RectF(), sndR = new RectF(), vibR = new RectF(), updR = new RectF(), musR = new RectF();
     private final Paint px = new Paint();  // piksel sanat: filtresiz büyütme
     private final RectF dst = new RectF();
@@ -58,6 +62,7 @@ final class GameView extends View {
         px.setAntiAlias(false);
         px.setDither(false);
         setKeepScreenOn(true);
+        for (int i = 0; i < shopR.length; i++) shopR[i] = new RectF();
     }
 
     // ---------------------------------------------------------------- yardımcılar
@@ -212,14 +217,27 @@ final class GameView extends View {
         }
         switch (L.phase) {
             case Proto.P_CAL: drawCal(c, w, h, L); break;
-            case Proto.P_TEST: drawCentered(c, w, h, "Hareket testi", "Savur ya da daire çiz: CYD tanıdığı yönü gösterir. Dik tut: kalkan.", GOLD); break;
-            case Proto.P_READY: drawPlay(c, w, h, L, (L.flags & Proto.F_BOSS) != 0 ? "Şövalye geliyor" : "Dalga " + L.wave); break;
+            case Proto.P_TEST: drawCentered(c, w, h, "Hareket testi", "Savur ya da daire çiz: CYD tanıdığı yönü gösterir. Dik tut: kalkan. Alev halkası için daire, yer sarsıntısı için art arda iki kez aşağı.", GOLD); break;
+            case Proto.P_READY: drawPlay(c, w, h, L, (L.flags & Proto.F_BOSS) != 0 ? knightName(L) + " geliyor" : "Dalga " + L.wave); break;
+            case Proto.P_SHOP: drawShop(c, w, h, L); break;
             case Proto.P_PLAY: drawPlay(c, w, h, L, null); break;
             case Proto.P_CARDS: drawCards(c, w, h, L); break;
             case Proto.P_PAUSE: drawCentered(c, w, h, "Duraklatıldı", "Devam etmek için CYD'ye dokun", GOLD); break;
             case Proto.P_OVER: drawOver(c, w, h, L); break;
             default: drawMenu(c, w, h, L); break;
         }
+    }
+
+    private static String knightName(Link L) {
+        return Proto.KNIGHT_NAME[L.region % Proto.KNIGHT_NAME.length];
+    }
+
+    private static String regionName(Link L) {
+        return Proto.REGION_NAME[L.region % Proto.REGION_NAME.length];
+    }
+
+    private static int regionColor(Link L) {
+        return Proto.REGION_COLOR[L.region % Proto.REGION_COLOR.length];
     }
 
     private static boolean musicAllowed(Link L) {
@@ -247,6 +265,8 @@ final class GameView extends View {
         text(c, "Bağlandı", w / 2f, h * 0.32f, 8 * u, GREEN, true, Paint.Align.CENTER);
         para(c, "CYD'de Başla'ya dokun. Oynarken telefonu kılıç gibi tut: savurarak kes, dik tutup bekleyerek kalkan kaldır.",
                 10 * u, h * 0.37f, 80 * u, 4.2f * u, TEXT);
+        text(c, "Zorluk: " + Proto.DIFF_NAME[Math.min(2, L.diff)] + " (CYD'de seçilir)", w / 2f, h * 0.55f, 4 * u, DIM,
+                false, Paint.Align.CENTER);
         text(c, "Rekor", w / 2f, h * 0.62f, 4.4f * u, DIM, false, Paint.Align.CENTER);
         text(c, fmt(L.best), w / 2f, h * 0.62f + 11 * u, 10 * u, GOLD, true, Paint.Align.CENTER);
         String mn = host.musicName();
@@ -265,6 +285,7 @@ final class GameView extends View {
         int s = L.calStep;
         boolean done = s >= Proto.C_DONE, ret = !done && (L.flags & Proto.F_CALRET) != 0;
         String step = done ? "Hazır!" : (s + 1) + "/12 · " + Proto.calTitle(s);
+        if (!done && s >= Proto.C_RIGHT && s <= Proto.C_DL) step += L.calRep > 0 ? " (2/2)" : " (1/2)";
         text(c, step, w / 2f, h * 0.26f, 6.4f * u, done ? GREEN : GOLD, true, Paint.Align.CENTER);
         if (ret) {  // savurmadan sonra: kolu geri getirmek sıradaki yön sanılmasın
             text(c, "Ortaya getir ve bekle", w / 2f, h * 0.36f, 7 * u, TEXT, true, Paint.Align.CENTER);
@@ -280,7 +301,7 @@ final class GameView extends View {
             c.drawCircle(w / 2f, h * 0.64f, 2.4f * u, p);
             return;
         }
-        para(c, Proto.calHelp(s), 8 * u, h * 0.30f, 84 * u, 4.6f * u, TEXT);
+        para(c, Proto.calHelp(s, L.calRep), 8 * u, h * 0.30f, 84 * u, 4.6f * u, TEXT);
         if (s >= Proto.C_RIGHT && s <= Proto.C_CCW) {
             p.setColor(SURF);
             c.drawCircle(w / 2f, h * 0.62f, 22 * u, p);
@@ -294,29 +315,98 @@ final class GameView extends View {
     }
 
     private void drawPlay(Canvas c, int w, int h, Link L, String banner) {
-        // kalpler
-        float hs = 6 * u, y0 = h * 0.24f;
-        for (int i = 0; i < 3; i++) heart(c, w / 2f + (i - 1) * 16 * u, y0, hs, i < L.hearts);
+        // bölge
+        text(c, regionName(L), w / 2f, h * 0.17f, 4.2f * u, regionColor(L), false, Paint.Align.CENTER);
+        // kalpler (zırhla 6'ya dek)
+        int mh = Math.max(3, Math.min(Proto.MAX_HEART, L.maxHearts));
+        float hs = (mh > 4 ? 4.6f : 6) * u, step = (mh > 4 ? 12.5f : 16) * u, y0 = h * 0.24f;
+        for (int i = 0; i < mh; i++) heart(c, w / 2f + (i - (mh - 1) / 2f) * step, y0, hs, i < L.hearts);
         if ((L.flags & Proto.F_SOUL) != 0) {
             p.setColor(0xFF96F0FF);
-            c.drawCircle(w / 2f + 30 * u, y0, 3 * u, p);
+            c.drawCircle(w / 2f + ((mh + 1) / 2f) * step + 2 * u, y0, 3 * u, p);
         }
+        // altın ve ruh taşı
+        text(c, L.gold + " altın", w / 2f - 3 * u, h * 0.31f, 4.4f * u, GOLD, true, Paint.Align.RIGHT);
+        text(c, L.souls + " ruh taşı", w / 2f + 3 * u, h * 0.31f, 4.4f * u, 0xFFB48CFF, true, Paint.Align.LEFT);
         text(c, fmt(L.score), w / 2f, h * 0.45f, 16 * u, TEXT, true, Paint.Align.CENTER);
         if (L.mult > 1) text(c, "x" + L.mult, w / 2f, h * 0.53f, 9 * u, GOLD, true, Paint.Align.CENTER);
-        String sub = banner != null ? banner : ((L.flags & Proto.F_BOSS) != 0 ? "Şövalye · " : "Dalga ") + L.wave;
-        text(c, sub, w / 2f, h * 0.65f, 6 * u, banner != null ? GOLD : DIM, banner != null, Paint.Align.CENTER);
-        String eff = (L.flags & Proto.F_FLAME) != 0 ? "Alevli kılıç" : (L.flags & Proto.F_TIME) != 0 ? "Zaman büyüsü"
-                : (L.flags & Proto.F_BLOOD) != 0 ? "Kan bağı" : (L.flags & Proto.F_POTION) != 0 ? "Can iksiri" : null;
-        if (eff != null) text(c, eff, w / 2f, h * 0.71f, 4.2f * u, DIM, false, Paint.Align.CENTER);
+        String sub = banner != null ? banner : ((L.flags & Proto.F_BOSS) != 0 ? knightName(L) + " · " : "Dalga ") + L.wave;
+        text(c, sub, w / 2f, h * 0.62f, 6 * u, banner != null ? GOLD : DIM, banner != null, Paint.Align.CENTER);
+        StringBuilder eff = new StringBuilder();
+        int[] fl = {Proto.F_FLAME, Proto.F_TIME, Proto.F_BLOOD, Proto.F_POTION, Proto.F_HASTE, Proto.F_HOLY, Proto.F_SHADOW};
+        int[] card = {0, 2, 4, 1, 8, 9, 10};
+        for (int i = 0; i < fl.length; i++)
+            if ((L.flags & fl[i]) != 0) eff.append(eff.length() > 0 ? " · " : "").append(Proto.CARD_NAME[card[i]]);
+        if (eff.length() > 0) text(c, eff.toString(), w / 2f, h * 0.67f, 3.8f * u, DIM, false, Paint.Align.CENTER);
+        // büyüler: bekleme süresi
+        float by = h * 0.71f;
+        spell(c, 6 * u, by, 42 * u, "Alev halkası", "daire", L.ringCd, 0xFFFF8C28);
+        spell(c, 52 * u, by, 42 * u, "Yer sarsıntısı", "2× aşağı", L.slamCd, 0xFFC8A064);
         if ((L.flags & Proto.F_SHIELD) != 0) {
-            r.set(25 * u, h * 0.78f, 75 * u, h * 0.78f + 12 * u);
+            r.set(25 * u, h * 0.84f, 75 * u, h * 0.84f + 11 * u);
             panel(c, r, 0xFF1C2C48, BLUE);
             text(c, "Kalkan", r.centerX(), r.centerY() + 1.8f * u, 5 * u, BLUE, true, Paint.Align.CENTER);
         }
+        if (L.ringCd > 0 && L.ringCd < 255 || L.slamCd > 0 && L.slamCd < 255) postInvalidateDelayed(100);
+    }
+
+    /** Büyü kutusu: yoksa sönük "demirciden", beklerken dolan çubuk, hazırsa parlak */
+    private void spell(Canvas c, float x, float y, float bw, String name, String how, int cd, int col) {
+        boolean none = cd == 255, ready = cd == 0;
+        r.set(x, y, x + bw, y + 11 * u);
+        panel(c, r, ready ? 0xFF2A2214 : SURF, ready ? col : 0xFF2A2830);
+        if (!none && !ready) {  // dolan çubuk (bekleme en çok ~16 sn)
+            float f = Math.max(0, 1 - cd / 160f);
+            p.setColor(0x40000000 | (col & 0xFFFFFF));
+            c.drawRect(r.left + 0.5f * u, r.bottom - 1.6f * u, r.left + 0.5f * u + (r.width() - u) * f, r.bottom - 0.6f * u, p);
+        }
+        text(c, name, r.centerX(), r.top + 4.6f * u, 3.4f * u, none ? 0xFF4A4650 : ready ? col : DIM, ready, Paint.Align.CENTER);
+        String st = none ? "demirciden" : ready ? "hazır · " + how : String.format(java.util.Locale.ROOT, "%.1f sn", cd / 10f);
+        text(c, st, r.centerX(), r.top + 8.8f * u, 3 * u, none ? 0xFF4A4650 : DIM, false, Paint.Align.CENTER);
+    }
+
+    /** Demirci: altın ve ruh taşıyla eşya al (CYD onaylar), sonra devam */
+    private void drawShop(Canvas c, int w, int h, Link L) {
+        text(c, "Demirci", w / 2f, 29 * u, 7 * u, GOLD, true, Paint.Align.CENTER);
+        text(c, L.gold + " altın   ·   " + L.souls + " ruh taşı", w / 2f, 36 * u, 4.4f * u, TEXT, false, Paint.Align.CENTER);
+        float top = 40 * u, rh = Math.min((h - top - 22 * u) / Proto.SH_N - 1.5f * u, 15 * u);
+        long now = SystemClock.uptimeMillis();
+        for (int i = 0; i < Proto.SH_N; i++) {
+            RectF rr = shopR[i];
+            rr.set(4 * u, top + i * (rh + 1.5f * u), w - 4 * u, top + i * (rh + 1.5f * u) + rh);
+            boolean locked = L.pathLocked(i), ok = L.canBuy(i);
+            int lv = L.shop[i];
+            boolean maxed = i != Proto.SH_POTION && (lv >= 3 || i == Proto.SH_ARMOR && L.maxHearts >= Proto.MAX_HEART);
+            boolean flash = buyFlash == i && now - buyFlashAt < 400;
+            panel(c, rr, flash ? 0xFF3C2E12 : SURF, ok ? LINE : 0xFF2A2830);
+            int nameCol = locked ? 0xFF4A4650 : ok ? GOLD : DIM;
+            text(c, Proto.SHOP_NAME[i], rr.left + 3 * u, rr.top + rh * 0.42f, 4.4f * u, nameCol, true, Paint.Align.LEFT);
+            text(c, locked ? "başka bir yol seçildi" : Proto.SHOP_DESC[i], rr.left + 3 * u, rr.top + rh * 0.42f + 4.6f * u,
+                    3.3f * u, locked ? 0xFF4A4650 : DIM, false, Paint.Align.LEFT);
+            // düzey noktaları
+            if (i != Proto.SH_POTION)
+                for (int k = 0; k < 3; k++) {
+                    p.setColor(k < lv ? GOLD : 0xFF3A3440);
+                    c.drawCircle(rr.left + 46 * u + k * 3.4f * u, rr.top + rh * 0.42f - 1.3f * u, 1.1f * u, p);
+                }
+            String price;
+            if (maxed) price = "tam";
+            else {
+                int g = Proto.SHOP_GOLD[i][i == Proto.SH_POTION ? 0 : lv], so = Proto.SHOP_SOUL[i][i == Proto.SH_POTION ? 0 : lv];
+                price = g + " altın" + (so > 0 ? " + " + so + " taş" : "");
+            }
+            text(c, price, rr.right - 3 * u, rr.centerY() + 1.4f * u, 3.8f * u, ok ? GOLD : 0xFF5A5660, ok, Paint.Align.RIGHT);
+        }
+        boolean waiting = L.doneOffer == L.offerId;
+        doneR.set(25 * u, h - 17 * u, 75 * u, h - 5 * u);
+        panel(c, doneR, waiting ? SURF : 0xFF1C2A1C, waiting ? 0xFF2A2830 : 0xFF3C6A3C);
+        text(c, waiting ? "Bekleniyor…" : "Devam", doneR.centerX(), doneR.centerY() + 1.8f * u, 5 * u, waiting ? DIM : GREEN,
+                true, Paint.Align.CENTER);
+        if (buyFlash >= 0 && now - buyFlashAt < 400) postInvalidateDelayed(50);
     }
 
     /** Sandığı (sol üst x,y; genişlik sw) basar; renkli bir hale ile */
-    private void chest(Canvas c, float x, float y, float sw, boolean open, int col, float halo) {
+    private void chest(Canvas c, float x, float y, float sw, boolean open, int col, int rar, float halo) {
         float sh = sw * Chest.H / Chest.W;
         if (halo > 0) {
             float cx = x + sw / 2, cy = y + sh * 0.45f, R = sw * 0.85f;
@@ -325,7 +415,7 @@ final class GameView extends View {
             c.drawCircle(cx, cy, R, p);
             p.setShader(null);
         }
-        Bitmap b = Chest.get(open, col);
+        Bitmap b = Chest.get(open, col, rar);
         dst.set(x, y, x + sw, y + sh);
         c.drawBitmap(b, null, dst, px);
     }
@@ -338,18 +428,22 @@ final class GameView extends View {
         boolean chosen = L.chosenOffer == L.offerId;
         for (int i = 0; i < 3; i++) {
             int k = L.offer[i];
-            if (k < 0 || k >= Proto.CARD_NAME.length) continue;
+            if (k < 0 || k >= Proto.K_N) continue;
+            int rar = Proto.CARD_RAR[k];
             RectF cr = cardR[i];
             cr.set(5 * u, top + i * (ch + 3 * u), w - 5 * u, top + i * (ch + 3 * u) + ch);
             boolean sel = chosen && L.chosenIdx == i;
-            panel(c, cr, sel ? 0xFF3C2E12 : SURF, sel ? GOLD : LINE);
+            panel(c, cr, sel ? 0xFF3C2E12 : SURF, sel ? GOLD : Proto.RAR_COLOR[rar]);
             // sandık: hafifçe nefes alır (seçilene kadar); seçilen açık durur
             float sw = Math.min(30 * u, (ch - 6 * u) * Chest.W / Chest.H);
             float bob = chosen ? 0 : (float) Math.sin(now / 420.0 + i * 2.1) * 0.8f * u;
             float halo = chosen ? (sel ? 0.55f : 0) : 0.28f + 0.1f * (float) Math.sin(now / 300.0 + i);
-            chest(c, cr.left + 3 * u, cr.centerY() - sw * Chest.H / Chest.W / 2 + bob, sw, sel, Proto.CARD_COLOR[k], halo);
+            chest(c, cr.left + 3 * u, cr.centerY() - sw * Chest.H / Chest.W / 2 + bob, sw, sel, Proto.CARD_COLOR[k], rar,
+                    halo + (chosen ? 0 : rar * 0.06f));
             float tx = cr.left + sw + 7 * u, tw = cr.right - 3 * u - tx;
             text(c, Proto.CARD_NAME[k], tx, cr.top + 9 * u, 5.4f * u, chosen && !sel ? DIM : GOLD, true, Paint.Align.LEFT);
+            text(c, Proto.RAR_NAME[rar], cr.right - 3 * u, cr.top + 9 * u, 3.6f * u, chosen && !sel ? DIM : Proto.RAR_COLOR[rar],
+                    false, Paint.Align.RIGHT);
             float y = cr.top + 12.5f * u;
             y += paraL(c, "+ " + Proto.CARD_PLUS[k], tx, y, tw, 3.8f * u, chosen && !sel ? DIM : GREEN) + 0.6f * u;
             paraL(c, "− " + Proto.CARD_MINUS[k], tx, y, tw, 3.8f * u, chosen && !sel ? DIM : 0xFFF06E64);
@@ -373,7 +467,7 @@ final class GameView extends View {
 
     /** Seçilen sandık ortada açılır: sarsılır, kapak kalkar, içinden güçlendirmenin rengiyle ışık ve kıvılcım */
     private void drawOpening(Canvas c, int w, int h, long t) {
-        int k = openKind, col = Proto.CARD_COLOR[k];
+        int k = openKind, col = Proto.CARD_COLOR[k], rar = Proto.CARD_RAR[k];
         float sw = 62 * u, sh = sw * Chest.H / Chest.W, x = (w - sw) / 2, y = h * 0.40f - sh / 2;
         boolean open = t >= 260;
         float shake = open ? 0 : (float) Math.sin(t / 18.0) * 1.2f * u * (t / 260f);
@@ -397,7 +491,7 @@ final class GameView extends View {
             c.drawPath(ray, p);
             c.restore();
         }
-        chest(c, x + shake, y, sw, open, col, open ? 0.7f : 0.25f);
+        chest(c, x + shake, y, sw, open, col, rar, open ? 0.7f + rar * 0.08f : 0.25f);
         if (open) {
             // kıvılcımlar: ağızdan saçılıp süzülür (her biri sabit bir yol izler)
             float tt = (t - 260) / 1000f;
@@ -414,6 +508,8 @@ final class GameView extends View {
             float e = Math.min(1f, (t - 260) / 250f);
             int a = (int) (255 * e) << 24;
             text(c, Proto.CARD_NAME[k], w / 2f, y + sh + 14 * u, 8 * u, a | (GOLD & 0xFFFFFF), true, Paint.Align.CENTER);
+            text(c, Proto.RAR_NAME[rar], w / 2f, y + sh + 4 * u, 4 * u, a | (Proto.RAR_COLOR[rar] & 0xFFFFFF), false,
+                    Paint.Align.CENTER);
             para(c, "+ " + Proto.CARD_PLUS[k], 10 * u, y + sh + 18 * u, 80 * u, 4.4f * u, a | (GREEN & 0xFFFFFF));
             para(c, "− " + Proto.CARD_MINUS[k], 10 * u, y + sh + 29 * u, 80 * u, 4.4f * u, a | 0xF06E64);
         }
@@ -423,7 +519,8 @@ final class GameView extends View {
         text(c, "Oyun bitti", w / 2f, h * 0.30f, 9 * u, RED, true, Paint.Align.CENTER);
         text(c, fmt(L.score), w / 2f, h * 0.45f, 15 * u, L.score >= L.best && L.score > 0 ? GOLD : TEXT, true,
                 Paint.Align.CENTER);
-        text(c, "Dalga " + L.wave, w / 2f, h * 0.52f, 5 * u, DIM, false, Paint.Align.CENTER);
+        text(c, "Dalga " + L.wave + " · " + regionName(L) + " · " + Proto.DIFF_NAME[Math.min(2, L.diff)], w / 2f, h * 0.52f,
+                4.4f * u, DIM, false, Paint.Align.CENTER);
         text(c, "Rekor " + fmt(L.best), w / 2f, h * 0.60f, 5 * u, GOLD, false, Paint.Align.CENTER);
         para(c, "Yeniden oynamak için CYD'de Yeni oyun'a dokun", 10 * u, h * 0.68f, 80 * u, 4.2f * u, DIM);
     }
@@ -451,13 +548,26 @@ final class GameView extends View {
             if (ipR.contains(x, y)) host.askIp();
         } else if (L.phase == Proto.P_CARDS && L.chosenOffer != L.offerId) {
             for (int i = 0; i < 3; i++)
-                if (cardR[i].contains(x, y) && L.offer[i] >= 0 && L.offer[i] < Proto.CARD_NAME.length) {
+                if (cardR[i].contains(x, y) && L.offer[i] >= 0 && L.offer[i] < Proto.K_N) {
                     L.choose(i);
                     openKind = L.offer[i];
                     openAt = SystemClock.uptimeMillis();
                     S.chest();
                     S.buzzPattern(new long[] {0, 30, 60, 30, 140, 90}, new int[] {0, 120, 0, 120, 0, 220});
                 }
+        } else if (L.phase == Proto.P_SHOP && L.doneOffer != L.offerId) {
+            if (doneR.contains(x, y)) {
+                L.shopDone();
+                S.play("tick");
+            } else
+                for (int i = 0; i < Proto.SH_N; i++)
+                    if (shopR[i].contains(x, y)) {
+                        if (L.canBuy(i)) {
+                            L.buy(i);
+                            buyFlash = i;
+                            buyFlashAt = SystemClock.uptimeMillis();
+                        } else S.play("retry", 0.5f, 1f);
+                    }
         }
         invalidate();
         return true;

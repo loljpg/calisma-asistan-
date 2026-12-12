@@ -9,7 +9,10 @@
 //  - kalkan: telefon kalibrasyondaki "dik" duruşa yakın ve sakinse.
 // Kolu geri getirmek kesme sayılmasın diye ters ve yavaş dönüşler işaretlenir ya da atılır.
 // Kalibrasyonda her savurmadan sonra kol ortaya (hazır duruşa, dönüş açısıyla ölçülür) gelip durmadan
-// sıradaki yön istenmez: sağa savurup geri getirmek "sola" sayılmaz.
+// sıradaki yön istenmez: sağa savurup geri getirmek "sola" sayılmaz. Kalibrasyon bir kez yapılır, hassastır:
+// her yön iki kez savrulur (ikisi birbirine benzemeli; şablon ortalamaları), hazır duruşta 1,2 sn beklenir.
+// Oyunda telefon kıpırdamadan durdukça jiroskop sapması yavaşça tazelenir (uzun oyunda kayma olmasın).
+// Örnek hızı ~200/sn; süreler örnek sayısıyla değil zamanla ölçülür.
 // Saf hesap: zaman ve örnekler dışarıdan gelir (bilgisayarda yapay savurmalarla sınanır).
 #include <math.h>
 #include <string.h>
@@ -73,7 +76,8 @@ struct KlCal {
 };
 static const uint8_t KL_CAL_MAGIC = 0xC7;  // 0xC6: sağ-sol aynalı çerçeve (migrateCal çevirir)
 
-enum KlMotEv : uint8_t { KM_NONE, KM_SWING, KM_SHIELD_ON, KM_SHIELD_OFF, KM_CAL_STEP, KM_CAL_RETRY, KM_CIRCLE };
+enum KlMotEv : uint8_t { KM_NONE, KM_SWING, KM_SHIELD_ON, KM_SHIELD_OFF, KM_CAL_STEP, KM_CAL_RETRY, KM_CIRCLE,
+                         KM_CAL_REP };  // KM_CAL_REP: adımın ilk savurması alındı, bir daha
 struct KlMotEvent {
   uint8_t type;
   int8_t dir;    // KM_SWING/KM_CIRCLE: yön; KM_CAL_STEP: biten adım
@@ -97,6 +101,8 @@ struct KlMotion {
   bool calibrating = false, fullCal = true;
   uint8_t calStep = KCS_DONE;
   bool calReturn = false;  // kalibrasyon: ortaya getir ve bekle
+  uint8_t calRep = 0;      // savurma adımında kaçıncı tekrar (0, 1)
+  KlVec calFirst{0, 0, 0};  // adımın ilk savurması
 
   // Yön izleme
   KlQuat q;
@@ -107,13 +113,13 @@ struct KlMotion {
   bool inSwing = false, decided = false;
   KlVec I{0, 0, 0};
   float peak = 0;
-  uint32_t swingT0 = 0, lastEnd = 0, belowN = 0;
+  uint32_t swingT0 = 0, lastEnd = 0, belowSince = 0;
   int8_t lastDir = KD_NONE;
   float lastPeak = 0;
   bool lastBack = false;
   KlVec lastI{0, 0, 0};
   // Daire
-  float circSum = 0, circLastAng = 0;
+  float circSum = 0, circLastAng = 0, cvx = 0, cvy = 0;  // ucun hızı (süzülmüş)
   bool circOn = false;
   uint32_t circT0 = 0, circQuiet = 0, lastCircle = 0;
   // Yerçekimi ve kalkan
@@ -122,6 +128,8 @@ struct KlMotion {
   uint32_t stillSince = 0;
   bool shield = false;
   float wMag = 0;
+  KlVec lastW{0, 0, 0};  // son açısal hız, hazır duruş çerçevesinde (ekrandaki kılıcı ileri kestirmek için)
+  uint32_t biasStill = 0;  // sapma tazeleme: ne zamandır kıpırtısız
   uint32_t lastT = 0;
   bool haveT = false;
   // Kalibrasyonda ortalamalar
@@ -156,6 +164,8 @@ struct KlMotion {
     lastDir = KD_NONE;
     circOn = false;
     circSum = 0;
+    cvx = cvy = 0;
+    belowSince = 0;
     if (calOk() && !tracking) {  // kayıtlı kalibrasyonla (hazırlıksız) başlanırsa: şimdiki duruş hazır duruş sayılır,
       q = KlQuat();              // eğim ivmeölçerle, yatay sapma sakinken kendiliğinden düzelir
       tracking = true;
@@ -165,6 +175,7 @@ struct KlMotion {
     calibrating = true;
     calStep = KCS_READY;
     calReturn = false;
+    calRep = 0;
     accN = 0;
     calStill = 0;
     accG = accW = KlVec{0, 0, 0};
@@ -178,6 +189,18 @@ struct KlMotion {
   KlVec blade() const {
     KlVec b = q.rotate(cal.f);
     return KlVec{klDot(b, cal.r), klDot(b, cal.u), klDot(b, cal.f)};
+  }
+  // Kılıcın yüzünün normali (hazır duruşta sağa bakar; telefon kılıç ekseni etrafında dönünce döner)
+  KlVec bladeSide() const {
+    KlVec b = q.rotate(cal.r);
+    return KlVec{klDot(b, cal.r), klDot(b, cal.u), klDot(b, cal.f)};
+  }
+  // ms sonrası için kestirim: son açısal hızla döndür (paketler arası boşluk ve kare gecikmesi dolsun)
+  KlVec predict(const KlVec& v, float ms) const {
+    float s = fminf(ms, 45.0f) / 1000.0f;
+    KlVec w{klDot(lastW, cal.r), klDot(lastW, cal.u), klDot(lastW, cal.f)};
+    KlVec c = klCross(w, v);
+    return klNorm(KlVec{v.x + c.x * s, v.y + c.y * s, v.z + c.z * s});
   }
 
   int8_t classify(const KlVec& v, uint8_t& conf, bool loose) {
@@ -209,12 +232,14 @@ struct KlMotion {
     if (tracking) track(wb, a, dt);
     // Dönüş hızı hazır duruş çerçevesinde: kol hazır duruştan uzaktayken de yönler doğru kalsın
     KlVec ww = tracking ? q.rotate(wb) : wb;
+    lastW = ww;
+    if (!calibrating && calOk()) biasTrack(t, w, a);
     if (calibrating) {
       calSample(t, ww, dt);
       return;
     }
     swingSample(t, ww, dt);
-    circleSample(t, ww);
+    circleSample(t, ww, dt);
     shieldSample(t);
   }
 
@@ -234,6 +259,28 @@ struct KlMotion {
       float yaw = atan2f(b.x, b.z);
       if (fabsf(b.y) < 0.9f) q.preRotate(cal.u, yaw * fminf(1.0f, 0.6f * dt));  // yukarı etrafında artı: uç sola
     }
+  }
+
+  // Kıpırtısız (ivme 1 g, dönüş çok az) 0,8 sn: jiroskop sapması yavaşça ölçülene doğru
+  void biasTrack(uint32_t t, const KlVec& raw, const KlVec& a) {
+    float an = klLen(a);
+    if (wMag > 0.12f || fabsf(an - 1) > 0.04f) {
+      biasStill = 0;
+      return;
+    }
+    if (!biasStill) biasStill = t ? t : 1;
+    if (t - biasStill < 800) return;
+    const float k = 0.01f;
+    cal.bias = KlVec{cal.bias.x + (raw.x - cal.bias.x) * k, cal.bias.y + (raw.y - cal.bias.y) * k,
+                     cal.bias.z + (raw.z - cal.bias.z) * k};
+  }
+  bool below(uint32_t t, float m) {  // dönüş ~25 ms boyunca eşiğin altında
+    if (m >= offThr) {
+      belowSince = 0;
+      return false;
+    }
+    if (!belowSince) belowSince = t ? t : 1;
+    return t - belowSince >= 25;
   }
 
   // Ters yöne dönüş (kolu geri getirmek) ancak gerçek bir savurma kadar hızlıysa kesme sayılır
@@ -260,7 +307,7 @@ struct KlMotion {
       I = KlVec{0, 0, 0};
       peak = 0;
       swingT0 = t;
-      belowN = 0;
+      belowSince = 0;
     }
     I = KlVec{I.x + w.x * dt, I.y + w.y * dt, I.z + w.z * dt};
     if (wMag > peak) peak = wMag;
@@ -272,9 +319,7 @@ struct KlMotion {
       if (d != KD_NONE) emitSwing(d, conf, t);
       else decided = false;  // belirsiz: biraz daha bekle (savurma bitince gevşek karar)
     }
-    if (wMag < offThr) belowN++;
-    else belowN = 0;
-    if (belowN >= 3 || t - swingT0 > 550) {
+    if (below(t, wMag) || t - swingT0 > 550) {
       if (!decided && ang >= minAng) {
         uint8_t conf;
         int8_t d = classify(I, conf, true);
@@ -291,15 +336,23 @@ struct KlMotion {
     speed = sqrtf(vx * vx + vy * vy);
     return atan2f(vy, vx);
   }
-  void circleSample(uint32_t t, const KlVec& w) {
-    float sp;
-    float ang = tipAngle(w, sp);
-    if (sp < 2.2f) {
+  // Daire: ucun hız yönü süzülür (~20 ms), her açıda akıcı döner; kısa yavaşlamalar sayımı bozmaz
+  void circleSample(uint32_t t, const KlVec& w, float dt) {
+    float vx = -klDot(w, cal.u), vy = klDot(w, cal.r);
+    float k = dt / (0.02f + dt);
+    cvx += (vx - cvx) * k, cvy += (vy - cvy) * k;
+    float sp = sqrtf(cvx * cvx + cvy * cvy), ang = atan2f(cvy, cvx);
+    if (sp < 1.9f) {
       if (circOn && !circQuiet) circQuiet = t ? t : 1;
-      if (circOn && t - circQuiet > 140) circOn = false;
+      if (circOn && t - circQuiet > 220) circOn = false;
       return;
     }
+    bool resumed = circQuiet != 0;
     circQuiet = 0;
+    if (resumed && circOn) {  // kısa duraklamadan dönüş: eski açıya göre sıçrama sayılmasın
+      circLastAng = ang;
+      return;
+    }
     if (!circOn) {
       circOn = true;
       circSum = 0;
@@ -311,11 +364,12 @@ struct KlMotion {
     if (d > (float)M_PI) d -= 2 * (float)M_PI;
     if (d < -(float)M_PI) d += 2 * (float)M_PI;
     circLastAng = ang;
-    if (fabsf(d) > 1.2f) {  // ani ters dönüş: daire değil
+    if (fabsf(d) > fmaxf(1.2f, 30.0f * dt)) {  // ani ters dönüş: daire değil
       circSum = 0;
       circT0 = t;
       return;
     }
+    if (fabsf(circSum) < 0.25f) circT0 = t;  // dönüş henüz başlamadı: süre şimdi başlasın
     circSum += d;
     if (t - circT0 > 1700) {  // yavaş: baştan say
       circSum = 0;
@@ -399,7 +453,7 @@ struct KlMotion {
       accG = KlVec{accG.x + gn.x, accG.y + gn.y, accG.z + gn.z};
       accW = KlVec{accW.x + w.x, accW.y + w.y, accW.z + w.z};
       accN++;
-      uint32_t need = calStep == KCS_READY ? 700 : 500;
+      uint32_t need = calStep == KCS_READY ? (fullCal ? 1200 : 700) : 600;
       if (t - calStill >= need && accN >= 10) {
         KlVec m = klNorm(accG);
         if (calStep == KCS_READY) {
@@ -479,11 +533,10 @@ struct KlMotion {
       inSwing = true;
       I = KlVec{0, 0, 0};
       swingT0 = t;
-      belowN = 0;
+      belowSince = 0;
     }
     I = KlVec{I.x + w.x * dt, I.y + w.y * dt, I.z + w.z * dt};
-    belowN = m < offThr ? belowN + 1 : 0;
-    if (belowN >= 3 || t - swingT0 > 600) {
+    if (below(t, m) || t - swingT0 > 600) {
       inSwing = false;
       lastEnd = t;
       calReturn = true;  // her durumda önce ortaya
@@ -503,7 +556,19 @@ struct KlMotion {
         push(KM_CAL_RETRY, (int8_t)calStep, 0, t);
         return;
       }
-      cal.tpl[d] = n;
+      if (!calRep) {  // ilk savurma: bir daha iste
+        calFirst = n;
+        calRep = 1;
+        push(KM_CAL_REP, (int8_t)calStep, 100, t);
+        return;
+      }
+      if (klDot(n, calFirst) < 0.80f) {  // iki savurma birbirine benzemedi (~37°'den çok): ikisi de baştan
+        calRep = 0;
+        push(KM_CAL_RETRY, (int8_t)calStep, 0, t);
+        return;
+      }
+      cal.tpl[d] = klNorm(KlVec{n.x + calFirst.x, n.y + calFirst.y, n.z + calFirst.z});
+      calRep = 0;
       if (d == KD_DOWN) makeFrame();  // izleme ve daire için çerçeve artık belli
       push(KM_CAL_STEP, (int8_t)calStep, 100, t);
       calStep++;

@@ -276,6 +276,66 @@ def build():
         s = fm(fr, fr * 2, 0.6, 0.7) * np.exp(-t_(0.7) * 6) * 0.42
         x[at:at + len(s)] += s[:n - at]
     total += save("chest", x, 0.75)
+    # 4. tur sesleri (sona eklendi: önceki seslerin rastgele dizisi değişmesin)
+    # Altın: iki parlak sikke şıngırtısı
+    d = 0.35
+    x = np.zeros(int(SR * d))
+    for k, f0 in enumerate((2637, 3520)):
+        at = int(SR * k * 0.07)
+        s = metal(f0, 0.25, partials=(1, 2.4, 3.9), decay=16) * 0.8
+        x[at:at + len(s)] += s[:len(x) - at]
+    total += save("coin", x, 0.55)
+    # Alev halkası: yükselen kükreme ve çıtırtı
+    d = 0.9
+    n = int(SR * d)
+    roar = sweep_noise(d, 180, 900, q=1.2) * np.sin(np.linspace(0, np.pi, n)) ** 0.7
+    crack = np.zeros(n)
+    for k in range(14):
+        at = int(SR * rng.uniform(0.05, 0.75))
+        c = hp(noise(0.012), 2500) * env(int(SR * 0.012), 0.001, 0.004)
+        crack[at:at + len(c)] += c * 0.6
+    total += save("fire_ring", mix(roar, lp(noise(d), 140) * env(n, 0.05, 0.4) * 0.8, crack), 0.85)
+    # Yer sarsıntısı: derin gümbürtü ve taş çatırtısı
+    d = 0.8
+    n = int(SR * d)
+    x = mix(tone(np.linspace(55, 28, n), d) * env(n, 0.003, 0.35) * 1.3, lp(noise(d), 180) * env(n, 0.002, 0.3),
+            bp(noise(0.25), 400, 2200) * env(int(SR * 0.25), 0.01, 0.1) * 0.4)
+    total += save("slam", x)
+    # Savuşturma: ok kılıca çarpıp seker (kısa yüksek çınlama)
+    d = 0.45
+    x = mix(metal(2100, d, decay=9), metal(3150, d, decay=12) * 0.5, hp(noise(0.015), 4000) * 0.7)
+    total += save("parry", x, 0.75)
+    # Yay: kiriş tıngırtısı ve ıslık
+    d = 0.4
+    n = int(SR * d)
+    twang = tone(np.linspace(180, 150, n), d, "saw") * env(n, 0.001, 0.08)
+    hiss = sweep_noise(d, 2400, 1200, q=4) * np.sin(np.linspace(0, np.pi, n)) * 0.5
+    total += save("bow", mix(lp(twang, 1500), hiss), 0.6)
+    # Satın alma: örs çınlaması ve sikke
+    d = 0.8
+    x = mix(metal(880, d, decay=4), metal(1320, d, decay=6) * 0.4, hp(noise(0.02), 3000) * 0.5)
+    total += save("buy", x, 0.75)
+    # Yeni bölge: uzak boru ve yükselen dron
+    d = 2.2
+    td = t_(d)
+    horn = sum(signal.sawtooth(2 * np.pi * f * td) for f in (98, 146.8, 196)) / 3
+    horn = lp(horn, 900) * np.minimum(1, td / 0.6) * np.exp(-np.maximum(0, td - 1.4) * 3)
+    total += save("region", mix(horn, lp(noise(d), 200) * np.minimum(1, td / 1.0) * 0.4), 0.7)
+    # Buz: kristal çatlaması
+    d = 0.7
+    x = np.zeros(int(SR * d))
+    for k, f0 in enumerate((2960, 3950, 2350, 4700)):
+        at = int(SR * k * 0.045)
+        s = fm(f0, f0 * 1.41, 0.8, 0.45) * np.exp(-t_(0.45) * 9) * 0.5
+        x[at:at + len(s)] += s[:len(x) - at]
+    x += hp(noise(d), 3500) * env(len(x), 0.001, 0.05) * 0.5
+    total += save("ice", x, 0.6)
+    # Şimşek: elektrik vızıltısı ve çatırtı
+    d = 0.45
+    n = int(SR * d)
+    buzzw = signal.square(2 * np.pi * 120 * t_(d)) * 0.3
+    x = mix(hp(noise(d), 1800) * env(n, 0.001, 0.12), bp(buzzw, 100, 3000) * env(n, 0.002, 0.2))
+    total += save("zap", x, 0.7)
     print("sesler: %.0f KB" % (total / 1024))
 
 

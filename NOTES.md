@@ -78,6 +78,29 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Bilgisayar testleri 894 + 317 denetim geçti; hareket benzetimi 0,3'te %98,5 tam, yanlış 0, daire 180/180.
     CI yeşil (dev = d7bb403): yazılım 4 ortamda derlendi, flaş %86,6 (1 701 701 / 1 966 080), durağan RAM
     değişmedi (65 472 B); APK yapıtı golge-kilici-v6 (~1 MB). Kartta ve telefonda denenmedi.
+- **Dördüncü tur (12.12.2026), dev'de, yayınlanmadı** ("yayınla" demeden main'e itme). Kullanıcı 3. turu denedi,
+  8 madde istedi ve "seçtirme, hepsini yap; beğendiklerimi tutarım" dedi. Ayrıntı docs/golge-kilici.md.
+  - Zorluk (Kolay/Normal/Kâbus, menüde, prefs kilic/diff), dalgayla artan hız; muhafız (iki vuruş), okçu (ok
+    savuşturulur), seçkin (mor kenar, +1 can, ×3 altın, %50 ruh taşı).
+  - Altın ve ruh taşı; her şövalyeden sonra demirci (zırh, alev/buz/şimşek yolu, alev halkası, yer sarsıntısı,
+    iksir); 11 kart, 4 nadirlik, tekrar yok, en nadiri üstte.
+  - 4 bölge (zindan, orman, buz mağarası, volkan): kendi duvar/zemin deseni, sis ve meşale rengi, düşman
+    ağırlıkları, şövalyesi. Beyaz duvar yok.
+  - Büyüler: daire = alev halkası (bekleme), iki aşağı = yer sarsıntısı.
+  - Yer çizgisi kalktı: menzilde meşaleler alevlenir, gözler kırmızı. Yan gölgelendirme, kenar yumuşatma, 4 kademe
+    sis; kalın silindir kol, yüzü dönen kılıç (parıltı). Yeni görseller kl_art2.h (tools/kilic_art2.py, kendi
+    çizimimiz); kl_art.h dokunulmadı (özgün paketler bu oturumda yok).
+  - Hareket: kalibrasyonda her yön iki kez; telefon 200 Hz (paket başına son 4 örnek); kılıç ileri kestirimi;
+    daire süzülmüş uç hızıyla, kısa duraklamada açı yeniden bağlanır.
+  - Protokol sürüm 3 (KLT_* bayt yerleri, B/D paketleri, 14 yeni olay). Eski uygulama/CYD birbirini uyarır.
+  - Telefon: demirci ekranı, nadir sandıklar (demir/gümüş/mor/altın kuşak), gösterge (bölge, 6 kalbe dek, altın,
+    ruh taşı, büyü beklemeleri), 9 yeni ses (sesler.py sonuna eklendi; eski WAV'lar bayt bayt aynı).
+  - Ölçümler (bilgisayar): testler geçti; hareket 1437/1440, daire 180/180, izleme 5,6°; dalga 1 ~7900
+    piksel/kare (3. turda ~3900), 0 tam kare. Bellek (64 bit): çizici 27,2 KB tek blok (3. turda 21,9), kol 2,2,
+    oyun 2,9, bağlantı 2,1 KB. pio bu oturumda derlenemedi (platformio kayıt sunucusu ağda kapalı): flaş ve
+    RAM CI'dan okunacak. Telefon kodu Android SDK'sız eski android.jar ile tür denetiminden geçti (yalnız eski
+    API eksikleri); APK CI'da.
+  - Bot (600 ms/%15): Kolay 10,1, Normal 6,6, Kâbus 4,2. dalga (3. turda Normal 9,4).
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
@@ -88,7 +111,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   seçici ve sandık ekranı; kullanıcının seçtiği dosyaların çalması.
 
 ## Sıradaki adımlar
-1. Üçüncü turu (fw-v131, kilic-v7) kullanıcı denesin; geri bildirime göre ayarla.
+1. Dördüncü turu kullanıcı "yayınla" deyince main'e al (fw ve kilic sürümleri CI'dan); sonra denesin.
+   Kartta özellikle: kare hızı (sis, kenar yumuşatma, 7900 px/kare), 27 KB tek blok bellek, 200 Hz UDP.
 2. Deneme geri bildirimine göre ayarla:
    - kolun görünüşü ve yayları (`kl_arm.h`: el konumu, K/C, kılıç boyu)
    - çapraz hoşgörüsü (`kl_game.h` lenient, cos ≥ 0,72) ve daire eşiği (`kl_motion.h` 1,6 tur)

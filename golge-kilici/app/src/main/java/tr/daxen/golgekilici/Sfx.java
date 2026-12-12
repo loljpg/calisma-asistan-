@@ -83,6 +83,15 @@ final class Sfx {
         load("flip", R.raw.flip);
         load("shield_up", R.raw.shield_up);
         load("chest", R.raw.chest);
+        load("coin", R.raw.coin);
+        load("fire_ring", R.raw.fire_ring);
+        load("slam", R.raw.slam);
+        load("parry", R.raw.parry);
+        load("bow", R.raw.bow);
+        load("buy", R.raw.buy);
+        load("region", R.raw.region);
+        load("ice", R.raw.ice);
+        load("zap", R.raw.zap);
         if (Build.VERSION.SDK_INT >= 31) {
             VibratorManager vm = (VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
             if (vm != null) vib = vm.getDefaultVibrator();
@@ -267,6 +276,9 @@ final class Sfx {
                     case Proto.N_GOBLIN: play("goblin"); break;
                     case Proto.N_ORC: play("orc"); break;
                     case Proto.N_BAT: play("bat"); break;
+                    case Proto.N_GUARD: play("orc", 0.8f, 1.2f); play("shield_break", 0.5f, 1.3f); break;
+                    case Proto.N_ARCHER: play("bone", 0.9f, 1.15f); break;
+                    case Proto.N_BOLT: break;  // ok: savuşturma sesi ayrıca
                     default: play("knight_hit"); break;
                 }
                 buzz(28, 200);
@@ -315,6 +327,26 @@ final class Sfx {
                 if (val > 0) play("bat", 0.9f, 1.15f);
                 buzzPattern(new long[] {0, 40, 40, 60}, new int[] {0, 160, 0, 220});
                 break;
+            case Proto.E_GOLD: play("coin", Math.min(1f, 0.55f + val / 40f), 1f); break;
+            case Proto.E_SOULSTONE: play("soul", 0.8f, 1.35f); play("coin", 0.5f, 0.8f); buzz(20, 120); break;
+            case Proto.E_RING:  // alev halkası
+                play("fire_ring");
+                buzzPattern(new long[] {0, 60, 30, 120, 30, 80}, new int[] {0, 160, 0, 230, 0, 140});
+                break;
+            case Proto.E_SLAM:  // yer sarsıntısı: güçlü, uzun gümbürtü
+                play("slam");
+                buzzPattern(new long[] {0, 180, 40, 120}, new int[] {0, 255, 0, 160});
+                break;
+            case Proto.E_PARRY: play("parry"); buzz(25, 200); break;
+            case Proto.E_SHOOT: play("bow", 0.8f, 1f); break;
+            case Proto.E_SHOP: play("buy", 0.7f, 0.8f); break;
+            case Proto.E_BUY: play("buy"); play("coin", 0.6f, 1f); buzz(20, 150); break;
+            case Proto.E_REGION: play("region"); buzzPattern(new long[] {0, 200, 100, 300}, new int[] {0, 90, 0, 140}); break;
+            case Proto.E_ELITE: play("warn", 0.7f, 0.7f); buzz(40, 140); break;
+            case Proto.E_ARMOR_HIT: play("shield_break", 0.8f, 1.15f); buzz(35, 200); break;
+            case Proto.E_FREEZE: play("ice"); break;
+            case Proto.E_CHAIN: play("zap"); buzz(30, 180); break;
+            case Proto.E_SPELL_READY: play("tick", 0.6f, val == 0 ? 1.25f : 0.9f); buzz(10, 90); break;
             default: break;
         }
     }

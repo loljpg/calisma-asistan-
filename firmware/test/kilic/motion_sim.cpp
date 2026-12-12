@@ -1,4 +1,4 @@
-// Yapay telefonla hareket tanıma ölçümü (bilgisayarda): g++ -O2 motion_sim.cpp && ./a.out [sapma]
+// Yapay telefonla hareket tanıma ölçümü (bilgisayarda): g++ -O2 motion_sim.cpp && ./a.out [sapma] [örnek aralığı ms]
 #include <cstdio>
 #include "../../src/apps/games/kilic/kl_motion.h"
 #include "sim.h"
@@ -9,11 +9,11 @@ static void feed(KlMotion& m, Phone& p, std::vector<KlMotEvent>* ev = nullptr) {
 // Kalibrasyon: hazır, kalkan, 8 yön (her birinden sonra geri getir ve bekle), iki daire
 static bool calibrate(KlMotion& m, Phone& p, int* retries = nullptr) {
   m.startCal(true);
-  p.hold(1200, 0.03f); feed(m, p);
+  p.hold(1500, 0.03f); feed(m, p);
   p.toShield(); p.hold(900, 0.03f); feed(m, p);
   p.fromShield(); p.hold(500, 0.03f); feed(m, p);
   for (int d = 0; d < 8; d++) {
-    for (int tries = 0; tries < 3 && m.calStep == KCS_RIGHT + d; tries++) {
+    for (int tries = 0; tries < 6 && m.calStep == KCS_RIGHT + d; tries++) {
       std::vector<KlMotEvent> ev;
       p.swing(d, p.U(7, 11), p.U(170, 260), 0.12f, 1.2f); p.hold(150); p.recoil(0.4f, p.U(350, 500)); p.hold(500, 0.03f);
       feed(m, p, &ev);
@@ -30,6 +30,7 @@ static bool calibrate(KlMotion& m, Phone& p, int* retries = nullptr) {
 int main(int argc, char** argv) {
   int seeds = 30, ok = 0, wrong = 0, adj = 0, missed = 0, extra = 0, total = 0, calFail = 0, retries = 0, circOk = 0, circTot = 0;
   float jitter = argc > 1 ? atof(argv[1]) : 0.3f;
+  if (argc > 2) SIM_DT = atof(argv[2]);
   float trackErr = 0; int trackN = 0;
   for (int s = 0; s < seeds; s++) {
     Phone p(s + 1);

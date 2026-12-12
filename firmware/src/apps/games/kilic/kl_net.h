@@ -1,8 +1,8 @@
 #pragma once
 // Gölge Kılıcı · telefon bağlantısı (UDP). Yalnız oyun ekranı açıkken dinler; kapanınca soket kapanır.
 // Ayrı görev yok: soket her karede beklemeden okunur (ESP32'nin AsyncUDP'si kapanmayan bir görev
-// açardı). Örnekler bir halkaya yazılır, hareket tanıma aynı karede boşaltır. Telefon her pakette son 3
-// örneği yollar: arada düşen paketin örneğini sonraki taşır; sıra numarası tekrarları eler.
+// açardı). Örnekler bir halkaya yazılır, hareket tanıma aynı karede boşaltır. Telefon ~200 örnek/sn yollar,
+// her pakette son 4 örnek: arada düşen paketin örneğini sonraki taşır; sıra numarası tekrarları eler.
 #include "kl_proto.h"
 #ifndef HOST
 #include <lwip/sockets.h>
@@ -12,7 +12,7 @@ struct KlSample {
   uint32_t t;  // telefon saati (ms, taşma açılmış)
   int16_t g[3], a[3];
 };
-static const int KL_RING = 64;
+static const int KL_RING = 128;  // ~0,6 sn (oyun bir kare takılsa da örnek düşmesin)
 
 struct KlLink {
   volatile uint16_t head = 0, tail = 0;  // halka: paket okuyucu yazar, hareket tanıma okur
@@ -22,6 +22,8 @@ struct KlLink {
   volatile uint32_t lastPkt = 0, lastHello = 0;  // CYD saati
   volatile uint32_t pkts = 0, samples = 0, lost = 0;
   volatile int choiceId = -1, choiceIdx = -1;
+  volatile int buyId = -1, buySeq = -1, buyItem = -1, shopDoneId = -1;  // demirci (telefondan)
+  volatile uint32_t lastSampleAt = 0;  // son örneğin geldiği an (CYD saati): ekrandaki kılıç ileri kestirilir
   volatile bool quit = false, helloNew = false;
   uint32_t phoneT = 0;   // taşma açma
   uint16_t phoneLast = 0;
@@ -112,10 +114,17 @@ static void klOnPacket(const uint8_t* b, size_t n, uint32_t ip, uint16_t port) {
       for (int k = 0; k < 3; k++) o.g[k] = (int16_t)klRd16(s + 4 + 2 * k), o.a[k] = (int16_t)klRd16(s + 10 + 2 * k);
       L->head = nh;
       L->samples++;
+      L->lastSampleAt = now;
     }
   } else if (type == 'C' && n >= 6) {
     L->choiceId = b[4];
     L->choiceIdx = b[5];
+  } else if (type == 'B' && n >= 7) {
+    L->buyItem = b[6];
+    L->buySeq = b[5];
+    L->buyId = b[4];
+  } else if (type == 'D' && n >= 5) {
+    L->shopDoneId = b[4];
   } else if (type == 'Q') {
     L->quit = true;
   }
@@ -205,22 +214,31 @@ static void klSendWelcome(uint32_t best) {
   klSendRaw(b, 10);
 }
 static bool klOldApp() { return KLL && KLL->oldAppAt && millis() - KLL->oldAppAt < 4000 && !(KLL->peerPort && millis() - KLL->lastPkt < 2500); }
-static void klSendState(const KlGame& g, uint8_t phase, uint8_t calStep, uint8_t extraFlags = 0) {
-  uint8_t b[64] = {'G', 'K', KL_VER, 'T'};
-  int i = 4;
-  b[i++] = phase;
-  b[i++] = g.hearts;
-  klWr32(b + i, g.score), i += 4;
-  b[i++] = g.effMult();
-  klWr16(b + i, g.wave), i += 2;
-  b[i++] = calStep;
-  b[i++] = (uint8_t)(g.flags() | extraFlags);
+static void klSendState(const KlGame& g, uint8_t phase, uint8_t calStep, uint8_t extraFlags = 0, uint8_t calRep = 0) {
+  uint8_t b[KLT_EV0 + 4 * 8] = {'G', 'K', KL_VER, 'T'};
+  b[KLT_PHASE] = phase;
+  b[KLT_HEARTS] = g.hearts;
+  b[KLT_MAXH] = g.maxHearts;
+  klWr32(b + KLT_SCORE, g.score);
+  b[KLT_MULT] = g.effMult();
+  klWr16(b + KLT_WAVE, g.wave);
+  b[KLT_CAL] = calStep;
+  b[KLT_CALREP] = calRep;
+  klWr16(b + KLT_FLAGS, (uint16_t)(g.flags() | extraFlags));
   uint32_t now = millis();
-  klWr32(b + i, now), i += 4;
-  b[i++] = g.offerId;
-  for (int k = 0; k < 3; k++) b[i++] = g.offer[k];
+  klWr32(b + KLT_TIME, now);
+  b[KLT_OFFER] = g.offerId;
+  for (int k = 0; k < 3; k++) b[KLT_CARDS + k] = g.offer[k];
+  klWr16(b + KLT_GOLD, g.gold);
+  b[KLT_SOULS] = g.souls;
+  b[KLT_DIFF] = g.diff;
+  b[KLT_REGION] = g.region();
+  for (int k = 0; k < KSH_N; k++) b[KLT_SHOP + k] = g.shopLv[k];
+  b[KLT_RING] = g.cdTenths(g.shopLv[KSH_RING], g.ringReadyAt);
+  b[KLT_SLAM] = g.cdTenths(g.shopLv[KSH_SLAM], g.slamReadyAt);
   int n = std::min<int>(4, g.evN);
-  b[i++] = (uint8_t)n;
+  b[KLT_EVN] = (uint8_t)n;
+  int i = KLT_EV0;
   for (int k = g.evN - n; k < g.evN; k++) {
     const KlEv& e = g.ev[k];
     klWr16(b + i, e.seq), i += 2;

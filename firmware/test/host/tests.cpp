@@ -2721,11 +2721,11 @@ static bool gkSentHas(char type, int evCode = -1) {
   for (auto& b : klHostSent) {
     if (b.size() < 4 || b[3] != (uint8_t)type) continue;
     if (evCode < 0) return true;
-    // 'T': olaylar sonda (4 + 1+1+4+1+2+1+1+4+1+3 = 23. bayt sayı)
-    if (b.size() < 24) continue;
-    int n = b[23];
+    // 'T': olaylar sonda (KLT_EVN sayı, KLT_EV0'dan 6'şar bayt)
+    if (b.size() <= KLT_EVN) continue;
+    int n = b[KLT_EVN];
     for (int k = 0; k < n; k++)
-      if (b[24 + k * 6 + 2] == evCode) return true;
+      if (b[KLT_EV0 + k * 6 + 2] == evCode) return true;
   }
   return false;
 }
@@ -2743,14 +2743,14 @@ static int gkCalibrate(KlMotion& m, Phone& p, std::vector<KlMotEvent>* all = nul
   };
   int retries = 0;
   m.startCal(true);
-  p.hold(1200, 0.03f);
+  p.hold(1500, 0.03f);
   p.toShield();
   p.hold(900, 0.03f);
   p.fromShield();
   p.hold(500, 0.03f);
   feed(all);
   for (int d = 0; d < 8; d++)
-    for (int tries = 0; tries < 3 && m.calStep == KCS_RIGHT + d; tries++) {
+    for (int tries = 0; tries < 6 && m.calStep == KCS_RIGHT + d; tries++) {  // her yön iki savurma
       std::vector<KlMotEvent> ev;
       p.swing(d, p.U(7, 11), p.U(170, 260), 0.12f, 1.2f);
       p.hold(150);
@@ -2785,24 +2785,26 @@ static void testKilicMotion() {
       }
       p.out.clear();
     };
-    p.hold(1200, 0.03f), p.toShield(), p.hold(900, 0.03f);
+    p.hold(1500, 0.03f), p.toShield(), p.hold(900, 0.03f);
     feed();
     CHECK(m.calStep == KCS_RIGHT && m.calReturn);  // kalkandan ortaya dönmeden sağ istenmez
     p.fromShield(), p.hold(500, 0.03f);
     feed();
     CHECK(m.calStep == KCS_RIGHT && !m.calReturn);
-    for (int d = 0; d < 3; d++) {  // sağ, sol, yukarı
-      p.swing(d, 9, 200, 0.1f, 1.0f);
-      p.hold(80);
-      feed();
-      CHECK(m.calStep == KCS_RIGHT + d + 1 && m.calReturn);  // savurma kaydedildi; şimdi "ortaya getir"
-      p.recoil(0.4f, 260);  // hızlı geri dönüş (ters yönde savurma gibi)
-      feed();
-      CHECK(m.calStep == KCS_RIGHT + d + 1);  // geri dönüş sıradaki yön sayılmadı
-      p.hold(400, 0.03f);
-      feed();
-      CHECK(!m.calReturn);
-    }
+    for (int d = 0; d < 3; d++)  // sağ, sol, yukarı: her biri iki kez
+      for (int rep = 0; rep < 2; rep++) {
+        p.swing(d, 9, 200, 0.1f, 1.0f);
+        p.hold(80);
+        feed();
+        int want = KCS_RIGHT + d + rep;
+        CHECK(m.calStep == want && m.calReturn && m.calRep == (rep ? 0 : 1));  // kaydedildi; "ortaya getir"
+        p.recoil(0.4f, 260);  // hızlı geri dönüş (ters yönde savurma gibi)
+        feed();
+        CHECK(m.calStep == want);  // geri dönüş sıradaki savurma sayılmadı
+        p.hold(400, 0.03f);
+        feed();
+        CHECK(!m.calReturn);
+      }
     CHECK(klDot(m.cal.tpl[KD_UP], m.cal.tpl[KD_RIGHT]) < 0.5f);
   }
   // fw-125..129 kalibrasyonu (0xC6: sağ ekseni ters, daire işareti ona göre) yeni kurala çevrilir
@@ -2869,11 +2871,18 @@ static void testKilicMotion() {
         p.hold(200), p.recoil(0.4f, 300), p.hold(300);
         std::vector<KlMotEvent> e3;
         feed(&e3);
+        bool got = false;
         for (auto& e : e3)
           if (e.type == KM_CIRCLE) {
-            circOk += e.dir == (cw ? KD_CW : KD_CCW);
+            got = e.dir == (cw ? KD_CW : KD_CCW);
+            circOk += got;
             break;
           }
+        if (!got) {
+          printf("    daire tutmadı: tohum %d, %s, olaylar:", seed, cw ? "saat" : "ters");
+          for (auto& e : e3) printf(" %d/%d", e.type, e.dir);
+          printf("\n");
+        }
       }
       if (k % 8 == 7) {
         shTot++;
@@ -3082,6 +3091,7 @@ static void testKilicRules() {
   CHECK(g.misses == mm + 1 && g.mult == 1);
   g.update(100);
   uint32_t k0 = g.kills;
+  g.ringReadyAt = g.gt + 60000;  // alev halkası beklemede: daire girdaptır
   g.circle(KD_CW);
   CHECK(g.kills == k0 + 4 && g.misses == mm && g.streak >= 5 && gkLastEvIs(g, KE_WHIRL));
   // şövalye daire isterse: doğru yön adım, yanlış yön kombo baştan; düz kesme ıska sayılmaz
@@ -3099,6 +3109,105 @@ static void testKilicRules() {
   CHECK(g.kn.seqI == 0 && g.misses == mm + 1);
   g.swing(KD_UP), g.circle(KD_CCW), g.swing(KD_DL);
   CHECK(g.kn.hp == 2 && g.kn.mode == KM_STAGGER);
+
+  // ---- 4. tur: büyüler, yeni düşmanlar, altın, demirci, bölgeler ----
+  // Alev halkası (daire, hazırken): yakındaki herkes yanar (ork kalkanıyla birlikte), uzaktaki kalır; bekleme başlar
+  {
+    g.clearField();
+    g.ringReadyAt = g.gt;
+    KlFoe* a = put(KN_SKEL, 2.0f, 0, KD_UP);
+    KlFoe* b = put(KN_ORC, 3.0f, 0.8f, KD_LEFT);
+    KlFoe* c = put(KN_GOBLIN, 6.0f, -0.8f, KD_RIGHT);
+    uint16_t gold0 = g.gold;
+    g.circle(KD_CCW);
+    CHECK(a->dying && b->dying && !c->dying && gkLastEvIs(g, KE_RING) && !g.ringReady() && g.fx.ringAt);
+    CHECK(g.gold > gold0 && g.cdTenths(g.shopLv[KSH_RING], g.ringReadyAt) == KL_RING_CD[1] / 100);
+  }
+  // Yer sarsıntısı: iki aşağı (650 ms içinde). Yakındakiler geri savrulur ve sersemler, ıskalar geri alınır
+  {
+    g.clearField();
+    g.shopLv[KSH_SLAM] = 1, g.slamReadyAt = g.gt;
+    KlFoe* a = put(KN_SKEL, 2.0f, 0, KD_UP);
+    KlFoe* o = put(KN_ORC, 4.0f, 0.8f, KD_LEFT);
+    uint32_t mm0 = g.misses;
+    g.swing(KD_DOWN);
+    g.update(200);
+    g.swing(KD_DOWN);
+    CHECK(gkLastEvIs(g, KE_SLAM) && g.misses == mm0 && a->d > 2.5f && (int32_t)(a->stunUntil - g.gt) > 0 &&
+          !o->shieldUp && !g.slamReady());
+    g.clearField();
+  }
+  // Kalkanlı muhafız: ilk kesme kalkanı düşürür, ok değişir; ikinci kesme öldürür
+  {
+    KlFoe* u = put(KN_GUARD, 2.2f, 0, KD_LEFT);
+    u->shieldUp = true;
+    g.swing(KD_LEFT);
+    CHECK(!u->shieldUp && !u->dying && u->dir != KD_LEFT && u->d > 2.2f);  // geri sendeler
+    u->d = 2.2f;  // yeniden menzile girdi
+    g.swing(u->dir);
+    CHECK(u->dying);
+    g.clearField();
+  }
+  // Okçu: uzakta durur, nişan alır, ok atar; ok oku yönünde kesilince savuşturulur
+  {
+    KlFoe* ar = put(KN_ARCHER, 5.0f, 0.5f, KD_UP);
+    ar->stopD = 5.3f, ar->shots = 2;
+    KlFoe* bolt = nullptr;
+    for (int i = 0; i < 80 && !bolt; i++) {
+      g.update(20);
+      for (auto& f : g.foe)
+        if (f.used && f.type == KN_BOLT) bolt = &f;
+    }
+    CHECK(ar->mode == 1 && bolt && gkLastEvIs(g, KE_SHOOT));
+    if (bolt) {
+      bolt->d = 2.0f, bolt->speed = 0;
+      uint32_t p0 = g.parries;
+      g.swing(bolt->dir);
+      CHECK(bolt->dying && g.parries == p0 + 1);
+    }
+    g.clearField();
+  }
+  // Seçkin: bir can fazla, ölünce bol altın
+  {
+    KlFoe* e = put(KN_SKEL, 2.0f, 0, KD_RIGHT);
+    e->elite = true, e->hp = 2;
+    uint16_t g0 = g.gold;
+    g.swing(KD_RIGHT);
+    CHECK(!e->dying && e->hp == 1);
+    g.swing(e->dir);
+    CHECK(e->dying && g.gold >= g0 + (KL_GOLDV[KN_SKEL] + g.stage()) * 3);
+    g.clearField();
+  }
+  // Sandıklar: aynı kart üst üste gelmez; en nadir üstte
+  {
+    KlGame c = g;
+    bool noRepeat = true, sorted = true;
+    for (int i = 0; i < 40; i++) {
+      c.phase = KP_PLAY, c.wave = 2;
+      uint8_t prev[3];
+      memcpy(prev, c.offer, 3);
+      c.waveDone();
+      for (int a = 0; a < 3; a++)
+        for (int b = 0; b < 3; b++) noRepeat &= i == 0 || c.offer[a] != prev[b];
+      sorted &= KL_CARD_RAR[c.offer[0]] >= KL_CARD_RAR[c.offer[1]] && KL_CARD_RAR[c.offer[1]] >= KL_CARD_RAR[c.offer[2]];
+    }
+    CHECK(noRepeat && sorted);
+  }
+  // Demirci: şövalyeden sonra açılır; zırh kalp yeri ekler, kılıç yolu seçilince ötekiler kapanır, tekrar alım elenir
+  {
+    KlGame d = g;
+    d.clearField();
+    d.kn.on = false;
+    d.wave = 5, d.phase = KP_PLAY;
+    d.waveDone();
+    CHECK(d.phase == KP_SHOP && gkLastEvIs(d, KE_SHOP));
+    d.gold = 500, d.souls = 4;
+    uint8_t mh = d.maxHearts;
+    CHECK(d.buy(d.offerId, 1, KSH_ARMOR) && d.maxHearts == mh + 1 && d.gold == 500 - KL_SHOP_GOLD[KSH_ARMOR][0]);
+    CHECK(!d.buy(d.offerId, 1, KSH_ARMOR) && d.shopLv[KSH_ARMOR] == 1);  // aynı sıra numarası: tekrar
+    CHECK(d.buy(d.offerId, 2, KSH_ICE) && !d.canBuy(KSH_FIRE) && !d.canBuy(KSH_BOLT) && d.canBuy(KSH_ICE));
+    CHECK(d.shopDone(d.offerId) && d.wave == 6 && d.phase == KP_READY && d.region() == KR_FOREST && gkLastEvIs(d, KE_WAVE));
+  }
 
   // zorluk planı: ilk dalgalar sakin; yeni düşman ilk gelirken alan boşalır, o bitene dek başkası gelmez
   {
@@ -3124,10 +3233,21 @@ static void testKilicRules() {
     }
     CHECK(earlyOk && gob3 && noOrc && noBat && noDiag && calmGob);
     // ilk dalga yavaş: hız çarpanı 0,72; 20. dalgada bile 1,45'i geçmez
+    // hız: ilk dalga Normal'de 0,74; dalgalarla artar; zorlukla sıralı (Kolay < Normal < Kâbus)
     z.start();
-    CHECK(fabsf(z.speedMul - 0.72f) < 0.01f);
+    CHECK(fabsf(z.speedMul - 0.74f) < 0.01f);
     z.wave = 39, z.nextWave();
-    CHECK(z.speedMul <= 1.451f);
+    CHECK(z.speedMul <= 1.701f && z.speedMul > 1.5f);
+    {
+      KlGame e = z, k = z;
+      e.diff = KDF_EASY, k.diff = KDF_NIGHTMARE;
+      bool order = true;
+      for (uint16_t w = 1; w < 40; w++) order &= e.speedFor(w) < z.speedFor(w) && z.speedFor(w) < k.speedFor(w);
+      CHECK(order);
+      e.start();
+      k.start();
+      CHECK(e.maxHearts == 4 && e.hearts == 4 && e.shopLv[KSH_SLAM] == 1 && k.maxHearts == 3 && !k.shopLv[KSH_SLAM]);
+    }
     // sakin gelen goblin: alanda düşman varken bekler, alan boşalınca (1 sn sonra) gelir; o bitene dek sıradaki gelmez
     z.start();
     for (int i = 0; i < 100; i++) z.update(20);
@@ -3194,8 +3314,30 @@ static void testKilicNet() {
   g.event(KE_KILL, KN_SKEL);
   g_ms += 30;
   klSendState(g, KP_PLAY, KCS_DONE);
-  CHECK(klHostSent.size() == 1 && klHostSent[0][3] == 'T' && klHostSent[0][23] == 1 && klHostSent[0][26] == KE_KILL &&
-        klRd16(&klHostSent[0][28]) == 30);
+  CHECK(klHostSent.size() == 1 && klHostSent[0][3] == 'T' && klHostSent[0][KLT_EVN] == 1 &&
+        klHostSent[0][KLT_EV0 + 2] == KE_KILL && klRd16(&klHostSent[0][KLT_EV0 + 4]) == 30);
+  // v3 alanları: en çok kalp, altın, ruh taşı, zorluk, bölge, demirci düzeyleri, büyü beklemeleri
+  {
+    klHostSent.clear();
+    g.maxHearts = 5, g.gold = 1234, g.souls = 3, g.diff = KDF_NIGHTMARE, g.wave = 12;
+    g.shopLv[KSH_FIRE] = 2, g.shopLv[KSH_RING] = 1, g.shopLv[KSH_SLAM] = 0;
+    g.ringReadyAt = g.gt + 2500;
+    klSendState(g, KP_PLAY, KCS_DONE, 0, 1);
+    const auto& b = klHostSent[0];
+    CHECK(b[KLT_MAXH] == 5 && klRd16(&b[KLT_GOLD]) == 1234 && b[KLT_SOULS] == 3 && b[KLT_DIFF] == KDF_NIGHTMARE &&
+          b[KLT_REGION] == KR_ICE && b[KLT_SHOP + KSH_FIRE] == 2 && b[KLT_RING] == 25 && b[KLT_SLAM] == 255 &&
+          b[KLT_CALREP] == 1 && b.size() == (size_t)(KLT_EV0 + 6));
+  }
+  // demirci: alım (sıra numarasıyla tekrar elenir) ve bitti
+  {
+    uint8_t buy[7] = {'G', 'K', KL_VER, 'B', 4, 9, KSH_ARMOR};
+    klOnPacket(buy, 7, GK_IP, 50123);
+    CHECK(KLL->buyId == 4 && KLL->buySeq == 9 && KLL->buyItem == KSH_ARMOR);
+    uint8_t done[5] = {'G', 'K', KL_VER, 'D', 4};
+    klOnPacket(done, 5, GK_IP, 50123);
+    CHECK(KLL->shopDoneId == 4);
+    KLL->buySeq = -1, KLL->shopDoneId = -1;
+  }
   // sürüm uyuşmazlığı: eski telefon uygulaması (sürüm 1) menüde uyarılır; yeni uygulamanın eski sürümlü yoklaması değil
   {
     uint8_t probe[7] = {'G', 'K', 1, 'H', 9, 0, KL_VER};
@@ -3252,7 +3394,7 @@ static void testKilicUi() {
   CHECK(KC->scr == KW_CAL && KC->m.calibrating && KC->m.calStep == KCS_READY);
   shot("kilic_kalibrasyon_hazir");
   Phone p(7);
-  p.hold(1200, 0.03f);
+  p.hold(1500, 0.03f);
   gkFeed(p);
   CHECK(KC->m.calStep == KCS_SHIELD && gkSentHas('T', KE_CAL_OK));
   p.toShield();
@@ -3263,7 +3405,7 @@ static void testKilicUi() {
   {
     uint8_t fl = 0;
     for (auto& b : klHostSent)
-      if (b.size() > 14 && b[3] == 'T') fl = b[14];
+      if (b.size() > KLT_FLAGS && b[3] == 'T') fl = b[KLT_FLAGS];
     CHECK(KC->m.calReturn && (fl & KF_CALRET));  // "ortaya getir" telefona da gider
   }
   step(40);
@@ -3273,14 +3415,19 @@ static void testKilicUi() {
   gkFeed(p);
   CHECK(KC->m.calStep == KCS_RIGHT && !KC->m.calReturn);
   shot("kilic_kalibrasyon_kes");
-  for (int d = 0; d < 8; d++) {
-    p.swing(d, 9, 200, 0.12f, 1.0f);
-    p.hold(150);
-    p.recoil(0.4f, 420);
-    p.hold(500, 0.03f);
-    gkFeed(p);
-    if (d == 4) shot("kilic_kalibrasyon_capraz");
-  }
+  for (int d = 0; d < 8; d++)
+    for (int r = 0; r < 2; r++) {  // her yön iki kez: ikisi benzerse kalıp ikisinin ortası
+      p.swing(d, 9, 200, 0.12f, 1.0f);
+      p.hold(150);
+      p.recoil(0.4f, 420);
+      p.hold(500, 0.03f);
+      gkFeed(p);
+      if (d == 0 && r == 0) {
+        CHECK(KC->m.calStep == KCS_RIGHT && KC->m.calRep == 1);
+        shot("kilic_kalibrasyon_tekrar");
+      }
+      if (d == 4 && r == 0) shot("kilic_kalibrasyon_capraz");
+    }
   CHECK(KC->m.calStep == KCS_CW);
   shot("kilic_kalibrasyon_daire");
   for (int c = 0; c < 2; c++) {
@@ -3384,6 +3531,55 @@ static void testKilicUi() {
   gkSwing(p, KD_LEFT);  // ön iskelet
   step(20);
   shot("kilic_kesme");
+  // 4. tur vitrini: her bölge kendi renkleriyle; muhafız, okçu, ok, seçkin; büyü ışıltıları
+  {
+    uint16_t w0 = g.wave;
+    static const char* const RN[4] = {"kilic_bolge_zindan", "kilic_bolge_orman", "kilic_bolge_buz", "kilic_bolge_volkan"};
+    for (int rg = 0; rg < KR_N; rg++) {
+      g.wave = (uint16_t)(rg * 5 + 2);
+      g.clearField();
+      KlFoe* gd = put(KN_GUARD, 2.4f, 0.0f, KD_LEFT);
+      gd->shieldUp = true;
+      KlFoe* ar = put(KN_ARCHER, 5.2f, 0.85f, KD_UP);
+      ar->mode = 1;
+      KlFoe* el = put(rg == 1 ? KN_GOBLIN : KN_SKEL, 3.4f, -0.85f, KD_RIGHT);
+      el->elite = true;
+      KlFoe* bo = put(KN_BOLT, 3.0f, 0.6f, KD_DL);
+      bo->y = 0.9f;
+      put(KN_ORC, 6.5f, -0.3f, KD_DOWN);
+      KG->full = true;
+      step(20);
+      CHECK(KG->region == rg);
+      shot(RN[rg]);
+    }
+    g.wave = 7;
+    g.clearField();
+    put(KN_SKEL, 2.2f, 0.0f, KD_UP);
+    put(KN_GOBLIN, 3.0f, 0.85f, KD_UP);
+    put(KN_GUARD, 6.0f, -0.85f, KD_UP)->shieldUp = true;
+    g.ringReadyAt = g.gt;
+    g.circle(KD_CW);
+    KG->full = true;
+    step(160);
+    shot("kilic_alev_halkasi");
+    g.clearField();
+    put(KN_ORC, 2.2f, 0.0f, KD_UP)->shieldUp = true;
+    put(KN_SKEL, 2.6f, 0.85f, KD_UP);
+    g.shopLv[KSH_SLAM] = 1, g.slamReadyAt = g.gt;
+    g.swing(KD_DOWN);
+    g.swing(KD_DOWN);
+    step(120);
+    shot("kilic_yer_sarsintisi");
+    g.clearField();
+    g.wave = w0;
+    g.shopLv[KSH_SLAM] = 0;
+    put(KN_GOBLIN, 4.2f, -0.85f, KD_UP);  // alan boşalırsa dalga biter: vitrindeki gibi uzakta düşmanlar kalsın
+    put(KN_ORC, 3.3f, 0.85f, KD_RIGHT);
+    put(KN_SKEL, 6.5f, 0.85f, KD_DOWN);
+    KG->full = true;
+    step(20);
+    CHECK(g.phase == KP_PLAY);
+  }
   // Ekrandaki kol ve kılıç: telefonun duruşunu izler (yapay telefon bir yöne tutulur)
   {
     KlArm& A = *KG->arm;
@@ -3546,6 +3742,24 @@ static void testKilicUi() {
   tap(160, 60 + 58 + 20);
   step(20);
   CHECK(g.wave == w0 + 1);
+  // dokunmatik demirci: şövalyeden sonra; satırlara dokunarak alınır, Devam ile sürer
+  {
+    g.wave = 5;
+    g.gold = 200, g.souls = 2;
+    g.clearField();
+    g.waveDone();
+    step(40);
+    CHECK(g.phase == KP_SHOP && KC->ov == KO_SHOP);
+    tap(160, 52 + KSH_FIRE * 22 + 10);  // alev yolu
+    step(20);
+    CHECK(g.shopLv[KSH_FIRE] == 1 && g.gold == 120 && g.souls == 1 && g.pathLocked(KSH_ICE));
+    shot("kilic_demirci_cyd");
+    tap(160, 219);  // Devam
+    step(20);
+    CHECK(g.phase == KP_READY && g.wave == 6 && g.region() == KR_FOREST);
+    step(400);
+    shot("kilic_bolge_giris");
+  }
   tap(160, 10);  // gösterge: duraklat
   CHECK(KC->ov == KO_PAUSE && g.phase == KP_PAUSE);
   shot("kilic_duraklat");

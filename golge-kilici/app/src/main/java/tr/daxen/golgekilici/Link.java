@@ -18,8 +18,8 @@ import java.net.InetAddress;
 import java.net.SocketTimeoutException;
 
 /**
- * CYD bağlantısı. Jiroskop ve ivme ~100 Hz okunur, her örnek bir pakette (son 3 örnekle birlikte: kayıp
- * paketi sonraki doldurur) CYD'ye gider. CYD'nin durum paketleri (evre, kalp, skor, olaylar) dinlenir.
+ * CYD bağlantısı. Jiroskop ve ivme ~200 Hz okunur; her iki örnekte bir paket gider, içinde son 4 örnek
+ * (kayıp paketi sonraki doldurur). CYD'nin durum paketleri (evre, kalp, skor, olaylar) dinlenir.
  * Bağlanana dek yerel ağa yayın yapılır; CYD "hoş geldin" deyince adresi bellidir.
  */
 final class Link implements SensorEventListener {
@@ -44,7 +44,9 @@ final class Link implements SensorEventListener {
     // Durum (CYD'den)
     volatile boolean connected;
     volatile long lastRx;
-    volatile int phase = -1, hearts, mult = 1, wave, calStep = Proto.C_DONE, flags, offerId = -1, fw;
+    volatile int phase = -1, hearts, maxHearts = 3, mult = 1, wave, calStep = Proto.C_DONE, calRep, flags, offerId = -1, fw;
+    volatile int gold, souls, diff = 1, region, ringCd = 255, slamCd = 255;  // bekleme: 1/10 sn, 0 hazır, 255 yok
+    final int[] shop = new int[Proto.SH_N];
     volatile int otherVer = 0;  // başka sürümde bir CYD yanıt verdi (güncelleme gerekli)
     volatile long score, best;
     final int[] offer = new int[3];
@@ -52,12 +54,18 @@ final class Link implements SensorEventListener {
     volatile int rateHz;
     private int lastEv = -1;
     private boolean evInit;
+    // Demirci: alımlar sırayla gider; her biri birkaç kez yinelenir (CYD alım sırasıyla tekrarları eler)
+    private final java.util.ArrayDeque<int[]> buys = new java.util.ArrayDeque<>();
+    private int buySeq, buySends;
+    private long nextBuy;
+    volatile int doneOffer = -1;
 
     // Sensör
     private final float[] acc = {0, 9.81f, 0};
     private int seq;
-    private final short[][] hist = new short[3][8];
-    private int histN;
+    private static final int HIST = 4;
+    private final short[][] hist = new short[HIST][8];
+    private int histN, sinceSend;
     private long lastWhoosh;
     private boolean above;
     private int sentCount;
@@ -80,7 +88,7 @@ final class Link implements SensorEventListener {
         try {
             sock = new DatagramSocket();
             sock.setBroadcast(true);
-            sock.setSoTimeout(200);
+            sock.setSoTimeout(50);  // demirci alımları ve seçimler beklemeden yinelensin
         } catch (Exception e) {
             running = false;
             return;
@@ -101,8 +109,9 @@ final class Link implements SensorEventListener {
         if (sm != null) {
             Sensor g = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
             Sensor a = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-            if (a != null) sm.registerListener(this, a, 10000, 0, h);
-            if (g != null) sm.registerListener(this, g, 10000, 0, h);
+            // 200 Hz (5 ms) istenir; telefon izin verdiği en yakın hızda verir
+            if (a != null) sm.registerListener(this, a, 5000, 0, h);
+            if (g != null) sm.registerListener(this, g, 5000, 0, h);
         }
     }
 
@@ -144,6 +153,35 @@ final class Link implements SensorEventListener {
         chosenOffer = offerId;
     }
 
+    /** Demircide bir eşya al (ağ görevi gönderir). */
+    void buy(int item) {
+        synchronized (buys) {
+            if (buys.size() < 8) buys.add(new int[] {offerId, item});
+        }
+    }
+
+    /** Demirci bitti: CYD sıradaki dalgaya geçene dek yinelenir. */
+    void shopDone() {
+        doneOffer = offerId;
+    }
+
+    /** Eşya şimdi alınabilir mi (CYD'nin kuralının kopyası; son söz CYD'nin) */
+    boolean canBuy(int item) {
+        if (phase != Proto.P_SHOP || item < 0 || item >= Proto.SH_N || pathLocked(item)) return false;
+        int lv = shop[item];
+        if (item == Proto.SH_POTION) return hearts < maxHearts && gold >= Proto.SHOP_GOLD[item][0];
+        if (lv >= 3) return false;
+        if (item == Proto.SH_ARMOR && maxHearts >= Proto.MAX_HEART) return false;
+        return gold >= Proto.SHOP_GOLD[item][lv] && souls >= Proto.SHOP_SOUL[item][lv];
+    }
+
+    boolean pathLocked(int item) {
+        if (item < Proto.SH_FIRE || item > Proto.SH_BOLT) return false;
+        for (int k = Proto.SH_FIRE; k <= Proto.SH_BOLT; k++)
+            if (k != item && shop[k] > 0) return true;
+        return false;
+    }
+
     // ---------------------------------------------------------------- gönderim
     private void send(byte[] b, int n, InetAddress to) {
         if (to == null || sock == null) return;
@@ -164,6 +202,37 @@ final class Link implements SensorEventListener {
         if (chosenOffer < 0) return;
         byte[] b = {'G', 'K', (byte) Proto.VER, 'C', (byte) chosenOffer, (byte) chosenIdx};
         send(b, 6, target);
+    }
+
+    private void pumpShop(long now) {
+        if (now < nextBuy) return;
+        int[] b;
+        synchronized (buys) {
+            b = buys.peek();
+            if (b != null && (b[0] != offerId || phase != Proto.P_SHOP)) {  // eski demirci: at
+                buys.poll();
+                buySends = 0;
+                return;
+            }
+        }
+        if (b != null) {
+            if (buySends == 0) buySeq = (buySeq + 1) & 0xFF;
+            byte[] p = {'G', 'K', (byte) Proto.VER, 'B', (byte) b[0], (byte) buySeq, (byte) b[1]};
+            send(p, 7, target);
+            nextBuy = now + 60;
+            if (++buySends >= 4) {
+                buySends = 0;
+                synchronized (buys) {
+                    buys.poll();
+                }
+            }
+            return;
+        }
+        if (phase == Proto.P_SHOP && doneOffer == offerId && doneOffer >= 0) {
+            byte[] p = {'G', 'K', (byte) Proto.VER, 'D', (byte) doneOffer};
+            send(p, 5, target);
+            nextBuy = now + 150;
+        }
     }
 
     private int helloN = 0;
@@ -227,6 +296,7 @@ final class Link implements SensorEventListener {
                 sendChoice();
                 nextChoice = now + 150;
             }
+            if (connected) pumpShop(now);
             if (connected && now - lastRx > 3000) {
                 connected = false;
                 ls.onState();
@@ -262,7 +332,7 @@ final class Link implements SensorEventListener {
                 connected = true;
                 lastRx = SystemClock.uptimeMillis();
                 if (!was) ls.onState();
-            } else if (type == 'T' && n >= 24 && from.equals(target)) {
+            } else if (type == 'T' && n >= Proto.T_EV0 && from.equals(target)) {
                 lastRx = SystemClock.uptimeMillis();
                 if (!connected) connected = true;
                 parseState(buf, n);
@@ -271,21 +341,32 @@ final class Link implements SensorEventListener {
     }
 
     private void parseState(byte[] b, int n) {
-        int oldPhase = phase, oldHearts = hearts, oldStep = calStep, oldOffer = offerId, oldWave = wave, oldFlags = flags;
+        int oldPhase = phase, oldHearts = hearts, oldStep = calStep, oldRep = calRep, oldOffer = offerId, oldWave = wave,
+                oldFlags = flags, oldGold = gold, oldSouls = souls, oldRing = ringCd, oldSlam = slamCd, oldMax = maxHearts,
+                oldShop = java.util.Arrays.hashCode(shop), oldRegion = region;
         long oldScore = score;
-        phase = b[4] & 0xFF;
-        hearts = b[5] & 0xFF;
-        score = u32(b, 6);
-        mult = b[10] & 0xFF;
-        wave = u16(b, 11);
-        calStep = b[13] & 0xFF;
-        flags = b[14] & 0xFF;
-        offerId = b[19] & 0xFF;
-        for (int k = 0; k < 3; k++) offer[k] = b[20 + k] & 0xFF;
+        phase = b[Proto.T_PHASE] & 0xFF;
+        hearts = b[Proto.T_HEARTS] & 0xFF;
+        maxHearts = Math.max(1, b[Proto.T_MAXH] & 0xFF);
+        score = u32(b, Proto.T_SCORE);
+        mult = b[Proto.T_MULT] & 0xFF;
+        wave = u16(b, Proto.T_WAVE);
+        calStep = b[Proto.T_CAL] & 0xFF;
+        calRep = b[Proto.T_CALREP] & 0xFF;
+        flags = u16(b, Proto.T_FLAGS);
+        offerId = b[Proto.T_OFFER] & 0xFF;
+        for (int k = 0; k < 3; k++) offer[k] = b[Proto.T_CARDS + k] & 0xFF;
+        gold = u16(b, Proto.T_GOLD);
+        souls = b[Proto.T_SOULS] & 0xFF;
+        diff = b[Proto.T_DIFF] & 0xFF;
+        region = b[Proto.T_REGION] & 0xFF;
+        for (int k = 0; k < Proto.SH_N; k++) shop[k] = b[Proto.T_SHOP + k] & 0xFF;
+        ringCd = b[Proto.T_RING] & 0xFF;
+        slamCd = b[Proto.T_SLAM] & 0xFF;
         if (score > best) best = score;
-        int cnt = b[23] & 0xFF;
-        for (int k = 0; k < cnt && 24 + k * 6 + 6 <= n; k++) {
-            int o = 24 + k * 6;
+        int cnt = b[Proto.T_EVN] & 0xFF;
+        for (int k = 0; k < cnt && Proto.T_EV0 + k * 6 + 6 <= n; k++) {
+            int o = Proto.T_EV0 + k * 6;
             int s = u16(b, o), code = b[o + 2] & 0xFF, val = b[o + 3] & 0xFF, age = u16(b, o + 4);
             if (!evInit) {  // bağlanınca eski olaylar çalınmaz
                 lastEv = s;
@@ -296,8 +377,10 @@ final class Link implements SensorEventListener {
             if (age < 400) ls.onEvent(code, val);
         }
         evInit = true;
-        if (phase != oldPhase || hearts != oldHearts || calStep != oldStep || offerId != oldOffer || wave != oldWave
-                || flags != oldFlags || score != oldScore) {
+        if (phase != oldPhase || hearts != oldHearts || calStep != oldStep || calRep != oldRep || offerId != oldOffer
+                || wave != oldWave || flags != oldFlags || score != oldScore || gold != oldGold || souls != oldSouls
+                || ringCd != oldRing || slamCd != oldSlam || maxHearts != oldMax || region != oldRegion
+                || java.util.Arrays.hashCode(shop) != oldShop) {
             if (offerId != oldOffer) chosenOffer = -1;
             ls.onState();
         }
@@ -324,7 +407,7 @@ final class Link implements SensorEventListener {
             ls.onWhoosh(w);
         } else if (w < 2.0f) above = false;
 
-        for (int i = 2; i > 0; i--) System.arraycopy(hist[i - 1], 0, hist[i], 0, 8);
+        for (int i = HIST - 1; i > 0; i--) System.arraycopy(hist[i - 1], 0, hist[i], 0, 8);
         short[] s = hist[0];
         s[0] = (short) (seq++);
         s[1] = (short) ((e.timestamp / 1000000L) & 0xFFFF);
@@ -335,10 +418,12 @@ final class Link implements SensorEventListener {
         s[5] = clamp(acc[0] * g);
         s[6] = clamp(acc[1] * g);
         s[7] = clamp(acc[2] * g);
-        if (histN < 3) histN++;
+        if (histN < HIST) histN++;
         InetAddress t = target;
         if (t == null || !connected) return;
-        byte[] b = new byte[5 + 16 * 3];
+        if (++sinceSend < 2) return;  // iki örnekte bir paket (her pakette son 4)
+        sinceSend = 0;
+        byte[] b = new byte[5 + 16 * HIST];
         b[0] = 'G';
         b[1] = 'K';
         b[2] = (byte) Proto.VER;
@@ -352,7 +437,7 @@ final class Link implements SensorEventListener {
             }
         }
         send(b, 5 + 16 * histN, t);
-        sentCount++;
+        sentCount += 2;  // örnek sayısı (paket başına 2 yeni)
         if (now - rateAt >= 1000) {
             rateHz = (int) (sentCount * 1000L / Math.max(1, now - rateAt));
             sentCount = 0;

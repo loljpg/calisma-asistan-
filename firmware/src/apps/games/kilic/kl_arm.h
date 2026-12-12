@@ -5,7 +5,9 @@
 // dönebilir (ileri bakınca kısalır, yukarı kalkınca uzar). Görünüş piksel sanatı: kılıç BigWander
 // NightBound uzun kılıçlarından (üç seçenek), kol parçaları aynı paletle bu oyun için çizildi; her görsel
 // kendi kemiğine eğilip uzatılarak (dönüş + ölçek) satır satır basılır, tam ekran ara belleği gerekmez.
-// Güçlendirmeler kılıçta ışıltı ve renk, kaybedilen her kalp kolda bir yara.
+// Güçlendirmeler kılıçta ışıltı ve renk, kaybedilen her kalp kolda bir yara. Kol kalın ve silindir gibi
+// gölgeli (ışık sol üstten); kenarlar arka planla karışır. Kılıcın yassı yüzü telefonun kendi ekseni etrafındaki
+// dönüşünü izler: yüzü dönünce ön ve arka yüz (açık, koyu) değişir, yandan bakınca incelir, ışığa dönünce parlar.
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -65,7 +67,10 @@ static inline bool klCircSpan(float cx, float cy, float r, float yc, float& xa, 
 }
 
 enum KlArmMat : uint8_t { KAM_SLEEVE, KAM_IRON, KAM_GLOVE, KAM_GRIP, KAM_GOLD, KAM_STEEL, KAM_N };
-enum : uint8_t { KAF_FLAME = 1, KAF_TIME = 2, KAF_BLOOD = 4, KAF_SOUL = 8, KAF_POTION = 16, KAF_SHIELD = 32 };
+enum : uint8_t { KAF_FLAME = 1, KAF_TIME = 2, KAF_BLOOD = 4, KAF_SOUL = 8, KAF_POTION = 16, KAF_SHIELD = 32, KAF_HOLY = 64,
+                 KAF_SHADOW = 128 };
+enum : uint8_t { KAP_NONE, KAP_FIRE, KAP_ICE, KAP_BOLT };  // demircideki kılıç yolu
+static const uint8_t KLA_BAY[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
 
 struct KlArmBone {  // ekranda konik kemik: eksen + iki uç yarıçapı
   KlSeg ax;
@@ -78,9 +83,15 @@ struct KlArm {
   float b[3] = {0, 0, 1}, bv[3] = {0, 0, 0};          // kılıç yönü ve açısal hızı
   float h[3] = {0.17f, -0.26f, 0.44f}, hv[3] = {0, 0, 0};  // el
   float tgt[3] = {0, 0, 1};                           // hedef kılıç yönü
+  float side[3] = {1, 0, 0}, sideTgt[3] = {1, 0, 0};  // kılıcın yassı yüzünün normali (şimdiki, hedef)
   uint32_t lastMs = 0;
   bool on = false, wasOn = false;
   uint8_t fx = 0, wounds = 0, scars = 0;
+  uint8_t path = 0, pathLv = 0;  // demirci yolu (alev, buz, şimşek) ve düzeyi
+  bool swordFront = true;        // kılıç yumruğun önünde (geriye dönünce arkada; eşikte titremesin)
+  float wf = 1;                  // kılıcın görünen eni (yandan bakınca incelir)
+  uint8_t face = 0;              // 0 ön yüz, 1 arka yüz
+  float glint = 0, glintPos = 0.5f;
   // bu karenin ekran şekilleri
   KlArmBone upper, fore, grip;
   float elbX, elbY, elbR, fistX, fistY, fistR, pomX, pomY, pomR;
@@ -101,9 +112,11 @@ struct KlArm {
   // renk tabloları (ekran bayt sırası)
   uint16_t lut[KAM_N][16];
   uint16_t bladeLut[16], edgeLit, edgeDark, fuller, glowC[4];
-  uint8_t lutFx = 0xFF, lutSword = 0xFF;
+  uint16_t lutFx = 0xFFFF;
+  uint8_t lutSword = 0xFF;
   uint8_t sword = 0;  // seçili kılıç görseli (0-2)
-  uint16_t swPal[16], armPal[3][16];  // ekran bayt sırası: kılıç (güçlendirmeyle boyanmış), kol, üst kol, yumruk
+  uint16_t swPal[3][16];      // ekran bayt sırası: kılıç ön yüz, arka yüz, parıltı (güçlendirmeyle boyanmış)
+  uint16_t armPal[3][3][16];  // ön kol, üst kol, yumruk × (koyu, orta, aydınlık)
   float pxG, pxT;     // kılıç görselinin bir pikseli ekranda: siperde, uçta
 };
 
@@ -113,7 +126,10 @@ static void klArmReset(KlArm& A) {
   A.b[2] = 1, A.tgt[2] = 1;
   A.h[0] = 0.17f, A.h[1] = -0.26f, A.h[2] = 0.44f;
   A.prevSig = 1;
-  A.lutFx = 0xFF;
+  A.lutFx = 0xFFFF;
+  A.side[0] = A.sideTgt[0] = 1;
+  A.swordFront = true;
+  A.wf = 1;
 }
 
 static inline uint16_t klaSw(uint16_t c) { return (uint16_t)(c << 8 | c >> 8); }
@@ -135,8 +151,9 @@ static inline uint32_t klaHash(uint32_t x) {
 static const uint8_t KLA_SWORD[3] = {KS_SWORD0, KS_SWORD1, KS_SWORD2};
 static const float KLA_SPX = 0.0206f;  // kılıç görselinin bir pikseli (m): uç-siper 35 piksel ≈ 0,72 m
 static void klArmLuts(KlArm& A) {
-  if (A.lutFx == A.fx && A.lutSword == A.sword) return;
-  A.lutFx = A.fx;
+  uint16_t key = (uint16_t)(A.fx | A.path << 8 | A.pathLv << 10);
+  if (A.lutFx == key && A.lutSword == A.sword) return;
+  A.lutFx = key;
   A.lutSword = A.sword;
   // Görsel paletleri: koridor karanlık, ön plandaki kol ve kılıç meşale ışığında biraz açılır
   auto lift = [](uint16_t c, float k, float tr, float tg, float tb, float tw) {
@@ -152,17 +169,26 @@ static void klArmLuts(KlArm& A) {
     else if (A.fx & KAF_BLOOD) tr = 230, tg = 40, tb = 40, tw = 0.36f;
     else if (A.fx & KAF_SOUL) tr = 120, tg = 240, tb = 255, tw = 0.30f;
     else if (A.fx & KAF_POTION) tr = 130, tg = 255, tb = 150, tw = 0.22f;
+    else if (A.fx & KAF_HOLY) tr = 255, tg = 236, tb = 160, tw = 0.36f;
+    else if (A.fx & KAF_SHADOW) tr = 150, tg = 80, tb = 230, tw = 0.36f;
+    else if (A.path == KAP_FIRE) tr = 255, tg = 110, tb = 30, tw = 0.16f + 0.08f * A.pathLv;
+    else if (A.path == KAP_ICE) tr = 140, tg = 220, tb = 255, tw = 0.16f + 0.08f * A.pathLv;
+    else if (A.path == KAP_BOLT) tr = 255, tg = 240, tb = 140, tw = 0.14f + 0.07f * A.pathLv;
     const uint16_t* sp = KL_SPR[KLA_SWORD[A.sword % 3]].pal;
     for (int i = 0; i < 16; i++) {
       // yalnız metal (gri) tonlar boyanır; kabza ve siperin deri/bakırı kalır
       uint16_t c = sp[i];
       int r5 = (c >> 11) & 31, b5 = c & 31;
       bool metal = abs(r5 - b5) <= 2 && r5 >= 8;
-      A.swPal[i] = lift(c, metal ? 1.55f : 1.3f, tr, tg, tb, metal ? tw : 0);
+      A.swPal[0][i] = lift(c, metal ? 1.55f : 1.3f, tr, tg, tb, metal ? tw : 0);
+      A.swPal[1][i] = lift(c, metal ? 0.95f : 1.0f, tr, tg, tb, metal ? tw * 0.7f : 0);  // arka yüz gölgede
+      A.swPal[2][i] = metal ? klaMix(A.swPal[0][i], klaSw(rgbn(255, 255, 250)), 10) : A.swPal[0][i];
     }
     static const uint8_t AS[3] = {KS_ARM_FORE, KS_ARM_SLEEVE, KS_ARM_FIST};
+    static const float SK[3] = {0.72f, 1.12f, 1.45f};
     for (int k = 0; k < 3; k++)
-      for (int i = 0; i < 16; i++) A.armPal[k][i] = lift(KL_SPR[AS[k]].pal[i], 1.35f, 255, 170, 90, 0.08f);
+      for (int s = 0; s < 3; s++)
+        for (int i = 0; i < 16; i++) A.armPal[k][s][i] = lift(KL_SPR[AS[k]].pal[i], 1.35f * SK[s], 255, 170, 90, s == 2 ? 0.12f : 0.06f);
   }
   static const uint8_t BASE[KAM_N][3] = {{70, 50, 38}, {78, 84, 98}, {84, 56, 36}, {74, 46, 30}, {200, 156, 60}, {178, 188, 202}};
   for (int m = 0; m < KAM_N; m++)
@@ -197,6 +223,16 @@ static void klArmLuts(KlArm& A) {
     A.glowC[0] = A.glowC[3] = klaSw(rgbn(90, 140, 230)), A.glowC[1] = klaSw(rgbn(140, 190, 255)), A.glowC[2] = klaSw(rgbn(200, 230, 255));
   } else if (A.fx & KAF_BLOOD) {
     A.glowC[0] = A.glowC[3] = klaSw(rgbn(120, 0, 0)), A.glowC[1] = klaSw(rgbn(180, 20, 20)), A.glowC[2] = klaSw(rgbn(230, 50, 40));
+  } else if (A.fx & KAF_HOLY) {
+    A.glowC[0] = A.glowC[3] = klaSw(rgbn(230, 190, 80)), A.glowC[1] = klaSw(rgbn(255, 230, 140)), A.glowC[2] = klaSw(rgbn(255, 250, 220));
+  } else if (A.fx & KAF_SHADOW) {
+    A.glowC[0] = A.glowC[3] = klaSw(rgbn(70, 20, 120)), A.glowC[1] = klaSw(rgbn(130, 60, 210)), A.glowC[2] = klaSw(rgbn(200, 150, 255));
+  } else if (!(A.fx & KAF_POTION) && A.path == KAP_FIRE) {
+    A.glowC[0] = klaSw(rgbn(255, 70, 10)), A.glowC[1] = klaSw(rgbn(255, 140, 40)), A.glowC[2] = klaSw(rgbn(255, 210, 110)), A.glowC[3] = klaSw(rgbn(180, 40, 10));
+  } else if (!(A.fx & KAF_POTION) && A.path == KAP_ICE) {
+    A.glowC[0] = A.glowC[3] = klaSw(rgbn(120, 190, 240)), A.glowC[1] = klaSw(rgbn(170, 225, 255)), A.glowC[2] = klaSw(rgbn(235, 250, 255));
+  } else if (!(A.fx & KAF_POTION) && A.path == KAP_BOLT) {
+    A.glowC[0] = A.glowC[3] = klaSw(rgbn(120, 160, 255)), A.glowC[1] = klaSw(rgbn(255, 245, 160)), A.glowC[2] = klaSw(rgbn(255, 255, 255));
   } else {
     A.glowC[0] = A.glowC[3] = klaSw(rgbn(60, 200, 90)), A.glowC[1] = klaSw(rgbn(120, 255, 140)), A.glowC[2] = klaSw(rgbn(220, 255, 220));
   }
@@ -297,16 +333,48 @@ static void klArmBuild(KlArm& A, uint32_t nowMs) {
   float E[3] = {S[0] + u[0] * a + pole[0] * hh, S[1] + u[1] * a + pole[1] * hh, S[2] + u[2] * a + pole[2] * hh};
   float s0[3], s1[3];
   memcpy(s0, S, 12), memcpy(s1, E, 12);
-  klaBone(A.upper, s0, s1, 0.062f, 0.054f);
+  klaBone(A.upper, s0, s1, 0.084f, 0.072f);  // kalın kol: omuz geniş, bileğe incelir
   memcpy(s0, E, 12), memcpy(s1, H, 12);
-  klaBone(A.fore, s0, s1, 0.058f, 0.044f);
+  klaBone(A.fore, s0, s1, 0.076f, 0.056f);
   float ez = fmaxf(E[2], KLA_NEAR);
   klaProj(E, A.elbX, A.elbY);
-  A.elbR = klaPx(0.054f, ez);
+  A.elbR = klaPx(0.072f, ez);
   klaProj(H, A.fistX, A.fistY);
-  A.fistR = klaPx(0.05f, H[2]);
+  A.fistR = klaPx(0.06f, H[2]);
   // kılıç: kabza elde, siper önde, uç L ötede
   const float* b = A.b;
+  // Yassı yüz: hedefe yumuşakça döner, kılıca dik tutulur. Görünen en: yüzün eninin bakış doğrultusuna
+  // dikliği; ön/arka yüz: normalin göze bakıp bakmadığı; parıltı: yüz ışıkla göz arasına dönünce.
+  {
+    float* n = A.side;
+    for (int i = 0; i < 3; i++) n[i] += (A.sideTgt[i] - n[i]) * 0.45f;
+    float d = n[0] * b[0] + n[1] * b[1] + n[2] * b[2];
+    for (int i = 0; i < 3; i++) n[i] -= d * b[i];
+    float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    if (l < 1e-3f) {  // kılıç tam yüz doğrultusunda: herhangi bir dik
+      n[0] = -b[1], n[1] = b[0], n[2] = 0;
+      if (fabsf(b[2]) > 0.9f) n[0] = 1, n[1] = 0, n[2] = -b[0] * b[2];
+      klaNorm(n);
+    } else
+      for (int i = 0; i < 3; i++) n[i] /= l;
+    float M[3] = {H[0] + b[0] * 0.4f, H[1] + b[1] * 0.4f, H[2] + b[2] * 0.4f};
+    klaNorm(M);
+    float w[3] = {b[1] * n[2] - b[2] * n[1], b[2] * n[0] - b[0] * n[2], b[0] * n[1] - b[1] * n[0]};  // yüzün eni
+    float wv = w[0] * M[0] + w[1] * M[1] + w[2] * M[2];
+    A.wf = fmaxf(0.3f, sqrtf(fmaxf(0, 1 - wv * wv)));
+    float nv = -(n[0] * M[0] + n[1] * M[1] + n[2] * M[2]);  // göze bakan yüz
+    if (nv > 0.12f) A.face = 0;
+    else if (nv < -0.12f) A.face = 1;
+    float sg = A.face ? -1.0f : 1.0f;
+    // yarı vektör: ışık (sol üst, gözün yanından) + göz
+    float Hh[3] = {-0.42f - M[0], 0.62f - M[1], -0.66f - M[2]};
+    klaNorm(Hh);
+    float sp = sg * (n[0] * Hh[0] + n[1] * Hh[1] + n[2] * Hh[2]);
+    float g2 = fmaxf(0, sp);
+    g2 *= g2, g2 *= g2, g2 *= g2;
+    A.glint = g2;
+    A.glintPos = 0.5f + 0.3f * (n[0] * 0.8f - n[1] * 0.6f) * sg;
+  }
   float G[3], T[3], P[3];
   for (int i = 0; i < 3; i++) G[i] = H[i] + b[i] * 0.05f, T[i] = H[i] + b[i] * 0.78f, P[i] = H[i] - b[i] * 0.09f;
   klaProj(P, A.pomX, A.pomY);
@@ -320,7 +388,7 @@ static void klArmBuild(KlArm& A, uint32_t nowMs) {
   klaProj(s1, tx, ty);
   A.bAx = klSegMake(gx, gy, tx, ty);
   A.pxG = klaPx(KLA_SPX, s0[2]), A.pxT = klaPx(KLA_SPX, s1[2]);
-  A.bw0 = 1.3f * A.pxG, A.bw1 = 1.0f * A.pxT;  // görseldeki ağzın yarı eni (ışıltı ve kirli alan)
+  A.bw0 = 1.3f * A.pxG * A.wf, A.bw1 = 1.0f * A.pxT * A.wf;  // görseldeki ağzın yarı eni (ışıltı ve kirli alan)
   float nx = A.bAx.nx, ny = A.bAx.ny, L = A.bAx.len, sx = gx + A.bAx.dx * L * 0.86f, sy = gy + A.bAx.dy * L * 0.86f;
   float w86 = A.bw0 + (A.bw1 - A.bw0) * 0.86f;
   A.blade.n = bon ? 5 : 0;
@@ -330,11 +398,11 @@ static void klArmBuild(KlArm& A, uint32_t nowMs) {
   A.blade.x[3] = sx - nx * w86, A.blade.y[3] = sy - ny * w86;
   A.blade.x[4] = gx - nx * A.bw0, A.blade.y[4] = gy - ny * A.bw0;
   // ışıltı: kılıcın dışa doğru genişletilmişi
-  bool glow = (A.fx & (KAF_FLAME | KAF_SOUL | KAF_TIME | KAF_BLOOD | KAF_POTION)) && bon;
+  bool glow = ((A.fx & (KAF_FLAME | KAF_SOUL | KAF_TIME | KAF_BLOOD | KAF_POTION | KAF_HOLY | KAF_SHADOW)) || A.path) && bon;
   A.glow.n = glow ? 5 : 0;
   if (glow) {  // kılıcın her yanına g piksel; alev uca doğru uzar ve titrer
-    bool flame = A.fx & KAF_FLAME;
-    float g = flame ? 6.0f : 3.0f, dx = A.bAx.dx, dy = A.bAx.dy;
+    bool flame = (A.fx & KAF_FLAME) || (!(A.fx & ~KAF_SHIELD) && A.path == KAP_FIRE && A.pathLv >= 2);
+    float g = flame ? 6.0f : (A.fx & ~KAF_SHIELD) ? 3.0f : 1.5f + 0.6f * A.pathLv, dx = A.bAx.dx, dy = A.bAx.dy;
     float tipX = flame ? 8 + (klaHash(A.frame / 2) & 15) : g + 1;
     float w0 = A.bw0 + g * 0.6f, w1 = w86 + g;
     A.glow.x[0] = gx + nx * w0 + dx * 2, A.glow.y[0] = gy + ny * w0 + dy * 2;
@@ -343,8 +411,10 @@ static void klArmBuild(KlArm& A, uint32_t nowMs) {
     A.glow.x[3] = sx - nx * w1, A.glow.y[3] = sy - ny * w1;
     A.glow.x[4] = gx - nx * w0 + dx * 2, A.glow.y[4] = gy - ny * w0 + dy * 2;
   }
+  if (A.b[2] > -0.1f) A.swordFront = true;  // eşikte gidip gelmesin
+  else if (A.b[2] < -0.32f) A.swordFront = false;
   // siper: kılıca dik
-  float gl = 6.5f * A.pxG, gt = std::max(2.0f, 2.2f * A.pxG);  // görseldeki siper: ±6 piksel, 3 satır
+  float gl = 6.5f * A.pxG * A.wf, gt = std::max(2.0f, 2.2f * A.pxG);  // görseldeki siper: ±6 piksel, 3 satır
   float ex = nx * gl, ey = ny * gl, fx = A.bAx.dx * gt, fy = A.bAx.dy * gt;
   A.guard.n = bon ? 4 : 0;
   A.guard.x[0] = gx + ex - fx, A.guard.y[0] = gy + ey - fy;
@@ -416,8 +486,9 @@ static void klArmBuild(KlArm& A, uint32_t nowMs) {
   auto mixs = [&](int v) { s = (s ^ (uint32_t)v) * 16777619u; };
   mixs((int)lroundf(A.fistX)), mixs((int)lroundf(A.fistY)), mixs((int)lroundf(A.elbX)), mixs((int)lroundf(A.elbY));
   mixs((int)lroundf(tx)), mixs((int)lroundf(ty)), mixs((int)lroundf(gx)), mixs((int)lroundf(gy));
-  mixs(A.fx), mixs(A.wounds), mixs(A.scars), mixs(A.trailN);
-  if (A.fx & (KAF_FLAME | KAF_SOUL | KAF_POTION)) mixs((int)(A.frame / 2));  // titreşen ışıltı
+  mixs(A.fx), mixs(A.wounds), mixs(A.scars), mixs(A.trailN), mixs(A.path), mixs(A.pathLv);
+  mixs((int)(A.wf * 16)), mixs(A.face), mixs((int)(A.glint * 8)), mixs((int)(A.glintPos * 20));
+  if ((A.fx & (KAF_FLAME | KAF_SOUL | KAF_POTION | KAF_HOLY | KAF_SHADOW)) || A.path) mixs((int)(A.frame / 2));  // titreşen ışıltı
   A.sig = s;
 }
 
@@ -463,20 +534,33 @@ static inline uint8_t klaTex(const KlSprite& sp, int x, int y) {
   return (x & 1) ? (v & 15) : (v >> 4);
 }
 // Kemik görseli: görselin dikey ekseni kemiğe (baştan sona), eni kemiğin yarıçapına oturur
-static void klaBoneSpr(const KlArmBone& B, const KlSprite& sp, const uint16_t* pal, float half, float yc, int x0, int x1,
+// Silindir gölgesi: enine konum v (-1..1) ve kemiğin ekrandaki enine yönü → kademe × 16 (ışık sol üst önden)
+static const uint8_t KLA_NZ[17] = {0, 31, 44, 53, 59, 63, 66, 69, 70, 69, 66, 63, 59, 53, 44, 31, 0};  // √(1-v²) × 70
+static inline int klaCyl(float v, float lat) {
+  int i = (int)((v + 1) * 8 + 0.5f);
+  i = i < 0 ? 0 : i > 16 ? 16 : i;
+  float dif = v * lat + KLA_NZ[i] * (0.62f / 70.0f);
+  return (int)((dif * 2.1f - 0.1f) * 16);
+}
+static void klaBoneSpr(const KlArmBone& B, const KlSprite& sp, const uint16_t* pal3, float half, int y, int x0, int x1,
                        uint16_t* out) {
-  float a, b;
+  float a, b, yc = y + 0.5f;
   if (!B.on || !klPolySpan(B.q, yc, a, b)) return;
   int ia = std::max(x0, (int)ceilf(a - 0.5f)), ib = std::min(x1, (int)ceilf(b - 0.5f));
   const KlSeg& s = B.ax;
   float ry = yc - s.y0;
+  float lat = -0.5f * s.nx - 0.6f * s.ny;  // enine yönün ışığa bakışı
+  const uint8_t* bay = KLA_BAY[y & 3];
   for (int x = ia; x < ib; x++) {
     float px = x + 0.5f - s.x0;
     float t = (s.dx * px + s.dy * ry) / s.len;
     float r = B.r0 + (B.r1 - B.r0) * fminf(1, fmaxf(0, t));
     float v = (s.nx * px + s.ny * ry) / r;  // -1..1 enine
     uint8_t c = klaTex(sp, (int)floorf(sp.w * 0.5f + v * half), (int)floorf(t * sp.h));
-    if (c) out[x - x0] = pal[c];
+    if (!c) continue;
+    int si = (klaCyl(v, lat) + bay[x & 3]) >> 4;
+    uint16_t col = pal3[(si < 0 ? 0 : si > 2 ? 2 : si) * 16 + c];
+    out[x - x0] = (x == ia || x == ib - 1) ? klaMix(out[x - x0], col, 9) : col;  // kenar yumuşak
   }
 }
 // Yumruk: kılıcın ekrandaki doğrultusuna döndürülmüş (görselin üstü uca bakar)
@@ -491,7 +575,10 @@ static void klaFistRow(const KlArm& A, float yc, int x0, int x1, uint16_t* out) 
     float rx = x + 0.5f - A.fistX;
     float along = rx * dx + ry * dy, across = -rx * dy + ry * dx;
     uint8_t c = klaTex(sp, (int)floorf(8 + across / sc), (int)floorf(8.4f - along / sc));
-    if (c) out[x - x0] = A.armPal[2][c];
+    if (!c) continue;
+    float rr = (rx * rx + ry * ry) / (R * R), dl = (-0.5f * rx - 0.6f * ry) / R;  // küre: sol üst aydınlık
+    int si = (int)((0.55f + dl * 0.9f - rr * 0.35f) * 2.6f * 16 + KLA_BAY[(int)yc & 3][x & 3]) >> 4;
+    out[x - x0] = A.armPal[2][si < 0 ? 0 : si > 2 ? 2 : si][c];
   }
 }
 // Kılıç: görselin satırı eksen boyunca (uç 3, siper 38, topuz 47), sütunu eksene dik (merkez 8)
@@ -507,20 +594,27 @@ static void klaSwordRow(const KlArm& A, float yc, int x0, int x1, uint16_t* out)
   if (hi < lo) return;
   int ia = std::max(x0, (int)ceilf(lo - 1.5f)), ib = std::min(x1, (int)ceilf(hi + 1.5f));
   float ry = yc - s.y0;
+  const uint16_t* pal = A.swPal[A.face];
+  bool gl = A.glint > 0.15f;
+  float gw = 0.05f + 0.05f * A.glint;
   for (int x = ia; x < ib; x++) {
     float px = x + 0.5f - s.x0;
     float along = s.dx * px + s.dy * ry, across = s.nx * px + s.ny * ry;
-    float v, sc;
+    float v, sc, t = -1;
     if (along >= 0) {
-      float t = along / s.len;
+      t = along / s.len;
       v = 38.0f - t * 35.0f;
-      sc = A.pxG + (A.pxT - A.pxG) * fminf(1, t);
+      sc = (A.pxG + (A.pxT - A.pxG) * fminf(1, t)) * (v < 35.5f ? A.wf : 1.0f);  // ağız yandan incelir
     } else {
       v = 38.0f + (-along) / Lp * 9.5f;
       sc = A.pxG;
     }
-    uint8_t c = klaTex(sp, (int)floorf(8 + across / fmaxf(0.35f, sc)), (int)floorf(v));
-    if (c) out[x - x0] = A.swPal[c];
+    int iu = (int)floorf(8 + across / fmaxf(0.3f, sc)), iv = (int)floorf(v);
+    uint8_t c = klaTex(sp, iu, iv);
+    if (!c) continue;
+    uint16_t col = (gl && t >= 0 && fabsf(t - A.glintPos) < gw) ? A.swPal[2][c] : pal[c];
+    bool edge = !klaTex(sp, iu - 1, iv) || !klaTex(sp, iu + 1, iv);
+    out[x - x0] = edge ? klaMix(out[x - x0], col, 10) : col;
   }
 }
 static void klArmRow(const KlArm& A, int y, int x0, int x1, uint16_t* out) {
@@ -536,8 +630,8 @@ static void klArmRow(const KlArm& A, int y, int x0, int x1, uint16_t* out) {
     klaRange(a, b, x0, x1, ia, ib);
     for (int x = ia; x < ib; x++) out[x - x0] = klaMix(out[x - x0], tc, A.trailA[i]);
   }
-  klaBoneSpr(A.upper, KL_SPR[KS_ARM_SLEEVE], A.armPal[1], 7.2f, yc, x0, x1, out);
-  klaBoneSpr(A.fore, KL_SPR[KS_ARM_FORE], A.armPal[0], 7.0f, yc, x0, x1, out);
+  klaBoneSpr(A.upper, KL_SPR[KS_ARM_SLEEVE], &A.armPal[1][0][0], 7.2f, y, x0, x1, out);
+  klaBoneSpr(A.fore, KL_SPR[KS_ARM_FORE], &A.armPal[0][0][0], 7.0f, y, x0, x1, out);
   // yaralar ve izler: yalnız kendi kemiğinin üstünde
   for (int i = 0; i < 6; i++) {
     uint8_t k = A.woundOn[i];
@@ -553,13 +647,15 @@ static void klArmRow(const KlArm& A, int y, int x0, int x1, uint16_t* out) {
       out[x - x0] = sc ? klaSw(rgbn(206, 160, 146)) : dd < 0.9f ? klaSw(rgbn(60, 0, 4)) : dd < 1.6f ? klaSw(rgbn(190, 20, 22)) : klaSw(rgbn(120, 30, 30));
     }
   }
-  bool swordFront = A.b[2] > -0.2f;  // kılıç geriye (omza) dönükse yumruk önde kalır
+  bool swordFront = A.swordFront;  // kılıç geriye (omza) dönükse yumruk önde kalır
   if (!swordFront) klaSwordRow(A, yc, x0, x1, out);
   klaFistRow(A, yc, x0, x1, out);
   // ışıltı (kılıcın çevresi)
   if (A.glow.n && klPolySpan(A.glow, yc, a, b)) {
     klaRange(a, b, x0, x1, ia, ib);
-    bool flame = A.fx & KAF_FLAME, spark = (A.fx & KAF_POTION) && !(A.fx & (KAF_FLAME | KAF_SOUL | KAF_TIME | KAF_BLOOD));
+    bool flame = (A.fx & KAF_FLAME) || (!(A.fx & ~KAF_SHIELD) && A.path == KAP_FIRE && A.pathLv >= 2);
+    bool spark = ((A.fx & KAF_POTION) && !(A.fx & (KAF_FLAME | KAF_SOUL | KAF_TIME | KAF_BLOOD | KAF_HOLY | KAF_SHADOW))) ||
+                 (!(A.fx & ~KAF_SHIELD) && A.path == KAP_BOLT);
     uint32_t fr = A.frame / (flame ? 2 : 3);
     int pulse = 7 + (int)((A.frame >> 2) & 3);
     for (int x = ia; x < ib; x++) {

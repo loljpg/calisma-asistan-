@@ -596,10 +596,13 @@ def fist():
     return s
 
 
-GHOUL = ghoul_frames()
-SPRITES = [goblin(0), goblin(1), orc(0), orc(1), orc_shield(), bat(0), bat(1),
-           knight(0), knight(1), knight(2), sconce(), flame(0), flame(1), flame(2), arrow(), heart(1), heart(0)] + GHOUL + \
-          [sword(2, "sword0"), sword(3, "sword1"), sword(5, "sword2"), forearm(), sleeve(), fist()]
+def all_sprites():  # dış görseller (kilic_assets) gerekir; kilic_art2.py yalnız yardımcıları alır
+    return [goblin(0), goblin(1), orc(0), orc(1), orc_shield(), bat(0), bat(1),
+            knight(0), knight(1), knight(2), sconce(), flame(0), flame(1), flame(2), arrow(), heart(1), heart(0)] + \
+        ghoul_frames() + [sword(2, "sword0"), sword(3, "sword1"), sword(5, "sword2"), forearm(), sleeve(), fist()]
+
+
+SPRITES = []
 
 
 def pack(s):
@@ -662,6 +665,7 @@ if __name__ == "__main__":
     ap.add_argument("--png")
     ap.add_argument("--out", default=OUT)
     a = ap.parse_args()
+    SPRITES[:] = all_sprites()
     if a.png:
         sheet(a.png)
     else:

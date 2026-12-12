@@ -1,5 +1,5 @@
 // Oyun dengesi: farklı tepki süresi ve hata oranındaki botlar kaçıncı dalgaya varıyor (bilgisayarda)
-//   g++ -O2 game_bot.cpp -o /tmp/bot && /tmp/bot 600 15
+//   g++ -O2 game_bot.cpp -o /tmp/bot && /tmp/bot 600 15 [40 oyun] [zorluk 0-2]
 #include <cstdio>
 #include <cstdlib>
 #include <random>
@@ -8,12 +8,14 @@ static std::mt19937 rng;
 static uint32_t R(uint32_t n) { return n ? rng() % n : 0; }
 int main(int argc, char** argv) {
   int react = argc > 1 ? atoi(argv[1]) : 250, errPct = argc > 2 ? atoi(argv[2]) : 5, games = argc > 3 ? atoi(argv[3]) : 40;
+  int diff = argc > 4 ? atoi(argv[4]) : KDF_NORMAL;
   long sumWave = 0, sumScore = 0, sumMs = 0;
   int maxWave = 0, hist[8] = {0};
   for (int gi = 0; gi < games; gi++) {
     rng.seed(gi + 1);
     KlGame G;
     G.rand = R;
+    G.diff = (uint8_t)diff;
     G.start();
     uint32_t swingReadyAt = 0, seenSince = 0;
     int lastTarget = -1;
@@ -21,6 +23,14 @@ int main(int argc, char** argv) {
       G.update(16);
       if (G.phase == KP_CARDS) {
         G.pick(G.offerId, R(3));
+        continue;
+      }
+      if (G.phase == KP_SHOP) {  // demirci: önce zırh, sonra alev yolu, sarsıntı, halka; iksir
+        static uint8_t seq = 0;
+        static const uint8_t ORD[] = {KSH_POTION, KSH_ARMOR, KSH_FIRE, KSH_SLAM, KSH_RING};
+        for (int k = 0; k < 20; k++)
+          for (uint8_t it : ORD) G.buy(G.offerId, ++seq, it);
+        G.shopDone(G.offerId);
         continue;
       }
       if (G.phase != KP_PLAY) continue;

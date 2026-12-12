@@ -4,6 +4,7 @@
 #include <random>
 #include <vector>
 #include <cmath>
+static float SIM_DT = 5;  // örnek aralığı (ms): telefon ~200 örnek/sn yollar
 struct M3 { float m[3][3]; };
 static M3 mmul(const M3& a, const M3& b) { M3 r{}; for (int i=0;i<3;i++) for(int j=0;j<3;j++){ float s=0; for(int k=0;k<3;k++) s+=a.m[i][k]*b.m[k][j]; r.m[i][j]=s;} return r; }
 static M3 mT(const M3& a) { M3 r; for(int i=0;i<3;i++) for(int j=0;j<3;j++) r.m[i][j]=a.m[j][i]; return r; }
@@ -19,6 +20,7 @@ struct Phone {
   KlVec bias{0.02f,-0.015f,0.01f};
   float noise = 0.05f;
   uint32_t t = 1000;
+  double tf = 1000;
   std::vector<std::pair<uint32_t,std::pair<KlVec,KlVec>>> out;  // t, (w, a)
   float U(float a, float b) { return std::uniform_real_distribution<float>(a,b)(rng); }
   float N(float s) { return std::normal_distribution<float>(0,s)(rng); }
@@ -44,10 +46,10 @@ struct Phone {
   void step(KlVec wWorld, float dtms, KlVec lin = {0,0,0}) {
     float dt = dtms/1000.0f; float ang = klLen(wWorld)*dt;
     if (ang > 1e-6f) R = mmul(rotAxis(wWorld, ang), R);
-    t += (uint32_t)dtms;
+    tf += dtms; t = (uint32_t)tf;
     emit(wWorld, lin);
   }
-  void hold(int ms, float tremor = 0.08f) { for (int i=0;i<ms/10;i++) step(KlVec{N(tremor),N(tremor),N(tremor)}, 10); }
+  void hold(int ms, float tremor = 0.08f) { for (int i=0;i<ms/SIM_DT;i++) step(KlVec{N(tremor),N(tremor),N(tremor)}, SIM_DT); }
   // Savurma: dünyada eksen (yön), tepe hız P, süre D ms. Yön sapması ve burulma
   static KlVec axisFor(int d) {
     switch(d){
@@ -58,19 +60,19 @@ struct Phone {
     } }
   // Daire: ucun hız yönü ekranda (sağ, yukarı) bir tur döner; saat yönünde açı azalır
   void circle(bool cw, float P, float D) {
-    int n = (int)(D/10); float ph0 = U(0, 6.28f);
+    int n = (int)(D/SIM_DT); float ph0 = U(0, 6.28f);
     for (int i=0;i<n;i++){ float s = sinf((float)M_PI*(i+0.5f)/n); s = 0.35f + 0.65f*s;
       float ph = ph0 + (cw ? -1 : 1) * 2*(float)M_PI*(i+0.5f)/n;
-      KlVec w{-P*s*sinf(ph), P*s*cosf(ph), 0}; step(w, 10, KlVec{N(0.2f), N(0.2f), N(0.2f)}); }
+      KlVec w{-P*s*sinf(ph), P*s*cosf(ph), 0}; step(w, SIM_DT, KlVec{N(0.2f), N(0.2f), N(0.2f)}); }
   }
   void swing(int d, float P, float D, float jitter, float twist) {
     KlVec ax = axisFor(d);
     KlVec j{U(-1,1),U(-1,1),U(-1,1)}; j = klNorm(j);
     KlVec axj = klNorm(KlVec{ax.x+j.x*jitter, ax.y+j.y*jitter, ax.z+j.z*jitter});
     float tw = U(-twist, twist);
-    int n = (int)(D/10);
+    int n = (int)(D/SIM_DT);
     for (int i=0;i<n;i++) { float s = sinf((float)M_PI*(i+0.5f)/n); KlVec w{axj.x*P*s, axj.y*P*s, axj.z*P*s + tw*s};
-      step(w, 10, KlVec{N(0.3f)*s, N(0.3f)*s, N(0.3f)*s}); }
+      step(w, SIM_DT, KlVec{N(0.3f)*s, N(0.3f)*s, N(0.3f)*s}); }
   }
   // Geri dönüş: hazır duruşa doğru yavaş dönüş
   void recoil(float fracP, float D) {
@@ -79,15 +81,15 @@ struct Phone {
     float tr = Rd.m[0][0]+Rd.m[1][1]+Rd.m[2][2]; float ang = acosf(fmaxf(-1,fminf(1,(tr-1)/2)));
     if (ang < 1e-3f) return;
     KlVec ax{Rd.m[2][1]-Rd.m[1][2], Rd.m[0][2]-Rd.m[2][0], Rd.m[1][0]-Rd.m[0][1]}; ax = klNorm(ax);
-    int n = (int)(D/10); float P = ang / (D/1000.0f) * (float)M_PI/2;  // yarım sinüs: toplam ang
+    int n = (int)(D/SIM_DT); float P = ang / (D/1000.0f) * (float)M_PI/2;  // yarım sinüs: toplam ang
     (void)fracP;
-    for (int i=0;i<n;i++) { float s = sinf((float)M_PI*(i+0.5f)/n); step(KlVec{ax.x*P*s, ax.y*P*s, ax.z*P*s}, 10); }
+    for (int i=0;i<n;i++) { float s = sinf((float)M_PI*(i+0.5f)/n); step(KlVec{ax.x*P*s, ax.y*P*s, ax.z*P*s}, SIM_DT); }
   }
   void toShield(float D=400) {  // dikey: uç yukarı: +X etrafında ~75°
-    int n=(int)(D/10); float ang = 1.3f; float P = ang/(D/1000.0f)*(float)M_PI/2;
-    for (int i=0;i<n;i++){ float s=sinf((float)M_PI*(i+0.5f)/n); step(KlVec{P*s,0,0},10);} }
-  void fromShield(float D=400) { int n=(int)(D/10); float ang=1.3f; float P=ang/(D/1000.0f)*(float)M_PI/2;
-    for (int i=0;i<n;i++){ float s=sinf((float)M_PI*(i+0.5f)/n); step(KlVec{-P*s,0,0},10);} }
+    int n=(int)(D/SIM_DT); float ang = 1.3f; float P = ang/(D/1000.0f)*(float)M_PI/2;
+    for (int i=0;i<n;i++){ float s=sinf((float)M_PI*(i+0.5f)/n); step(KlVec{P*s,0,0},SIM_DT);} }
+  void fromShield(float D=400) { int n=(int)(D/SIM_DT); float ang=1.3f; float P=ang/(D/1000.0f)*(float)M_PI/2;
+    for (int i=0;i<n;i++){ float s=sinf((float)M_PI*(i+0.5f)/n); step(KlVec{-P*s,0,0},SIM_DT);} }
   // Kılıcın ucu dünyada, oyuncu çerçevesinde (x sağ, y yukarı, z ileri): KlMotion::blade() ile karşılaştırılır
   KlVec tip() const { KlVec v = mv(R, mv(mT(grip), KlVec{0,1,0})); return KlVec{v.x, v.y, -v.z}; }
 };
