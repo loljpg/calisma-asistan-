@@ -54,7 +54,7 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Hava** | Şimdi, 24 saatlik grafik, 7 günlük tahmin, şehir arama (Open-Meteo) |
 | **Piyasa** | Döviz, altın (gram, ons, gümüş), borsa endeksleri (BIST 100/30, S&P 500, Nasdaq, DAX), kripto (BTC, ETH, SOL), TEFAS fonları (takip ettiklerin ve son 1 ay / 1 yılın en iyileri): fiyat, günlük değişim, gün içi eğri. Wi-Fi'den; geçit Vercel'de (`gateway/piyasa`). Ayrıntılar: [docs/piyasa.md](../docs/piyasa.md) |
 | **Yapılacaklar** | Basit yapılacaklar listesi |
-| **Oyunlar** | Smaç (sapanla potadan potaya: geri çek, bırak; Mükemmel ve Bant bonusları, kayan potalar), Blok Patlat, Yılan, 2048, Mayın Tarlası, Sudoku, Satranç (tam ekran tahta, sürükle-bırak; Kolay, Orta, Zor, İmkansız; ipucu, değerlendirme çubuğu, hamle hamle analiz); Kart oyunları: 21 (blackjack, sanal çip; ikiye katlama), Pişti (DAXEN'e karşı, 101'e kadar; DAXEN gördüğü kartları sayar), Klondike (dokun-taşı, geri al, Bitir) |
+| **Oyunlar** | Gölge Kılıcı (telefonu kılıç gibi savur: ayrı Gölge Kılıcı uygulaması, aynı Wi-Fi'den UDP; iskelet, goblin, kalkanlı ork, yarasa sürüsü, her 5 dalgada şövalye; 3 kalp, x2/x3/x5 kombo, dalga aralarında telefonda kart seçimi; telefonsuz ekranla da oynanır; rekor ana ekranda), Smaç (sapanla potadan potaya: geri çek, bırak; Mükemmel ve Bant bonusları, kayan potalar), Blok Patlat, Yılan, 2048, Mayın Tarlası, Sudoku, Satranç (tam ekran tahta, sürükle-bırak; Kolay, Orta, Zor, İmkansız; ipucu, değerlendirme çubuğu, hamle hamle analiz); Kart oyunları: 21 (blackjack, sanal çip; ikiye katlama), Pişti (DAXEN'e karşı, 101'e kadar; DAXEN gördüğü kartları sayar), Klondike (dokun-taşı, geri al, Bitir) |
 | **Fotoğraflar** | SD'deki JPEG ve BMP resimleri (`/daxen/foto`, `/DCIM`, `/Resimler`, `/Pictures`) |
 | **Okuyucu** | Metin kitapları, kaldığı sayfayı hatırlar (`/daxen/kitaplar`) |
 | **Çizim** | Vektör çizim: kalem (titreme sabitleyicili), çizgi, dikdörtgen, elips (boş/dolu), yazı, silgi, damlalık; 20 renk, 1-20 px; geri al/yinele; ayna, kılavuz (şekiller ızgaraya yaslanır), kağıt rengi; resim olarak kaydetme (`/daxen/foto/*.bmp`); küçük resimli liste (`/daxen/cizim`) |
@@ -91,6 +91,7 @@ hesap yaparken saat, dokunma ve alarmlar donmaz.
 | web | görev, çekirdek 1 | — | Aktarım ve hesap sayfası sunucusu, yalnızca o ekran açıkken (üstünde başka ekran açık kalırsa 10 dk istek gelmeyince kapanır) |
 | ağ-araç | görev, çekirdek 1 | — | Terminal ağ araçları (ping, dns, tcp, traceroute, test), iş bitince kapanır |
 | lua:… | görev, çekirdek 1 | — | Açık (ya da arka plandaki) Lua uygulaması |
+| async_udp | sistem görevi | — | Gölge Kılıcı açıkken telefondan gelen UDP paketleri (yalnız halkaya yazar) |
 | satranç | görev, çekirdek 1 | — | Satranç motoru: DAXEN'in hamlesi, ipucu, analiz; İmkansız'da sen düşünürken de (tahmin) |
 
 Servisler çekirdek görevinde (öncelik 3) çalışır ve ekrana serbestçe çizer. Görevlerin kendi yığını

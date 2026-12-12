@@ -182,6 +182,7 @@ static void klSceneFrozen() {  // menü ve kalibrasyonda arkada boş koridor
   KG->partN = 0;
   klFrame(KC->g, true);
 }
+static void klMenuStatus();
 static void klMenuDraw() {
   klSceneFrozen();
   tft.fillRect(0, 0, SCR_W, KL_HUD, KL_HUDBG);
@@ -193,6 +194,16 @@ static void klMenuDraw() {
   text("Rekor", 26, 92, F_SM, C_TEXT3, grayn(0x0e), ML_DATUM);
   text(klFmt(best), 294, 92, F_SM, KL_GOLD, grayn(0x0e), MR_DATUM);
   bool linked = klLinked();
+  klMenuStatus();
+  button(24, 148, 272, 36, "Başla", linked ? B_PRIMARY : B_DISABLED, I_PLAY);
+  button(24, 192, 86, 34, "Kalibre", linked ? B_NORMAL : B_DISABLED);
+  button(117, 192, 86, 34, "Test", linked && KC->m.calOk() ? B_NORMAL : B_DISABLED);
+  button(210, 192, 86, 34, "Ekranla", B_NORMAL);
+  KC->hLink = linked;
+}
+static void klMenuStatus() {  // bağlantı satırı (menü açıkken iki saniyede bir tazelenir)
+  bool linked = klLinked();
+  tft.fillRect(20, 104, 280, 38, grayn(0x0e));
   String st, sub;
   uint16_t dot;
   if (!wifiConnected()) {
@@ -211,11 +222,6 @@ static void klMenuDraw() {
   tft.fillCircle(30, 115, 4, dot);
   text(st, 40, 115, F_SM, C_TEXT, grayn(0x0e), ML_DATUM);
   text(fit(sub, F_XS, 268), 26, 133, F_XS, C_TEXT3, grayn(0x0e), ML_DATUM);
-  button(24, 148, 272, 36, "Başla", linked ? B_PRIMARY : B_DISABLED, I_PLAY);
-  button(24, 192, 86, 34, "Kalibre", linked ? B_NORMAL : B_DISABLED);
-  button(117, 192, 86, 34, "Test", linked && KC->m.calOk() ? B_NORMAL : B_DISABLED);
-  button(210, 192, 86, 34, "Ekranla", B_NORMAL);
-  KC->hLink = linked;
 }
 
 static const char* klCalTitle(uint8_t st) {
@@ -772,9 +778,11 @@ static void gkTick() {
   }
   switch (KC->scr) {
     case KW_MENU:
-      if (klLinked() != KC->hLink || (KLL && now - KC->lastHud > 2000 && klLinked())) {
+      if (!KLL && wifiConnected() && now - KC->lastHud > 2000) klNetOpen();  // Wi-Fi sonradan bağlandı
+      if (klLinked() != KC->hLink) klMenuDraw();  // düğmeler de değişir
+      else if (now - KC->lastHud > 2000) {
         KC->lastHud = now;
-        klMenuDraw();
+        klMenuStatus();
       }
       break;
     case KW_CAL:
