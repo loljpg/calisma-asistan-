@@ -39,6 +39,11 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Kullanıcı bittiğinde doğrudan yayınlanmasını istedi ("Bitince direkt yayınla").
   - **Yayınlandı:** main = 215c5b3 → fw-v125 (CYD) ve kilic-v5 (APK). En son sürüm işareti v12'de kaldı.
     Flaş %85,3, durağan RAM değişmedi (65 472 B).
+  - fw-123 bu güncellemeyi indirirken 3 kez "görev bekçisi" ile yeniden başladı (çökme: görev net, PC IRAM).
+    Sebep: indirme döngüsü hiç beklemiyor, çekirdek 0'ın boşta görevi 5 sn çalışamıyor. Düzeltme 82d1678
+    (her 4 KB'ta vTaskDelay(1): güncelleme, müzik oturumu, varlık paketi) → **fw-v127** (sürüm numarası CI
+    çalışma sayısı: dev çalışması 126'yı aldı). fw-123'ün kendi indiricisi düzelmediği için kullanıcıya SD kart
+    yolu (kök klasöre firmware-cyd_st7789.bin) önerildi. Kullanıcının kartı: cyd_st7789.
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
