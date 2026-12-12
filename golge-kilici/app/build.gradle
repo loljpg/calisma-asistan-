@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Sürüm: CI'daki çalıştırma numarası (-Pvcode=N); yerelde 1
+def vcode = (project.findProperty('vcode') ?: '1').toString().toInteger()
+
+android {
+    namespace 'tr.daxen.golgekilici'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'tr.daxen.golgekilici'
+        minSdk 26
+        targetSdk 35
+        versionCode vcode
+        versionName "1.${vcode}"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}
