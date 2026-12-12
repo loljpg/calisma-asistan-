@@ -3,7 +3,7 @@
 // main.cpp'den sırayla eklenir (tek çeviri birimi); kendinden önceki dosyalardaki tanımları kullanır.
 
 // ============================================================================
-// BOOT tuşu: kısa basış ekranı kapatır / açar, 2 sn Ayarlar, 6 sn Wi-Fi ayarı
+// BOOT tuşu: kısa basış ekranı kapatır / açar (ekrana çift dokunuş da açar: os/home.h), 2 sn Ayarlar, 6 sn Wi-Fi ayarı
 // ============================================================================
 static void handleBoot() {
   static bool down = false;

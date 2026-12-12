@@ -151,7 +151,8 @@ USB-C → USB-A OTG çevirici takıp normal kablo bağla. Powerbank'te de USB-A 
    *Tarayıcıdan gir*'e basıp telefonda ekrandaki adresi açabilirsin.
 
 **BOOT tuşu:** kısa bas → ekranı kapat / aç (yalnızca görüntü: kulaklık, müzik, odak sesi, sayaç ve
-alarm sürer; ekrana dokunmak da açar, açan dokunuş hiçbir şeye basmaz; alarm çalınca kendiliğinden açılır),
+alarm sürer; ekrana çift dokunmak da açar (tek dokunuş açmaz, istemeden uyanmasın), açan dokunuşlar hiçbir şeye
+basmaz; alarm çalınca kendiliğinden açılır),
 2 saniye → Ayarlar, 6 saniye → Wi-Fi ayarları. Ana ekrana sol üstteki ‹ ya da soldan kaydırarak dönülür.
 
 **Açılışta BOOT** (logo ekranındaki 2 saniye): kısa bas → dokunmatik ayarı, 3 saniye basılı tut →

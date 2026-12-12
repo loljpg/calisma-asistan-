@@ -103,6 +103,10 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
     "l32r: literal target out of range"; platformio.ini [daxen] build_src_flags = -mtext-section-literals ile düzeldi.
     Bu oturumda pio yerelde çalışmıyor (platformio kayıt sunucusu ağda kapalı); derlemeyi CI'da dene.
   - Bot (600 ms/%15): Kolay 10,1, Normal 6,6, Kâbus 4,2. dalga (3. turda Normal 9,4).
+- **Ekranı uyandırma (12.12.2026, kullanıcı isteği, dev'de):** BOOT ile kapatılan ekran artık tek dokunuşla değil
+  **çift dokunuşla** açılır (iki dokunuşun başları arası ≤ 500 ms; os/home.h shellTouch). Kapalıyken her dokunuş
+  yutulur, hiçbir şeye basmaz. BOOT kısa basış yine açar/kapatır; alarm kendiliğinden açar. Test güncellendi,
+  935 + 317 denetim geçti. README'deki BOOT tarifi de düzeltildi.
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).

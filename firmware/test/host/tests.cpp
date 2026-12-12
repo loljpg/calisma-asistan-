@@ -1868,16 +1868,26 @@ static void testDesk() {
   ov = Overlay();
   homeShow();
 
-  group("BOOT: ekranı kapatma (ses ve Bluetooth sürer)");
+  group("BOOT: ekranı kapatma (ses ve Bluetooth sürer), çift dokunuşla açma");
   openApp(AID_CALC);
   sysScreenOff();
   CHECK(scrOff && tft.lastCmd == 0x28);
-  tap(10, 10);  // kapalıyken dokunuş: yalnızca açar, geri düğmesine basmaz
+  tap(10, 10);  // kapalıyken tek dokunuş: açmaz (istemeden uyanmasın), geri düğmesine de basmaz
+  CHECK(scrOff && curApp == &APP_CALC);
+  g_ms += 1000;
+  tap(10, 10);  // geç gelen ikinci dokunuş yeni bir ilk dokunuş sayılır
+  CHECK(scrOff && curApp == &APP_CALC);
+  g_ms += 1000;
+  tap(10, 10);
+  tap(10, 10);  // çift dokunuş: yalnızca açar
   CHECK(!scrOff && tft.lastCmd == 0x29 && curApp == &APP_CALC);
   tap(10, 10);  // açıkken: geri
   CHECK(curApp != &APP_CALC);
   sysScreenOff();
-  drag(160, 10, 160, 150);  // kapalıyken kaydırma da menü açmaz
+  drag(160, 10, 160, 150);  // kapalıyken kaydırma menü açmaz, ekranı da açmaz
+  CHECK(scrOff && ov.kind == OV_NONE);
+  g_ms += 1000;
+  tap(160, 150), tap(160, 150);
   CHECK(!scrOff && ov.kind == OV_NONE);
   homeShow();
 }

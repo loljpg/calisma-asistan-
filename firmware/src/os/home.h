@@ -451,10 +451,18 @@ static void shellTouch(bool t, int x, int y) {
     gs.lastSeen = ms;
     lastInteract = ms;
   }
-  static bool offSwallow = false;  // kapalı ekrana dokunuş yalnızca açar: parmak kalkana kadar yutulur
-  if (t && scrOff) {
-    sysScreenOn();
+  // Kapalı ekran (BOOT ile uyutuldu) çift dokunuşla açılır: tek dokunuş cepte ya da elde istemeden açmasın.
+  // Kapalıyken her dokunuş parmak kalkana dek yutulur; iki dokunuşun başları arası en çok 500 ms.
+  static bool offSwallow = false;
+  static uint32_t offTapAt = 0;
+  if (t && scrOff && !offSwallow) {
     offSwallow = true;
+    if (offTapAt && ms - offTapAt < 500) {
+      offTapAt = 0;
+      sysScreenOn();
+    } else {
+      offTapAt = ms ? ms : 1;
+    }
   }
   if (offSwallow) {
     if (!t && ms - gs.lastSeen > 40) offSwallow = false;
