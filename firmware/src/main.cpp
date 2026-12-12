@@ -25,6 +25,7 @@
 #include <Wire.h>  // DS3231 pilli saat (sys/rtc.h); kitaplık bulucu için burada da
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include <esp_task_wdt.h>
 #include <esp_wifi.h>
 #include <WebServer.h>
 #include <lwip/sockets.h>
@@ -174,6 +175,12 @@ static void svcLight();
 
 void setup() {
   diagBoot();
+  // Görev bekçisi 5 sn → 30 sn. GitHub'ın sertifika zinciri ECC (Sectigo E36 → E46 → USERTrust ECC,
+  // P-384): ağ görevi (çekirdek 0, öncelik 1) şifreli bağlantıyı kurarken imzaları ~4-6 sn hiç beklemeden
+  // doğruluyor, o sırada çekirdek 0'ın boşta görevi çalışamıyor; 5 sn'yi geçince bekçi kartı yeniden
+  // başlatıyordu (12.12.2026 günlüğü: güncelleme denetiminde ve indirmede "görev bekçisi", hep aynı PC,
+  // görev net; Wi-Fi geç bağlanıp denetim atlandığında hiç çökmedi). Gerçek kilitlenmeyi yine yakalar.
+  esp_task_wdt_init(30, true);
   // SPEAK soketindeki yükseltecin girişi boşta kalıp vızıldamasın (ses çıkışı yok). fw-v40 ve
   // öncesi yeniden başlarken bu pini sıfırda kilitliyordu; kilit burada çözülür.
   gpio_hold_dis((gpio_num_t)PIN_SPK);

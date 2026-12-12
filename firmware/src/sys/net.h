@@ -721,9 +721,8 @@ static bool checkOta(bool manual) {
   dl.setCACertBundle(OTA_ROOTS);
   httpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
   httpUpdate.rebootOnUpdate(false);
-  // Her 4 KB'lık yazımdan sonra (Update bu geri çağrıyı çağırır) bir tık beklenir: hızlı bağlantıda indirme
-  // döngüsü hiç beklemeden dönüyor, çekirdek 0'ın boşta görevi 5 sn çalışamayınca görev bekçisi kartı
-  // yeniden başlatıyordu (fw-123 → fw-125 güncellemesi: "görev bekçisi", çökme kaydı görev net).
+  // Her 4 KB'lık yazımdan sonra (Update bu geri çağrıyı çağırır) bir tık beklenir: çekirdek 0'ın boşta
+  // görevi uzun indirmede de çalışsın (görev bekçisi; asıl sebep şifreli bağlantı kurulumuydu: main.cpp setup).
   httpUpdate.onProgress([](int cur, int total) {
     if (total > 0) otaProgress = (int)((long long)cur * 100 / total);
     if (otaInSetup) uiOtaProgress();
