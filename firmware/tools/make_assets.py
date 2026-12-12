@@ -7,7 +7,7 @@ Yalnızca Python'un kendi kitaplığını kullanır (CI'da ek kurulum yok).
   python3 tools/make_assets.py --check       src/core/varlik.h kaynaklarla aynı mı (CI)
 
 Kaynaklar: assets/fonts/*.vlw (tools/make_fonts.py), assets/logo/*.bin (tools/make_logo.py),
-lua/ (örnek uygulamalar, rehber, gizli özellikler).
+assets/oui/oui.bin (tools/make_oui.py, Ağ Radarı'nın üretici tablosu), lua/ (örnek uygulamalar, rehber, gizli özellikler).
 
 Paket: "DXV1" | u32 sürüm (= CRC32, 8. bayttan sona) | u32 öğe sayısı |
        öğeler: ad[24] (NUL ile dolu) u32 başlangıç u32 uzunluk | veriler. Hepsi küçük uçlu.
@@ -87,6 +87,8 @@ def entries():
         ents.append(("f/" + f[2:].lower(), vlw_to_dxf(open(os.path.join(ROOT, "assets", "fonts", f + ".vlw"), "rb").read())))
     ents.append(("logo/l", open(os.path.join(ROOT, "assets", "logo", "LOGO_L.bin"), "rb").read()))
     ents.append(("logo/s", open(os.path.join(ROOT, "assets", "logo", "LOGO_S.bin"), "rb").read()))
+    # Ağ Radarı'nın üretici tablosu (tools/make_oui.py)
+    ents.append(("oui", open(os.path.join(ROOT, "assets", "oui", "oui.bin"), "rb").read()))
     for name, rel in LUA:
         ents.append((name, open(os.path.join(ROOT, "lua", rel), "rb").read()))
     # Mağaza (apps/store.h): lua/magaza/ içindeki bütün uygulamalar, ada göre sıralı

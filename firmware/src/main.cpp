@@ -65,6 +65,8 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/web.h"
 #include "sys/netdiag.h"
 #include "sys/power.h"
+#include "sys/sentry.h"  // Oda Nöbetçisi: CSI, ping, ışık (power.h'den sonra: ekran parlaklığını okur)
+#include "sys/radar.h"   // Ağ Radarı: ARP taraması, ad sorguları
 #include "sys/services.h"
 #include "sys/session.h"  // oturumlar: Müzik oturumunun yazılımını hazırlar ve açar
 
@@ -332,6 +334,8 @@ void setup() {
   kService("veri", 50, svcData);
   kService("saat", 200, svcClock);
   kService("ışık", 50, svcLight);
+  kService("nöbetçi", 40, nbSvc);
+  kService("radar", 50, agSvc);
   kAdopt("ağ", netH, 1, 0, NET_STACK, "çoğunlukla ağı bekler");
   diagAdoptSystemTasks();  // Wi-Fi ve TCP/IP görevleri Görevler'de görünsün (sys/diag.h)
 }

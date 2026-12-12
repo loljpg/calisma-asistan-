@@ -146,3 +146,11 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Dört Taş açılış kitabı ortadan başlayarak baştan üretilmeli (`tools/c4_book.cpp`, iki süreç ~40 dk).
   - Mat Bulmacası verisi (`tools/chess_puzzles.cpp`) ve ekranı yok.
   - Bu dal dev'in gerisinde: birleştirirken `games.h` çakışır (Gölge Kılıcı da 10 döşemelik düzeni kullanıyor).
+
+## Oda Nöbetçisi ve Ağ Radarı (dev/oda-nobetcisi)
+- Kullanıcı istedi ve "çıkınca direkt yayınla" dedi; Gölge Kılıcı sürümünün üstüne, bir sonraki sürüm.
+- Kod: `core/sentrycalc.h`, `sys/sentry.h`, `apps/sentry.h`; `core/radarcalc.h`, `sys/radar.h`, `apps/radar.h`.
+  Üretici tablosu SD paketinde (`assets/oui/oui.bin`, `tools/make_oui.py`).
+- Ad önekleri: Nöbetçi `nb*`, Radar `ag*` (st* ve rd* Mağaza ve Okuyucu'da var). `unix` g++'ta makro; kullanma.
+- Kartta denenmedi: CSI'nin bu kartta ne kadar duyarlı olduğu, eşikler (`sentrycalc.h`), ARP/ping
+  sürelerinin büyük ağlarda tutarlılığı. Belgeler: docs/nobetci.md, docs/radar.md.

@@ -35,7 +35,7 @@ enum Icon : uint8_t {
   I_TILES, I_GRID, I_ROOK, I_BLOCKS, I_EYE, I_TEXT, I_PASTE, I_POWER, I_UPDATE,
   I_DISPLAY, I_LIST, I_STOPWATCH, I_ALARM, I_DICE, I_SPEAKER_OFF, I_PULSE, I_TERMINAL,
   I_LINE, I_RECT, I_OVAL, I_RECTF, I_OVALF, I_DROPPER, I_REDO, I_MIRROR, I_MORE, I_BALL,
-  I_INFINITY, I_HEART, I_STYLO, I_WAVE, I_SWORD, I_COUNT
+  I_INFINITY, I_HEART, I_STYLO, I_WAVE, I_SWORD, I_SENTRY, I_RADAR, I_COUNT
 };
 
 static const int8_t ICD_APPS[] = {R_ 8, 8, 13, 13, R_ 27, 8, 13, 13, R_ 8, 27, 13, 13, R_ 27, 27, 13, 13, E_};
@@ -158,6 +158,11 @@ static const int8_t ICD_WAVE[] = {P_ 9, 4, 18, 9, 13, 14, 18, 19, 23, 24, 18, 29
                                   P_ 9, 4, 30, 9, 25, 14, 30, 19, 35, 24, 30, 29, 25, 34, 30, 39, 35, 44, 30, E_};
 // Kılıç: çapraz bıçak, balçak, kabza, topuz
 static const int8_t ICD_SWORD[] = {P_ 4, 19, 25, 39, 5, 43, 9, 23, 29, L_ 12, 24, 26, 38, L_ 18, 32, 10, 40, D_ 8, 42, 3, E_};
+// Nöbetçi: kalkan, içinde hareket dalgası
+static const int8_t ICD_SENTRY[] = {Q_ 6, 24, 5, 39, 11, 38, 27, 24, 42, 10, 27, 9, 11,
+                                    P_ 6, 14, 25, 19, 25, 22, 18, 26, 31, 29, 25, 34, 25, E_};
+// Radar: iki halka, tarayan çizgi, iki nokta
+static const int8_t ICD_RADAR[] = {C_ 24, 24, 18, C_ 24, 24, 9, L_ 24, 24, 37, 11, D_ 31, 32, 2, D_ 14, 16, 2, D_ 24, 24, 2, E_};
 
 static const int8_t* const ICON_DEFS[I_COUNT] = {
     nullptr, ICD_APPS, ICD_SETTINGS, ICD_WIFI, ICD_WIFI_OFF, ICD_BT, ICD_SD, ICD_CHIP, ICD_CODE, ICD_NOTES, ICD_FOLDER,
@@ -168,7 +173,7 @@ static const int8_t* const ICON_DEFS[I_COUNT] = {
     ICD_LOCK, ICD_SEARCH, ICD_PHONE, ICD_FLAME, ICD_CHART, ICD_NOTE, ICD_GLOBE, ICD_FLAG, ICD_MINE, ICD_SNAKE,
     ICD_TILES, ICD_GRID, ICD_ROOK, ICD_BLOCKS, ICD_EYE, ICD_TEXT, ICD_PASTE, ICD_POWER, ICD_UPDATE,
     ICD_DISPLAY, ICD_LIST, ICD_STOPWATCH, ICD_ALARM, ICD_DICE, ICD_SPEAKER_OFF, ICD_PULSE, ICD_TERMINAL,
-    ICD_LINE, ICD_RECT, ICD_OVAL, ICD_RECTF, ICD_OVALF, ICD_DROPPER, ICD_REDO, ICD_MIRROR, ICD_MORE, ICD_BALL, ICD_INFINITY, ICD_HEART, ICD_STYLO, ICD_WAVE, ICD_SWORD,
+    ICD_LINE, ICD_RECT, ICD_OVAL, ICD_RECTF, ICD_OVALF, ICD_DROPPER, ICD_REDO, ICD_MIRROR, ICD_MORE, ICD_BALL, ICD_INFINITY, ICD_HEART, ICD_STYLO, ICD_WAVE, ICD_SWORD, ICD_SENTRY, ICD_RADAR,
 };
 
 #undef L_

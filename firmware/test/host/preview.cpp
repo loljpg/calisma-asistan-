@@ -634,6 +634,72 @@ int main(int argc, char** argv) {
     appExit();
     appExit();
   }
+  if (want("nobetci")) {  // Oda Nöbetçisi (apps/sentry.h): kurulu, öğrenmiş, iki hareket ve bir ışık olayı
+    g_st = Sentry();
+    uint32_t ut = 1765558800;  // 12 Ara 17:00
+    g_st.resume(ut);
+    uint32_t t = g_ms;
+    auto win = [&](float v, int n, uint32_t u) { for (int i = 0; i < n; i++, t += 250) g_st.window(v + (i % 4) * 0.0015f, SRC_CSI, t, u), g_st.light(48 + i % 2, t, u, false); };
+    win(0.02f, ST_LEARN_N, ut);
+    win(0.16f, 40, ut + 1260);
+    win(0.02f, 60, ut + 1290);
+    for (int i = 0; i < 8; i++, t += 250) g_st.light(85, t, ut + 2410, false);
+    win(0.21f, 70, ut + 3105);
+    win(0.02f, 140, ut + 3140);
+    g_ms = t;
+    openApp(AID_SENTRY);
+    shot("nb0-nobetci-ozet");
+    ov = Overlay();
+    shellRedraw(true);
+    shot("nb1-nobetci-kurulu");
+    tap(293, SCR_H - 20);
+    shot("nb2-nobetci-menu");
+    ov = Overlay();
+    nbList = true;
+    nbDraw(true);
+    shot("nb3-nobetci-olaylar");
+    nbList = false;
+    appExit();
+    g_st = Sentry();
+    openApp(AID_SENTRY);
+    for (int i = 0; i < 25; i++, g_ms += 250) g_st.window(0.02f, SRC_CSI, g_ms, 0);
+    nbDraw(true);
+    shot("nb4-nobetci-ogreniyor");
+    appExit();
+    g_st = Sentry();
+  }
+  if (want("radar")) {  // Ağ Radarı (apps/radar.h): örnek ev ağı
+    ndConsented = false;
+    g_rd.clear();
+    g_rdLast = 0;
+    openApp(AID_RADAR);
+    shot("r0-radar-bos");
+    agStart();
+    shot("r1-radar-izin");
+    ov = Overlay();
+    ndConsented = true;
+    agStart();
+    g_rdProg = 55;
+    agDraw(false);
+    shot("r2-radar-taraniyor");
+    g_rdProg = -1;
+    agDraw(true);
+    shot("r3-radar");
+    agSel = 2;
+    agDraw(false);
+    shot("r4-radar-secili");
+    agTab = 1;
+    agSel = -1;
+    agDraw(true);
+    shot("r5-radar-liste");
+    agSel = 4;
+    agDetail = true;
+    agDraw(true);
+    shot("r6-radar-ayrinti");
+    agDetail = false;
+    agTab = 0;
+    appExit();
+  }
   if (want("s6")) {
     // Çekirdek süreç tablosu (önizlemede kesme yok: istatistikler örnek)
     auto nop = []() {};

@@ -125,10 +125,16 @@ static void updateLeds() {
   }
   if (otaProgress >= 0) setLed(0, 0, blinkFast ? 60 : 0);
   else if (ledQuiet) setLed(0, 0, 0);
+#ifndef DX_MUSIC
+  else if (nbLedMode() == 1) setLed(blinkFast ? 255 : 0, 0, 0);  // Oda Nöbetçisi: hareket var
+#endif
   else if (pomoBreak) setLed(0, 0, blinkSlow ? 50 : 0);
   else if (swRunning) setLed(0, 35, 0);
   else if (upcomingSoon) setLed(0, 0, blinkSlow ? 40 : 0);
   else if (!ok && hasCreds() && ms > 90000 && !DX_SEL(true, false)) setLed(25, 0, 0);  // müzik oturumunda bulut yok
+#ifndef DX_MUSIC
+  else if (nbLedMode() == 2) setLed((ms / 1400) % 2 ? 60 : 0, 0, 0);  // Oda Nöbetçisi: görülmemiş olay
+#endif
   else setLed(0, 0, 0);
 }
 
