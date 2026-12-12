@@ -51,7 +51,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
     çalışamıyor. Düzeltme abc37a8: setup başında esp_task_wdt_init(30, true) → **fw-v129** (main = abc37a8).
     Kullanıcı SD karttan kurdu: fw-129 Wi-Fi'li açıldı, 1 dk 51 sn sonra hâlâ fw-129 (sağlam işaretlendi),
     çökme kaydı yok (12.12.2026 17:52). Gölge Kılıcı v2 ve müzik oturumu indirmesi kartta henüz denenmedi.
-- **Üçüncü tur (12.12.2026, dev/daxen'de, YAYINLANMADI; kullanıcı "yayınla" demeden main'e itme).**
+- **Üçüncü tur (12.12.2026). Yayınlandı (kullanıcı "yayınla" dedi): main = 93178ec → fw-v131 (CYD) ve kilic-v7
+  (APK). En son sürüm işareti v12'de kaldı. Bundan sonrası için de: "yayınla" demeden main'e itme.**
   Kullanıcı v2'yi denedi: oynanış ve zorluk iyi; sağ/sol ters, kol ve kılıç fazla geometrik, vurma mesafesi
   kestirilemiyor, goblin dışındaki düşmanlar kağıt gibi; şövalyeye sinematik, sarsıntı ve güçlü titreşim istedi.
   - Sağ/sol ters: yapay telefon sol elliydi, yanlış çerçeveyi doğruluyordu. Çerçeve r = yukarı − aşağı, f = u × r;
@@ -87,7 +88,7 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   seçici ve sandık ekranı; kullanıcının seçtiği dosyaların çalması.
 
 ## Sıradaki adımlar
-1. Üçüncü turu kullanıcı denesin; "yayınla" derse main'e it (fw-vN ve kilic-vN).
+1. Üçüncü turu (fw-v131, kilic-v7) kullanıcı denesin; geri bildirime göre ayarla.
 2. Deneme geri bildirimine göre ayarla:
    - kolun görünüşü ve yayları (`kl_arm.h`: el konumu, K/C, kılıç boyu)
    - çapraz hoşgörüsü (`kl_game.h` lenient, cos ≥ 0,72) ve daire eşiği (`kl_motion.h` 1,6 tur)
