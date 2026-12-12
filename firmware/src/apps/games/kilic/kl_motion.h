@@ -63,7 +63,7 @@ struct KlQuat {
 };
 
 struct KlCal {
-  uint8_t magic;  // 0xC6: geçerli (0xC5: eski 4 yönlü kalibrasyon, yeniden yapılmalı)
+  uint8_t magic;  // 0xC7: geçerli (0xC6: çerçevesi çevrilir; 0xC5: eski 4 yönlü, yeniden yapılmalı)
   KlVec bias;     // jiroskop sapması
   KlVec gReady;   // hazır duruşta yukarı yönü (ivmeölçer, birim)
   KlVec gShield;  // kalkan duruşunda
@@ -71,7 +71,7 @@ struct KlCal {
   KlVec r, u, f;  // oyuncu çerçevesi (cihaz çerçevesinde): sağ, yukarı, ileri (kılıç)
   int8_t cwSign;  // daire açısının işareti saat yönünde
 };
-static const uint8_t KL_CAL_MAGIC = 0xC6;
+static const uint8_t KL_CAL_MAGIC = 0xC7;  // 0xC6: sağ-sol aynalı çerçeve (migrateCal çevirir)
 
 enum KlMotEv : uint8_t { KM_NONE, KM_SWING, KM_SHIELD_ON, KM_SHIELD_OFF, KM_CAL_STEP, KM_CAL_RETRY, KM_CIRCLE };
 struct KlMotEvent {
@@ -232,7 +232,7 @@ struct KlMotion {
     if (recenter && !calibrating && wMag < 1.2f && calOk()) {  // sakinken yatay sapma yavaşça sıfıra
       KlVec b = blade();
       float yaw = atan2f(b.x, b.z);
-      if (fabsf(b.y) < 0.9f) q.preRotate(cal.u, -yaw * fminf(1.0f, 0.6f * dt));
+      if (fabsf(b.y) < 0.9f) q.preRotate(cal.u, yaw * fminf(1.0f, 0.6f * dt));  // yukarı etrafında artı: uç sola
     }
   }
 
@@ -287,7 +287,7 @@ struct KlMotion {
 
   // Kılıç ucunun ekrandaki hız yönü (oyuncu çerçevesinde; dairede bir tur döner). w: hazır duruş çerçevesinde
   float tipAngle(const KlVec& w, float& speed) const {
-    float vx = klDot(w, cal.u), vy = -klDot(w, cal.r);  // uç sağa (yaw), uç yukarı (-pitch)
+    float vx = -klDot(w, cal.u), vy = klDot(w, cal.r);  // ucun hızı = w × ileri: sağa (-yaw), yukarı (+pitch)
     speed = sqrtf(vx * vx + vy * vy);
     return atan2f(vy, vx);
   }
@@ -352,15 +352,25 @@ struct KlMotion {
   }
 
   // ---- Kalibrasyon ----
-  // Oyuncu çerçevesi: yukarı = hazır duruşta ivmeölçer; sağ = aşağı ve yukarı savurmaların dönüş ekseni
-  // (yukarıya dik); ileri = sağ × yukarı.
+  // Oyuncu çerçevesi: yukarı = hazır duruşta ivmeölçer; sağ = yukarı savurmanın dönüş ekseni (aşağınınkinin
+  // tersi, yukarıya dik); ileri = yukarı × sağ. Telefonun jiroskobu sağ el kuralıyla döner: sağ eksen etrafında
+  // artı dönüş ucu kaldırır. (fw-125..129'da sağ ters alınmıştı: ekrandaki kılıç sağ-sol aynalı dönüyordu;
+  // yapay telefon da aynı yanlışla sol elli bir dünyadaydı.)
   void makeFrame() {
     KlVec u = klNorm(cal.gReady);
-    KlVec r = klSub(cal.tpl[KD_DOWN], cal.tpl[KD_UP]);
+    KlVec r = klSub(cal.tpl[KD_UP], cal.tpl[KD_DOWN]);
     r = klNorm(klSub(r, klScale(u, klDot(r, u))));
     cal.u = u;
     cal.r = r;
-    cal.f = klNorm(klCross(r, u));
+    cal.f = klNorm(klCross(u, r));
+  }
+  // Eski (0xC6) kalibrasyon: şablonlar doğru, çerçeve ve daire yönü yeni kurala çevrilir (yeniden kalibre gerekmez)
+  bool migrateCal() {
+    if (cal.magic != 0xC6) return false;
+    makeFrame();
+    cal.cwSign = (int8_t)-cal.cwSign;  // sağ eksen döndü: ucun ekran açısı aynalandı
+    cal.magic = KL_CAL_MAGIC;
+    return true;
   }
   // Ortada mı: hazır duruştan dönüş açısı (çerçeve belli olunca kılıcın doğrultusu da yeter: bilek bükükse
   // de olur) ~24°'den az ve sakin

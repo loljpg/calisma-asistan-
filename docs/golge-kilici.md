@@ -11,17 +11,21 @@ CYD oyunu çizer ve yönetir; telefon (ayrı **Gölge Kılıcı** uygulaması, `
    Her savurmadan sonra **"Ortaya getir ve bekle"**: kol hazır duruşa (~24° içine) gelip 0,3 sn durmadan sıradaki
    yön istenmez; böylece kolu geri getirmek bir sonraki yön sanılmaz. DAXEN senin tutuşunu öğrenir; kayıtlıdır.
    Her oyunun başında yalnız kısa bir "hazırlan" var.
-3. Düşmanların üstündeki okun yönünde savur. Ok altın rengindeyse menzildedir.
-   - İskelet: tek kesme; 4. dalgadan ikişer (9'dan üçe dek) gelebilir. Goblin (3. dalgadan): zikzak, oku menzile
+3. Düşmanların üstündeki okun yönünde savur. Ok altın rengindeyse menzildedir: düşman yerdeki altın kesik
+   çizgiyi geçer, altın bir çizgiyle çevrelenir ve biraz aydınlanır (telefon hafifçe tıklar).
+   - Gulyabani: tek kesme; yaklaşınca kollarını kaldırır, dibe gelince pençe atar, kesilince yığılır. 4. dalgadan ikişer (9'dan üçe dek) gelebilir. Goblin (3. dalgadan): zikzak, oku menzile
      girerken değişir.
    - Kalkanlı ork (6'dan): önce **aşağı** kes (kalkan düşer), sonra yeni okun yönünde.
    - Yarasa sürüsü (8'den): her biri **yukarı** kesilir ya da bir **daire** (girdap) menzildekilerin hepsini biçer.
    - Çapraz oklar 7. dalgadan, azar azar (%8'den %35'e).
-   - Şövalye (her 5 dalgada): okları sırayla kes. İlk gelişte 2 can, 3 ok, kılıç kalkışı 1,15 sn; ikinciden
+   - Şövalye (her 5 dalgada): önce kısa bir giriş sinematiği (3,4 sn): sinema şeritleri, adını ve kaçıncı
+     gelişi olduğunu yazar, koridorun sonundan ağır adımlarla yürür; her adımda ekran sarsılır, telefon güçlü
+     titrer. Sonra okları sırayla kes. İlk gelişte 2 can, 3 ok, kılıç kalkışı 1,15 sn; ikinciden
      çaprazlar, üçüncüden bir daire de ister. Kılıcını kaldırınca (KALKAN!) telefonu dik tutup bekle.
 4. 3 kalp. Düşman sana ulaşırsa ya da şövalyenin saldırısını engelleyemezsen bir kalp gider.
    Iskalamadan kestikçe çarpan x2 (4), x3 (10), x5 (18). Iska ya da hasar sıfırlar.
-5. Dalga aralarında CYD'de "Güçlendirme geldi"; üç kartın birini telefondan seç.
+5. Dalga aralarında "Güçlendirme geldi": telefonda üç sandık; dokunduğun sandık açılır (sarsılır, kapak kalkar,
+   içinden güçlendirmenin rengiyle ışık ve kıvılcım, sandık sesi ve titreşim).
 6. **Hareket testi**: savurduğun yönü (8 yön ve daireler) ve şablonlara benzerliği canlı gösterir.
 7. **Ekranla**: telefonsuz; kaydır = kes (7. dalgaya dek 4 yön, sonra 8), basılı tut = kalkan, kartlar CYD'de.
 
@@ -47,6 +51,22 @@ CYD oyunu çizer ve yönetir; telefon (ayrı **Gölge Kılıcı** uygulaması, `
 
 Kartların etkisi sıradaki dalga boyunca sürer (ruh kalkanı kullanılana dek).
 
+## Görseller ve lisans
+- Gulyabani: Retro FPS Enemy Kit (ücretsiz örnek) gulyabani sayfası; yürüme 4, hamle, pençe 2, acı, ölüm 5 kare.
+- Kılıç: BigWander "NightBound" silah rafı, üç uzun kılıç (CYD menüsünde sağ üstteki kutuya dokununca sıradaki;
+  seçim kalıcı). Kol (kolluk, zırhlı ön kol, eldiven) aynı paletle bu oyun için çizildi.
+- Paketlerin lisansı oyunda kullanıma izin verir, paketin ya da parçalarının paylaşılmasına izin vermez. Depo
+  herkese açık olduğundan özgün dosyalar depoya girmez (`firmware/tools/kilic_assets/`, gitignore); yalnız
+  dönüştürülmüş veriler `kl_art.h` içindedir. Yeniden üretmek için dosyalar o klasöre konup
+  `python3 firmware/tools/kilic_art.py` çalıştırılır.
+- Müzik ve sandık sesi de depoya girmez: telefonda **Müzik** düğmesiyle oyuncu kendi dosyasını seçer.
+
+## Derinlik ve sinematik
+- Yerde, kesme mesafesinde altın kesik çizgi (önünde hafif ışık bandı). Düşmanların altında gölge; yürürken
+  hafif zıplama ve iki yana yalpalama; menzildeyken altın çerçeve ve daha aydınlık.
+- Ekran sarsıntısı: şövalyenin adımları, darbesi (engellenince hafif, yara alınca güçlü), düşüşü.
+- Telefon: şövalye gelirken uzun güçlenen titreşim, her adımda güçlü vuruş, darbe ve düşüşte ayrı desenler.
+
 ## Ekrandaki kol ve kılıç (`kl_arm.h`)
 - Hareket tanıma telefonun duruşunu izler (jiroskop dördeyi; ivmeölçerle eğim düzeltmesi, sakinken yatay sapma
   yavaşça ortalanır). Kılıcın yönü buradan gelir; kılıç ve el ona yaylı ve sönümlü yetişir (biraz salınır),
@@ -55,10 +75,15 @@ Kartların etkisi sıradaki dalga boyunca sürer (ruh kalkanı kullanılana dek)
 - Hızlı savurmada son ~110 ms'nin yarı saydam izi kalır (rengi güçlendirmeye göre).
 - Kaybedilen her kalp ön kolda bir yara; iksirle geri gelen kalplerin yerinde açık renkli iz kalır.
 - Ekranla oynarken kılıç kaydırma yönüne yapay olarak savrulur.
+- Görünüş: her parça piksel görselidir ve kendi kemiğine eğilip uzatılarak basılır (kolluk üst kola, zırhlı kol
+  ön kola; kılıç görselinin satırı kılıcın ekseni boyunca, uçta incelir; yumruk kılıcın ekrandaki doğrultusuna
+  döner). Güçlendirmeler kılıcın çeliğini boyar (kabza ve siper kendi rengini korur).
+- Eksen: telefon jiroskobu sağ elli; hazır duruş çerçevesi r = yukarı − aşağı (u'ya dik), f = u × r. Eski
+  (0xC6) kalibrasyon kaydı açılışta dönüştürülür (sağ ve sol ters görünüyordu); yeniden kalibre gerekmez.
 - Kirli alan: kol her karede yalnız değiştiyse ve 8 satırlık bant başına (şimdiki ∪ önceki) x aralığında yeniden
   çizilir; ince çapraz kılıç büyük bir kutuya dönmez. Bilgisayar ölçümü: dalga 1'de ortalama ~3900 piksel/kare
   (kolsuz ~2200).
-- Bellek: kol ~1,8 KB ayrı küçük blok (çizici tablolarının büyük bloğu ~21,9 KB'ta kaldı).
+- Bellek: kol ~1,9 KB ayrı küçük blok (çizici tablolarının büyük bloğu ~21,9 KB'ta kaldı).
 
 ## Hareket tanıma (CYD'de, `kl_motion.h`)
 - Açısal hız ~185°/sn'yi geçince savurma başlar; dönüş ~30°'ye varınca **hemen** karar verilir
@@ -89,13 +114,18 @@ Biçim `firmware/src/apps/games/kilic/kl_proto.h` içinde; telefon tarafı `Prot
 
 ## Çizim (`kl_draw.h`)
 Tam ekran ara belleği yok. Koridor her pikselde hesaplanır (tuğla, döşeme, kiriş; ışık 4×4 bloklu haritadan
-ara değerlenir, Bayer titreşimiyle 32 tona iner). Görseller flaşta, 4 bitlik dizinli (`tools/kilic_art.py`,
-~22 KB); çapraz oklar aynı görselin 45° döndürülmüşü, daire okları çizilir. Her karede yalnız değişen
+ara değerlenir, Bayer titreşimiyle 32 tona iner). Görseller flaşta, 4 bitlik dizinli (`tools/kilic_art.py`, 36 görsel,
+~41 KB); çapraz oklar aynı görselin 45° döndürülmüşü, daire okları çizilir. Her karede yalnız değişen
 dikdörtgenler (en çok 64) 8 satırlık bantlarla yeniden çizilir; değişen alan sahnenin %55'ini geçerse sahne
 baştan çizilir. Kartta kare hızı ölçülmedi; deneme sonuçlarına göre ayarlanacak.
 
 ## Telefon uygulaması (`golge-kilici/`)
-Doğrudan Android (Java, ek kitaplık yok). Sesler `golge-kilici/tools/sesler.py` ile üretilir (27 WAV).
+Doğrudan Android (Java, ek kitaplık yok). Sesler `golge-kilici/tools/sesler.py` ile üretilir (30 WAV).
+- **Müzik** düğmesi (oyun sürerken kapalı): fon müziği, şövalye müziği, sandık sesi için telefondan dosya seçilir
+  (kalıcı izin; dosya kopyalanmaz). Fon menüde ve dalgalarda, şövalye müziği giriş sinematiğinden şövalye
+  dalgasının sonuna dek; geçişler yarım saniyede çapraz. Seçilmezse yerleşik ortam sesi ve sandık sesi.
+  Çalınamayan dosyada uyarı verip yerleşik sese döner. OGG, MP3, M4A, 16 bitlik WAV güvenli; büyük ya da
+  32 bit kayan noktalı WAV bazı telefonlarda açılmayabilir.
 İş akışı `.github/workflows/golge-kilici.yml`: dev'de APK yapıt, main'de `kilic-vN` sürümü (en son
 işaretlenmez; Çalışma Asistanı'nın güncelleme denetimini etkilemez). Uygulama daha yeni `kilic-vN` varsa üstte
 bir şeritle haber verir.

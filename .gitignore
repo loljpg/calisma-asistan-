@@ -8,3 +8,6 @@ firmware/test/host/build/
 firmware/test/host/out/
 __pycache__/
 firmware/*.map
+
+# Gölge Kılıcı: lisanslı dış görsellerin kaynakları (paketleri yeniden dağıtmak yasak; yalnız dönüştürülmüş veri depoda)
+firmware/tools/kilic_assets/

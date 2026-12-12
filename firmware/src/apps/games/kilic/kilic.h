@@ -42,6 +42,8 @@ struct KlCtx {
   uint32_t tDownAt = 0;
   bool tCap = false, tShieldOn = false, tSwung = false;
   int8_t synDir = KD_NONE;  // dokunmatik: ekrandaki kılıcın yapay savuruşu
+  uint8_t cineBar = 0;      // şövalye girişinde üst ve alt siyah şeritlerin yüksekliği
+  bool cineText = false;
   uint32_t synAt = 0;
   // ölçüm
   uint32_t fpsAt = 0, fpsN = 0, fps = 0, frameMax = 0;
@@ -74,11 +76,27 @@ static void klSaveCal() {
   prefs.putBytes("cal", &KC->m.cal, sizeof(KlCal));
   prefs.end();
 }
-static void klLoadCal() {
+static void klSaveSword() {
+  Lock l;
+  prefs.begin("kilic", false);
+  prefs.putUChar("sword", KG->arm->sword);
+  prefs.end();
+}
+static uint8_t klLoadSword() {
   Lock l;
   prefs.begin("kilic", true);
-  if (prefs.getBytesLength("cal") == sizeof(KlCal)) prefs.getBytes("cal", &KC->m.cal, sizeof(KlCal));
+  uint8_t v = prefs.getUChar("sword", 0);
   prefs.end();
+  return v % 3;
+}
+static void klLoadCal() {
+  {
+    Lock l;
+    prefs.begin("kilic", true);
+    if (prefs.getBytesLength("cal") == sizeof(KlCal)) prefs.getBytes("cal", &KC->m.cal, sizeof(KlCal));
+    prefs.end();
+  }
+  if (KC->m.migrateCal()) klSaveCal();  // fw-125..129 kalibrasyonu: sağ-sol düzeltmesi, yeniden kalibre gerekmez
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +223,18 @@ static void klSceneFrozen() {  // menü ve kalibrasyonda arkada boş koridor (ko
   KG->partN = 0;
   klFrame(KC->g, true);
 }
+// Menüde seçili kılıç (yatay, 1×): dokununca sıradaki
+static void klSwordChip() {
+  klPanel(266, 30, 50, 34);
+  const KlSprite& sp = KL_SPR[KLA_SWORD[KG->arm->sword % 3]];
+  int ox = 266 + 1, oy = 30 + 3;
+  for (int yy = 0; yy < sp.h; yy++)
+    for (int xx = 0; xx < sp.w; xx++) {
+      uint8_t c = klaTex(sp, xx, yy);
+      if (c && yy >= 2) tft.drawPixel(ox + (sp.h - 1 - yy), oy + xx, mix565(sp.pal[c], rgbn(255, 255, 255), 0.25f));
+    }
+  for (int i = 0; i < 3; i++) tft.fillCircle(281 + i * 10, 56, 2, i == KG->arm->sword ? KL_GOLD : grayn(0x40));
+}
 static void klMenuStatus();
 static void klMenuDraw() {
   klSceneFrozen();
@@ -212,6 +242,7 @@ static void klMenuDraw() {
   klBackMark();
   klPanel(60, 30, 200, 34);
   text("Gölge Kılıcı", 160, 47, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
+  klSwordChip();
   klPanel(14, 74, 292, 160);
   uint32_t best = klBestScore();
   text("Rekor", 26, 92, F_SM, C_TEXT3, grayn(0x0e), ML_DATUM);
@@ -446,8 +477,15 @@ static void klCard(int x, int y, int w, uint8_t c, bool sel) {
 // ---------------------------------------------------------------------------
 // Akış
 // ---------------------------------------------------------------------------
+static void klCineReset() {
+  KC->cineBar = 0;
+  KC->cineText = false;
+  KG->clipTop = KL_SY0;
+  KG->clipBot = SCR_H;
+}
 static void klShowMenu() {
   KG->arm->on = false;
+  klCineReset();
   KC->scr = KW_MENU;
   KC->ov = KO_NONE;
   KC->m.calibrating = false;
@@ -476,7 +514,10 @@ static void klBeginGame() {  // asıl oyun başlar (hazırlıktan sonra)
 static void klPlay(bool touch) {
   KC->touch = touch;
   KC->scr = KW_GAME;
+  uint8_t sw = KG->arm->sword;
   klArmReset(*KG->arm);
+  KG->arm->sword = sw;
+  klCineReset();
   KG->arm->on = true;
   KC->synDir = KD_NONE;
   KC->g.phase = KP_MENU;
@@ -609,6 +650,33 @@ static void klPumpMotion() {
   }
 }
 
+// Şövalye girişi: sinema şeritleri açılır (sahne aralarına çizilir), adı ve kaçıncı gelişi yazılır
+static void klCineBars(const KlGame& g) {
+  uint8_t bar = 0;
+  if (g.cinematic()) {
+    uint32_t el = g.gt + KL_CINE_MS - g.readyUntil, left = g.readyUntil - g.gt;
+    bar = (uint8_t)std::min<uint32_t>(26, std::min(el, left) / 11);
+  }
+  if (bar == KC->cineBar) return;
+  if (bar < KC->cineBar) KG->full = true;  // şerit çekiliyor: açılan yer sahneyle dolsun
+  KC->cineBar = bar;
+  KC->cineText = false;
+  KG->clipTop = (int16_t)(KL_SY0 + bar);
+  KG->clipBot = (int16_t)(SCR_H - bar);
+  if (bar) {
+    tft.fillRect(0, KL_SY0, SCR_W, bar, TFT_BLACK);
+    tft.fillRect(0, SCR_H - bar, SCR_W, bar, TFT_BLACK);
+  }
+}
+static void klCineText(const KlGame& g, bool full) {
+  if (KC->cineBar < 26 || (KC->cineText && !full)) return;
+  KC->cineText = true;
+  text("KARA ŞÖVALYE", 160, SCR_H - 13, F_MD, KL_GOLD, TFT_BLACK, MC_DATUM);
+  String sub = String(g.kn.appear) + ". geliş · " + String(g.kn.hpMax) + " can" +
+               (g.kn.appear >= 3 ? " · daire ister" : g.kn.appear >= 2 ? " · çapraz ister" : "");
+  text(sub, 160, KL_SY0 + 13, F_XS, C_TEXT2, TFT_BLACK, MC_DATUM);
+}
+
 // Ekrandaki kılıcın hedefi: telefonla oynarken telefonun duruşu; ekranla oynarken kaydırmanın yapay savuruşu
 static void klArmTarget(uint32_t now) {
   KlArm& A = *KG->arm;
@@ -649,6 +717,7 @@ static bool gkAlloc() {
     return false;
   }
   KG->arm = arm;
+  arm->sword = klLoadSword();
   KC->g.rand = klRand;
   KC->g.nowMs = klNow;
   klLoadCal();
@@ -715,6 +784,12 @@ static void gkTap(int x, int y) {
     case KW_MENU:
       if (corner) {
         appExit();
+        return;
+      }
+      if (x >= 264 && y >= 28 && y < 68) {  // kılıç seçimi (üç görsel)
+        KG->arm->sword = (uint8_t)((KG->arm->sword + 1) % 3);
+        klSaveSword();
+        klSwordChip();
         return;
       }
       if (y >= 148 && y < 186) {
@@ -920,6 +995,7 @@ static void gkTick() {
       uint8_t want = KC->ov;
       if (KC->ov != KO_PAUSE && KC->ov != KO_LINK && KC->ov != KO_PREP) {
         want = g.phase == KP_READY ? KO_READY : g.phase == KP_CARDS ? KO_CARDS : g.phase == KP_OVER ? KO_OVER : KO_NONE;
+        if (g.cinematic()) want = KO_NONE;  // şövalye girişi: sahne canlı, yazı şeritlerde
       }
       if (g.phase == KP_OVER && ph0 != KP_OVER && g.newBest) klSaveBest(g.score);
       if (want != KC->ov) {
@@ -928,9 +1004,11 @@ static void gkTick() {
         KC->ovShown = 0xFF;
       }
       bool frozen = KC->ov != KO_NONE;
+      klCineBars(g);
       bool wasFull = KG->full;
       klFrame(g, frozen);
       klHud(wasFull);
+      klCineText(g, wasFull);
       if (KC->ov && (KC->ovShown != KC->ov || wasFull)) klOverlayDraw();
       if (KC->ov == KO_PREP) klCalBar(144);
       if (KC->ov == KO_CARDS && KC->ovShown == KO_CARDS && !KC->touch && klLinked() != KC->hLink) {

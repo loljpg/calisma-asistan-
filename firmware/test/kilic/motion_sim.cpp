@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
       std::vector<KlMotEvent> e1; feed(m, p, &e1);
       // izleme: kılıcın yönü sahici yöne ne kadar yakın (savurmanın sonunda)
       KlVec b = m.blade();
-      KlVec trueB = mv(p.R, mv(mT(p.grip), KlVec{0,1,0}));  // kılıcın ucu, dünyada (x sağ, y yukarı, z ileri)
+      KlVec trueB = p.tip();  // kılıcın ucu (x sağ, y yukarı, z ileri)
       trackErr += acosf(fmaxf(-1.f, fminf(1.f, klDot(klNorm(b), trueB)))); trackN++;
       int got = -1, n = 0; for (auto& e : e1) if (e.type == KM_SWING) { n++; if (got < 0) got = e.dir; }
       total++;

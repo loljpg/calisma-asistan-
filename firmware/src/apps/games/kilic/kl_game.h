@@ -2,7 +2,7 @@
 // Gölge Kılıcı · oyun kuralları (çizimden bağımsız; bilgisayarda botla sınanır).
 // Dünya: göz yüksekliği 1, zemin 0. Düşman uzaklığı d (metre gibi): 9'dan gelir, KL_REACH'e varınca vurur.
 // Kesme menzili KL_CUT_D. Oyun saati gt yalnız oyun sürerken ilerler (duraklama ve kart seçimi donar).
-// Zorluk yavaş yavaş artar: ilk dalgalar yalnız iskelet; goblin, ork ve yarasa ilk kez gelirken alan sakinleşir
+// Zorluk yavaş yavaş artar: ilk dalgalar yalnız gulyabani (KN_SKEL; eskiden iskeletti); goblin, ork ve yarasa ilk kez gelirken alan sakinleşir
 // (önce boşalır, o düşman bitene dek başkası gelmez). Çapraz oklar 7. dalgadan, daireler şövalyenin üçüncü
 // gelişinden sonra katılır.
 #include <math.h>
@@ -37,7 +37,9 @@ struct KlKnight {
   uint8_t seqN, seqI;
   uint32_t modeAt, nextAtk, windup, hitAt;
   bool blocked;  // son saldırı engellendi
+  int16_t lastStep;  // son ağır adımın sırası (sarsıntı ve titreşim)
 };
+static const uint32_t KL_CINE_MS = 3400;  // şövalye dalgasının giriş sinematiği
 
 enum : uint8_t { SP_CALM = 1, SP_SOLO = 2 };  // alan boşalınca gelir; o bitene dek başkası gelmez
 struct KlSpawn {
@@ -61,6 +63,9 @@ struct KlFx {
   uint32_t hurtAt, blockAt, comboAt, missAt, whirlAt;
   uint8_t comboVal;
   bool soulBlock;
+  uint32_t shakeAt;  // ekran sarsıntısı (çizici okur)
+  uint16_t shakeMs;
+  uint8_t shakeAmp;
 };
 
 struct KlGame {
@@ -180,8 +185,15 @@ struct KlGame {
     speedMul = fminf(0.72f + 0.03f * (wave - 1), 1.45f);  // ilk dalgalar sakin, sonra yavaş yavaş hızlanır
     planWave();
     phase = KP_READY;
-    readyUntil = gt + 1800;
+    // Şövalye dalgası: kısa giriş sinematiği (şeritler, ağır adımlar, sarsıntı); şövalye karanlıktan yürür
+    readyUntil = gt + (bossWave(wave) ? KL_CINE_MS : 1800);
+    if (bossWave(wave)) kn.modeAt = gt, kn.d = KL_SPAWN_D + 1.0f, kn.lastStep = INT16_MIN;
     event(bossWave(wave) ? KE_BOSS : KE_WAVE, (uint8_t)wave);
+  }
+  bool cinematic() const { return phase == KP_READY && bossWave(wave) && kn.on; }
+  void shake(uint8_t amp, uint16_t ms) {
+    if (fx.shakeAt && gt - fx.shakeAt < fx.shakeMs && fx.shakeAmp > amp) return;  // güçlüsü sürüyor
+    fx.shakeAt = gt ? gt : 1, fx.shakeMs = ms, fx.shakeAmp = amp;
   }
   void addSpawn(uint32_t delay, uint8_t type, int8_t lane, uint8_t count = 1, uint8_t flags = 0) {
     if (spN < KL_MAXSPAWN) sp[spN++] = KlSpawn{(uint16_t)delay, type, count, lane, flags};
@@ -215,7 +227,7 @@ struct KlGame {
     bool bats = false, gob = false;
     int8_t lastLane = 0;
     for (int i = 0; i < n && spN < KL_MAXSPAWN - 3;) {
-      // Türler: 1-2 yalnız iskelet; 3 goblin; 4 iskelet ikilisi; 6 ork; 8 yarasa sürüsü
+      // Türler: 1-2 yalnız gulyabani; 3 goblin; 4 gulyabani ikilisi; 6 ork; 8 yarasa sürüsü
       uint32_t wS = 100, wG = wave >= 3 ? 14 + 4 * wave : 0, wO = wave >= 6 ? 10 + 3 * wave : 0;
       uint32_t wB = (wave >= 8 && !bats) ? 28 : 0, wC = wave >= 4 ? 10 + 2 * wave : 0;
       uint32_t r = R(wS + wG + wO + wB + wC);
@@ -236,7 +248,7 @@ struct KlGame {
         addSpawn(dly, KN_BAT, 0, c, calm(10, 15) ? SP_CALM | SP_SOLO : 0);
         bats = true;
         i += 2;
-      } else {  // kalabalık: 2 (9. dalgadan sonra 2-3) iskelet ayrı şeritlerde
+      } else {  // kalabalık: 2 (9. dalgadan sonra 2-3) gulyabani ayrı şeritlerde
         int c = wave >= 9 ? 2 + (int)R(2) : 2;
         for (int k = 0; k < c && i < n; k++, i++) addSpawn(k ? 260 : dly, KN_SKEL, (int8_t)(k - 1));
       }
@@ -471,9 +483,11 @@ struct KlGame {
         addScore(200 * kn.appear);
         kills++;
         event(KE_BOSS_DOWN);
+        shake(8, 750);  // şövalye düşer: büyük sarsıntı
       } else {
         knMode(KM_STAGGER);
         event(KE_KILL, KN_KNIGHT);
+        shake(3, 180);
       }
     }
   }
@@ -495,9 +509,20 @@ struct KlGame {
   }
   void knightUpdate(float dt) {
     switch (kn.mode) {
-      case KM_WALK:
+      case KM_WALK: {
         if (gt < kn.modeAt) return;
         kn.d -= 0.9f * dt * (fxTime ? 0.6f : 1);
+        // ağır adım: yürüyüş salınımı her yarım turda yere basar (çizicideki zıplamayla aynı evre)
+        int16_t st = (int16_t)floorf((KL_SPAWN_D + 3 - kn.d) * 3.2f / 3.14159f);
+        if (st != kn.lastStep) {
+          bool first = kn.lastStep == INT16_MIN;
+          kn.lastStep = st;
+          if (!first) {
+            bool cine = phase == KP_READY;
+            shake(cine ? 5 : 2, cine ? 240 : 140);
+            event(KE_STOMP, cine ? 1 : 0);
+          }
+        }
         if (kn.d <= 2.3f) {
           kn.d = 2.3f;
           newSeq();
@@ -505,6 +530,7 @@ struct KlGame {
           kn.nextAtk = gt + 3400 + R(1600);  // ilk saldırıdan önce kombo için zaman
         }
         break;
+      }
       case KM_SEQ:
         if (gt >= kn.nextAtk) {
           knMode(KM_WINDUP);
@@ -520,7 +546,13 @@ struct KlGame {
             fx.soulBlock = false;
             addScore(20);
             event(KE_BLOCK, 0);
-          } else hurt();
+            shake(4, 220);
+            event(KE_BOSS_HIT, 1);
+          } else {
+            hurt();
+            shake(7, 340);
+            event(KE_BOSS_HIT, 0);
+          }
           knMode(KM_STRIKE);
         }
         break;
@@ -550,6 +582,7 @@ struct KlGame {
     gt += dms;
     float dt = dms / 1000.0f, sm = speedMul * (fxTime ? 0.6f : 1.0f);
     if (phase == KP_READY) {
+      if (cinematic()) knightUpdate(dt);  // giriş sinematiği: şövalye karanlıktan yürür
       if (gt >= readyUntil) phase = KP_PLAY;
       return;
     }
@@ -563,7 +596,9 @@ struct KlGame {
       }
       float v = f.speed * sm;
       if (f.type == KN_ORC && gt - f.hitAt < 450) v = 0;  // kalkanı düşünce sendeler
+      float d0 = f.d;
       f.d -= v * dt;
+      if (d0 > cutD(f) && f.d <= cutD(f)) event(KE_INRANGE, f.type);  // kesme çizgisini geçti
       if (f.type == KN_GOBLIN) {  // zikzak; menzile girerken ok yönü değişir
         f.ph += 5.5f * dt * sm;
         f.x = f.lane * 0.85f + 0.55f * sinf(f.ph);

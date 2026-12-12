@@ -20,7 +20,8 @@ final class Proto {
     // Olaylar
     static final int E_CUT = 1, E_KILL = 2, E_SHIELD_BREAK = 3, E_MISS = 4, E_HURT = 5, E_BLOCK = 6, E_COMBO = 7,
             E_WAVE = 8, E_BOSS = 9, E_BOSS_WARN = 10, E_BOSS_STEP = 11, E_BOSS_DOWN = 12, E_CARDS = 13, E_PICK = 14,
-            E_OVER = 15, E_CAL_OK = 16, E_CAL_RETRY = 17, E_GOBLIN_FLIP = 18, E_SHIELD_UP = 19, E_WHIRL = 20;
+            E_OVER = 15, E_CAL_OK = 16, E_CAL_RETRY = 17, E_GOBLIN_FLIP = 18, E_SHIELD_UP = 19, E_WHIRL = 20,
+            E_STOMP = 21, E_BOSS_HIT = 22, E_INRANGE = 23;
     // Düşmanlar
     static final int N_SKEL = 0, N_GOBLIN = 1, N_ORC = 2, N_BAT = 3, N_KNIGHT = 4;
 

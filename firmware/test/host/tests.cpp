@@ -2805,6 +2805,18 @@ static void testKilicMotion() {
     }
     CHECK(klDot(m.cal.tpl[KD_UP], m.cal.tpl[KD_RIGHT]) < 0.5f);
   }
+  // fw-125..129 kalibrasyonu (0xC6: sağ ekseni ters, daire işareti ona göre) yeni kurala çevrilir
+  {
+    Phone p(21);
+    KlMotion m;
+    gkCalibrate(m, p);
+    CHECK(m.calOk());
+    KlCal good = m.cal;
+    m.cal.magic = 0xC6;
+    m.cal.r = klScale(good.r, -1), m.cal.f = klScale(good.f, -1), m.cal.cwSign = (int8_t)-good.cwSign;
+    CHECK(m.migrateCal() && m.calOk() && m.cal.cwSign == good.cwSign && klDot(m.cal.r, good.r) > 0.999f &&
+          klDot(m.cal.f, good.f) > 0.999f && !m.migrateCal());
+  }
   int ok = 0, adj = 0, wrong = 0, missed = 0, total = 0, extra = 0, shOk = 0, shTot = 0, circOk = 0, circTot = 0, calOk = 0;
   float trackErr = 0;
   int trackN = 0;
@@ -2832,7 +2844,7 @@ static void testKilicMotion() {
       p.hold(40);
       std::vector<KlMotEvent> e1;
       feed(&e1);
-      KlVec b = m.blade(), tb = mv(p.R, mv(mT(p.grip), KlVec{0, 1, 0}));
+      KlVec b = m.blade(), tb = p.tip();
       trackErr += acosf(fmaxf(-1.f, fminf(1.f, klDot(klNorm(b), tb)))), trackN++;
       int got = -1, n = 0;
       for (auto& e : e1)
@@ -3219,6 +3231,22 @@ static void testKilicUi() {
   step(60);
   CHECK(klLinked() && gkSentHas('W') && gkSentHas('T'));
   shot("kilic_menu");
+  // kılıç seçimi: sağ üstteki kutu sıradaki kılıca geçer ve kalıcıdır
+  {
+    uint8_t s0 = KG->arm->sword;
+    tap(291, 47);
+    CHECK(KC->scr == KW_MENU && KG->arm->sword == (s0 + 1) % 3);
+    shot("kilic_menu_kilic");
+    prefs.begin("kilic", true);
+    CHECK(prefs.getUChar("sword", 9) == KG->arm->sword);
+    prefs.end();
+    tap(291, 47);
+    tap(291, 47);
+    CHECK(KG->arm->sword == s0);
+    klPlay(true);
+    CHECK(KG->arm->sword == s0);  // oyuna başlarken kol sıfırlanır, seçim kalır
+    klShowMenu();
+  }
   // kalibrasyon
   tap(60, 209);
   CHECK(KC->scr == KW_CAL && KC->m.calibrating && KC->m.calStep == KCS_READY);
@@ -3368,7 +3396,7 @@ static void testKilicUi() {
       for (int i = 0; i < 15; i++) step(20);
     };
     float tip0 = A.blade.y[2];
-    pose(KlVec{-1, 0, 0}, 1.1f);  // uç yukarı
+    pose(KlVec{1, 0, 0}, 1.1f);  // uç yukarı (sağ eksen etrafında artı)
     CHECK(A.blade.y[2] < tip0 - 40);  // kılıcın ucu ekranda yukarı çıktı
     g.fxFlame = true;
     g.hearts = 2, g.hurts = 1;
@@ -3376,7 +3404,8 @@ static void testKilicUi() {
     shot("kilic_kol_alev");
     CHECK(A.wounds == 1 && (A.fx & KAF_FLAME) && A.glow.n);
     p.recoil(0.4f, 300), p.hold(200);
-    pose(KlVec{0, 1, 0}, 1.0f);  // sağa
+    pose(KlVec{0, -1, 0}, 1.0f);  // sağa (yukarı eksen etrafında eksi)
+    CHECK(KC->m.blade().x > 0.5f);  // kılıç gerçekten sağda (fw-125..129'da aynalıydı)
     CHECK(A.blade.x[2] > 200);
     g.fxFlame = false, g.soul = true;
     g.hearts = 1, g.hurts = 3;  // iki yara, bir iz (iksirle geri gelen)
@@ -3399,7 +3428,7 @@ static void testKilicUi() {
     step(200);
     shot("kilic_kol_kan");
     g.fxBlood = false, g.fxPotion = true;
-    pose(KlVec{1, 0, 0}, 0.6f);  // aşağı
+    pose(KlVec{-1, 0, 0}, 0.6f);  // aşağı
     shot("kilic_kol_iksir");
     g.fxPotion = false;
     p.recoil(0.4f, 300), p.hold(300);
@@ -3418,7 +3447,19 @@ static void testKilicUi() {
   g.clearField();
   g.wave = 4;
   g.nextWave();
-  step(1900);
+  // giriş sinematiği: sahne canlı, şeritler açık, şövalye karanlıktan yürür; adımlar sarsar ve telefona gider
+  CHECK(g.cinematic() && g.phase == KP_READY);
+  float kd0 = g.kn.d;
+  auto live = [&](uint32_t ms) {  // oyun saatinde ms; telefon bu arada da yollar (bağlantı kopmasın)
+    uint32_t t0 = g.gt;
+    for (int i = 0; i < 400 && g.gt - t0 < ms; i++) p.hold(60, 0.03f), gkFeed(p), step(40);
+  };
+  live(1700);
+  CHECK(g.cinematic() && KC->ov == KO_NONE && KC->cineBar == 26 && g.kn.d < kd0 - 1.0f);
+  CHECK(gkSentHas('T', KE_STOMP) && g.fx.shakeAt);
+  shot("kilic_sovalye_giris");
+  live(KL_CINE_MS - 1700 + 150);
+  CHECK(!g.cinematic() && g.phase == KP_PLAY && KC->cineBar == 0 && KG->clipTop == KL_SY0);
   g.kn.d = 2.3f;
   g.kn.mode = KM_SEQ;
   g.kn.modeAt = g.gt;

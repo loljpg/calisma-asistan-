@@ -1,5 +1,6 @@
-// Yapay telefon: dünya ekseni X sağ, Y yukarı, Z ileri (CYD'ye doğru). Telefon "kılıç": cihazın +Y ekseni
-// kılıcın ucu. Tutuş: kılıç ekseni etrafında rastgele dönüş + küçük eğiklik.
+// Yapay telefon: dünya sağ el kuralıyla (gerçek telefonun jiroskobu gibi): X sağ, Y yukarı, Z oyuncuya doğru;
+// ileri (CYD'ye doğru) -Z. Telefon "kılıç": cihazın +Y ekseni kılıcın ucu. Tutuş: kılıç ekseni etrafında rastgele
+// dönüş + küçük eğiklik. (Eskiden Z ileriydi: sol elli bir dünya, sağ-sol aynalı hatayı gizliyordu.)
 #include <random>
 #include <vector>
 #include <cmath>
@@ -22,8 +23,8 @@ struct Phone {
   float U(float a, float b) { return std::uniform_real_distribution<float>(a,b)(rng); }
   float N(float s) { return std::normal_distribution<float>(0,s)(rng); }
   Phone(int seed) : rng(seed) {
-    // kılıç çerçevesi: +Y ileri (dünya Z'ye) bakar → sword→world: Y→Z, Z→-Y
-    M3 swordToWorld = rotAxis({1,0,0}, (float)M_PI/2);  // Y→Z
+    // kılıç çerçevesi: +Y ileri (dünya -Z'ye) bakar
+    M3 swordToWorld = rotAxis({1,0,0}, -(float)M_PI/2);  // Y→-Z
     float roll = U(0, 2*(float)M_PI), tilt = U(-0.25f,0.25f);
     M3 g = mmul(rotAxis({0,1,0}, roll), rotAxis({1,0,0}, tilt));
     grip = g;
@@ -50,9 +51,10 @@ struct Phone {
   // Savurma: dünyada eksen (yön), tepe hız P, süre D ms. Yön sapması ve burulma
   static KlVec axisFor(int d) {
     switch(d){
-      case KD_RIGHT: return {0,1,0}; case KD_LEFT: return {0,-1,0}; case KD_UP: return {-1,0,0}; case KD_DOWN: return {1,0,0};
-      case KD_UR: return klNorm(KlVec{-1,1,0}); case KD_UL: return klNorm(KlVec{-1,-1,0});
-      case KD_DR: return klNorm(KlVec{1,1,0}); default: return klNorm(KlVec{1,-1,0});
+      // yukarı etrafında artı dönüş ucu sola, sağ etrafında artı dönüş ucu yukarı götürür
+      case KD_RIGHT: return {0,-1,0}; case KD_LEFT: return {0,1,0}; case KD_UP: return {1,0,0}; case KD_DOWN: return {-1,0,0};
+      case KD_UR: return klNorm(KlVec{1,-1,0}); case KD_UL: return klNorm(KlVec{1,1,0});
+      case KD_DR: return klNorm(KlVec{-1,-1,0}); default: return klNorm(KlVec{-1,1,0});
     } }
   // Daire: ucun hız yönü ekranda (sağ, yukarı) bir tur döner; saat yönünde açı azalır
   void circle(bool cw, float P, float D) {
@@ -81,9 +83,11 @@ struct Phone {
     (void)fracP;
     for (int i=0;i<n;i++) { float s = sinf((float)M_PI*(i+0.5f)/n); step(KlVec{ax.x*P*s, ax.y*P*s, ax.z*P*s}, 10); }
   }
-  void toShield(float D=400) {  // dikey: uç yukarı (kılıç ekseni Z'den Y'ye): -X etrafında ~75°
+  void toShield(float D=400) {  // dikey: uç yukarı: +X etrafında ~75°
     int n=(int)(D/10); float ang = 1.3f; float P = ang/(D/1000.0f)*(float)M_PI/2;
-    for (int i=0;i<n;i++){ float s=sinf((float)M_PI*(i+0.5f)/n); step(KlVec{-P*s,0,0},10);} }
-  void fromShield(float D=400) { int n=(int)(D/10); float ang=1.3f; float P=ang/(D/1000.0f)*(float)M_PI/2;
     for (int i=0;i<n;i++){ float s=sinf((float)M_PI*(i+0.5f)/n); step(KlVec{P*s,0,0},10);} }
+  void fromShield(float D=400) { int n=(int)(D/10); float ang=1.3f; float P=ang/(D/1000.0f)*(float)M_PI/2;
+    for (int i=0;i<n;i++){ float s=sinf((float)M_PI*(i+0.5f)/n); step(KlVec{-P*s,0,0},10);} }
+  // Kılıcın ucu dünyada, oyuncu çerçevesinde (x sağ, y yukarı, z ileri): KlMotion::blade() ile karşılaştırılır
+  KlVec tip() const { KlVec v = mv(R, mv(mT(grip), KlVec{0,1,0})); return KlVec{v.x, v.y, -v.z}; }
 };

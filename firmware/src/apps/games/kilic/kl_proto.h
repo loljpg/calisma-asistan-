@@ -105,4 +105,7 @@ enum KlEvent : uint8_t {
   KE_GOBLIN_FLIP = 18,
   KE_SHIELD_UP = 19,
   KE_WHIRL = 20,      // girdap (daire): değer kesilen yarasa sayısı
+  KE_STOMP = 21,      // şövalyenin ağır adımı (ekran sarsılır): değer 1 giriş sinematiğinde
+  KE_BOSS_HIT = 22,   // şövalyenin darbesi indi: değer 1 kalkanla karşılandı, 0 yara
+  KE_INRANGE = 23,    // bir düşman kesme çizgisini geçti (hafif tık)
 };

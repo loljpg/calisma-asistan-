@@ -247,6 +247,35 @@ def build():
     amb[:cf] = amb[:cf] * np.linspace(0, 1, cf) + amb[-cf:] * np.linspace(1, 0, cf)
     amb = amb[:-cf]
     total += save("ambient", amb, 0.35)
+    # Şövalyenin ağır adımı: tok yer sarsıntısı + zırh şıngırtısı (giriş sinematiğinde ekranla birlikte; sona eklendi: önceki seslerin rastgele dizisi değişmesin)
+    d = 0.5
+    n = int(SR * d)
+    x = mix(lp(noise(d), 120) * env(n, 0.002, 0.18) * 1.2, tone(np.linspace(70, 38, n), d) * env(n, 0.003, 0.2),
+            metal(640, d, decay=14) * 0.18)
+    total += save("stomp", x)
+    # Şövalyenin darbesi indi: ağır metal çarpması + gümbürtü
+    d = 0.9
+    n = int(SR * d)
+    x = mix(metal(310, d, decay=5) * 0.7, metal(520, d, decay=7) * 0.5, lp(noise(d), 260) * env(n, 0.001, 0.25),
+            tone(np.linspace(90, 40, n), d) * env(n, 0.002, 0.35))
+    total += save("boss_hit", x)
+    # Sandık açıldı (güçlendirme seçimi): kilit tıkı, menteşe gıcırtısı, yükselen parıltı
+    d = 1.4
+    n = int(SR * d)
+    x = np.zeros(n)
+    click = mix(hp(noise(0.03), 2500) * env(int(SR * 0.03), 0.001, 0.01), metal(2400, 0.03, decay=40) * 0.4)
+    x[:len(click)] += click
+    cd = 0.38
+    cn = int(SR * cd)
+    f = np.linspace(330, 560, cn) + 35 * np.sin(2 * np.pi * 11 * t_(cd))
+    creak = bp(tone(f, cd, "saw"), 500, 2800) * np.minimum(1, t_(cd) / 0.03) * np.exp(-t_(cd) * 4) * 0.45
+    at = int(SR * 0.06)
+    x[at:at + cn] += creak
+    for k, fr in enumerate((1047, 1319, 1568, 2093, 2637)):
+        at = int(SR * (0.34 + k * 0.065))
+        s = fm(fr, fr * 2, 0.6, 0.7) * np.exp(-t_(0.7) * 6) * 0.42
+        x[at:at + len(s)] += s[:n - at]
+    total += save("chest", x, 0.75)
     print("sesler: %.0f KB" % (total / 1024))
 
 

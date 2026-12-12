@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Gölge Kılıcı piksel sanatı: düşmanlar, şövalye, meşale, ok, kalp. Kodla çizilir (dış görsel yok).
+"""Gölge Kılıcı piksel sanatı: düşmanlar, şövalye, meşale, ok, kalp; kol parçaları (kodla çizilir).
+Dış görseller (lisanslı; kaynakları depoda değil, tools/kilic_assets/ altında ve .gitignore'da):
+  ghoul.png        Retro FPS Enemy Kit (Free Sample) · enemy_ghoul.png: 64×64 kareler, 8 sütun × 17 satır
+                   (satır 0: yüzü bize dönük; sütun 0-3 yürüme, 4 hamle, 5-6 pençe, 7 acı; satır 16 ölüm 0-4)
+  longsword_00N.png BigWander Weapons Rack (NightBound) · Longsword_002/003/005: 16×48
+Paketlerin lisansı oyunda kullanmaya izin verir, paketi ya da parçalarını ayrıca paylaşmaya izin vermez:
+depoya yalnız oyunun dönüştürülmüş verisi (kl_art.h) girer. Yeniden üretmek için paketleri buraya koy.
 
 Her görsel 4 bitlik dizinli (16 renk, 0 saydam), satır başına bayt hizalı, iki piksel bir bayt
 (sol piksel üst dört bit). Çıktı: src/apps/games/kilic/kl_art.h (flaşta; RAM harcamaz).
@@ -15,6 +21,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "src", "apps", "games", "kilic", "kl_art.h")
+ASSETS = os.path.join(HERE, "kilic_assets")
 
 
 def rgb565(c):  # yuvarlayarak (ui/theme.h rgbn ile aynı)
@@ -447,8 +454,152 @@ def heart(full):
     return s
 
 
-SPRITES = [skeleton(0), skeleton(1), goblin(0), goblin(1), orc(0), orc(1), orc_shield(), bat(0), bat(1),
-           knight(0), knight(1), knight(2), sconce(), flame(0), flame(1), flame(2), arrow(), heart(1), heart(0)]
+# ----------------------------------------------------------------------------
+# Gulyabani (Retro FPS Enemy Kit'in ghoul'u): bütün kareler ortak 15 renk; ortak kırpma (ayaklar dipte)
+# ----------------------------------------------------------------------------
+GHOUL_FRAMES = [(0, c) for c in range(8)] + [(16, c) for c in range(5)]  # yürüme 4, hamle, pençe 2, acı, ölüm 5
+GHOUL_BOX = (0, 3, 50, 64)  # x0, y0, x1, y1 (64×64 karede)
+
+
+def ghoul_frames():
+    sheet = Image.open(os.path.join(ASSETS, "ghoul.png")).convert("RGBA")
+    x0, y0, x1, y1 = GHOUL_BOX
+    w, h = x1 - x0, y1 - y0
+    crops = [sheet.crop((c * 64 + x0, r * 64 + y0, c * 64 + x1, r * 64 + y1)) for r, c in GHOUL_FRAMES]
+    # ortak palet: opak piksellerin hepsinden 15 renk (median cut)
+    pix = [p[:3] for im in crops for p in im.getdata() if p[3] >= 128]
+    strip = Image.new("RGB", (len(pix), 1))
+    strip.putdata(pix)
+    q = strip.quantize(colors=15, method=Image.Quantize.MEDIANCUT)
+    qp = q.getpalette()[:45]
+    pal = [tuple(qp[i * 3:i * 3 + 3]) for i in range(15)]
+    out = []
+    names = ["ghw0", "ghw1", "ghw2", "ghw3", "gha0", "gha1", "gha2", "ghp", "ghd0", "ghd1", "ghd2", "ghd3", "ghd4"]
+    for name, im in zip(names, crops):
+        s = Spr(name, w, h, pal)
+        rgb = im.convert("RGB").quantize(palette=q, dither=Image.Dither.NONE)
+        idx = list(rgb.getdata())
+        alpha = [p[3] for p in im.getdata()]
+        for i, (k, a) in enumerate(zip(idx, alpha)):
+            if a >= 128:
+                s.px[i // w][i % w] = k + 1
+        out.append(s)
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Kılıçlar (BigWander NightBound uzun kılıçları, 16×48): uç satır 3, siper ~38, kabza 40-45, topuz 46-47
+# ----------------------------------------------------------------------------
+def sword(n, name):
+    im = Image.open(os.path.join(ASSETS, "longsword_%03d.png" % n)).convert("RGBA")
+    cols = []
+    for p in im.getdata():
+        if p[3] >= 128 and p[:3] not in cols:
+            cols.append(p[:3])
+    s = Spr(name, im.width, im.height, cols)
+    for i, p in enumerate(im.getdata()):
+        if p[3] >= 128:
+            s.px[i // im.width][i % im.width] = cols.index(p[:3]) + 1
+    return s
+
+
+# ----------------------------------------------------------------------------
+# Kol (bu oyuna çizildi; NightBound paletiyle, kılıçlarla uyumlu): kolluk, eldiven, kol yeni
+# Eksen dikey: ön kolda üst dirsek, alt bilek; ışık soldan
+# ----------------------------------------------------------------------------
+NB = {"k0": (23, 23, 33), "k1": (29, 30, 46), "k2": (35, 38, 55), "k3": (42, 46, 57), "g0": (63, 68, 81),
+      "g1": (82, 82, 90), "g2": (114, 115, 123), "b0": (37, 26, 22), "b1": (50, 32, 26), "b2": (75, 48, 37),
+      "b3": (87, 62, 49), "b4": (106, 79, 67)}
+
+
+def nb_spr(name, w, h, keys):
+    s = Spr(name, w, h, [NB[k] for k in keys])
+    s.c = {k: i + 1 for i, k in enumerate(keys)}
+    return s
+
+
+def forearm():
+    """Kolluk: dirsekte kumaş, ortada perçinli metal plaka, iki deri kayış, bilekte eldiven ağzı (16×36)."""
+    s = nb_spr("arm_fore", 16, 36, ["k0", "k1", "k2", "k3", "g0", "g1", "g2", "b1", "b2", "b3", "b4"])
+    c = s.c
+    for y in range(36):
+        t = y / 35
+        half = 6.4 - 1.6 * t  # bileğe doğru incelir
+        xl, xr = 8 - half, 8 + half
+        for x in range(16):
+            if not (xl <= x + 0.5 <= xr):
+                continue
+            u = (x + 0.5 - xl) / (xr - xl)  # 0 sol (aydınlık) .. 1 sağ (gölge)
+            if y < 7:  # kumaş kol: kıvrımlı lacivert
+                fold = (x + y // 2) % 5 == 0
+                k = "k1" if u > 0.72 or fold else ("k3" if u < 0.22 else "k2")
+            elif y >= 32:  # eldiven ağzı: deri
+                k = "b1" if u > 0.75 else ("b4" if u < 0.2 else "b3")
+            else:  # metal plaka
+                k = "k3" if u > 0.8 else ("g2" if u < 0.12 else ("g1" if u < 0.3 else ("g0" if u < 0.62 else "k3")))
+                if y in (7, 19):  # plaka kenarı: koyu çizgi ve altında parlak sırt
+                    k = "k1"
+                if y in (8, 20) and u < 0.85:
+                    k = "g1" if u > 0.25 else "g2"
+            s.px[y][x] = c[k]
+        if y in (12, 13, 25, 26):  # deri kayışlar
+            for x in range(16):
+                if s.px[y][x]:
+                    u = (x + 0.5 - xl) / (xr - xl)
+                    s.px[y][x] = c["b1" if u > 0.78 else ("b4" if u < 0.18 else ("b3" if y in (12, 25) else "b2"))]
+            if y in (12, 25):  # toka
+                s.px[y][int(8 + half * 0.35)] = c["g2"]
+                s.px[y + 1][int(8 + half * 0.35)] = c["g1"]
+    for y in (10, 16, 23, 29):  # perçinler
+        s.px[y][int(8 - 3.6)] = c["g2"]
+        s.px[y][int(8 + 3.2)] = c["k1"]
+    s.outline(c["k0"])
+    return s
+
+
+def sleeve():
+    """Üst kol: lacivert kumaş, uzun kıvrımlar (16×32)."""
+    s = nb_spr("arm_sleeve", 16, 32, ["k0", "k1", "k2", "k3", "g0"])
+    c = s.c
+    for y in range(32):
+        half = 6.8 - 0.6 * y / 31
+        xl, xr = 8 - half, 8 + half
+        for x in range(16):
+            if not (xl <= x + 0.5 <= xr):
+                continue
+            u = (x + 0.5 - xl) / (xr - xl)
+            fold = (x * 2 + y) % 11 in (0, 1) and 0.2 < u < 0.8
+            s.px[y][x] = c["k1" if u > 0.74 or fold else ("g0" if u < 0.1 else ("k3" if u < 0.3 else "k2"))]
+    s.outline(c["k0"])
+    return s
+
+
+def fist():
+    """Eldivenli yumruk, kabzayı kavrar (16×16): yukarısı kılıcın ucuna doğru. Boğumlarda metal plakalar."""
+    s = nb_spr("arm_fist", 16, 16, ["k0", "b0", "b1", "b2", "b3", "b4", "g0", "g1", "g2"])
+    c = s.c
+    s.ellipse(7.6, 8.4, 6.3, 6.6, c["b2"], (c["b1"], c["b2"], c["b4"]))
+    s.shade()
+    for i in range(4):  # parmak boğumları (sağda) ve aralarındaki çizgiler
+        y = 3.4 + i * 2.9
+        s.ellipse(12.0, y + 1.0, 1.8, 1.3, c["g0"])
+        s.put(12, y + 0.4, c["g2"])
+        s.put(11, y + 0.6, c["g1"])
+        if i:
+            for x in range(7, 14):
+                s.put(x, y - 0.2, c["b1"])
+    for y in range(4, 12):  # başparmak (sol)
+        s.put(3, y, c["b4"])
+        s.put(4, y, c["b3"])
+    s.put(3, 3, c["b3"])
+    s.outline(c["k0"])
+    return s
+
+
+GHOUL = ghoul_frames()
+SPRITES = [goblin(0), goblin(1), orc(0), orc(1), orc_shield(), bat(0), bat(1),
+           knight(0), knight(1), knight(2), sconce(), flame(0), flame(1), flame(2), arrow(), heart(1), heart(0)] + GHOUL + \
+          [sword(2, "sword0"), sword(3, "sword1"), sword(5, "sword2"), forearm(), sleeve(), fist()]
 
 
 def pack(s):

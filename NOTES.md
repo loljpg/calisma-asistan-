@@ -51,15 +51,43 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
     çalışamıyor. Düzeltme abc37a8: setup başında esp_task_wdt_init(30, true) → **fw-v129** (main = abc37a8).
     Kullanıcı SD karttan kurdu: fw-129 Wi-Fi'li açıldı, 1 dk 51 sn sonra hâlâ fw-129 (sağlam işaretlendi),
     çökme kaydı yok (12.12.2026 17:52). Gölge Kılıcı v2 ve müzik oturumu indirmesi kartta henüz denenmedi.
+- **Üçüncü tur (12.12.2026, dev/daxen'de, YAYINLANMADI; kullanıcı "yayınla" demeden main'e itme).**
+  Kullanıcı v2'yi denedi: oynanış ve zorluk iyi; sağ/sol ters, kol ve kılıç fazla geometrik, vurma mesafesi
+  kestirilemiyor, goblin dışındaki düşmanlar kağıt gibi; şövalyeye sinematik, sarsıntı ve güçlü titreşim istedi.
+  - Sağ/sol ters: yapay telefon sol elliydi, yanlış çerçeveyi doğruluyordu. Çerçeve r = yukarı − aşağı, f = u × r;
+    yatay ortalama ve tipAngle işaretleri düzeldi; benzetim sağ elli. KL_CAL_MAGIC 0xC7, eski 0xC6 kayıt açılışta
+    dönüştürülür (yeniden kalibre gerekmez). Test: kolu sağa savurunca kılıç ekranda sağa.
+  - Derinlik: yerde kesme çizgisi, düşman gölgeleri, yürüyüş zıplaması/yalpası, menzilde altın çerçeve ve
+    aydınlanma (eski kod menzilde karartıyordu: kademe yönü tersti, düzeldi).
+  - Şövalye sinematiği (3,4 sn, şeritler, ad ve geliş), ekran sarsıntısı (adım, darbe, düşüş), yeni olaylar
+    KE_STOMP 21, KE_BOSS_HIT 22, KE_INRANGE 23 (protokol sürümü değişmedi: eski uygulama bilmediği olayı yok sayar);
+    telefonda stomp.wav, boss_hit.wav ve güçlü titreşim desenleri.
+  - Görseller kullanıcının verdiği paketlerden: Retro FPS Enemy Kit gulyabanisi (iskeletin yerine, 13 kare:
+    yürüme, hamle, pençe, acı, ölüm), BigWander NightBound üç uzun kılıç (menüde sağ üstte seçilir, prefs
+    kilic/sword), kol parçaları aynı paletle çizildi. kl_art.h 36 görsel, 41 681 bayt.
+  - **Lisans:** paketler oyunda kullanılabilir ama paketin/parçalarının paylaşımı yasak; depo herkese açık.
+    Özgün dosyalar `firmware/tools/kilic_assets/` (gitignore) içinde, depoya yalnız dönüştürülmüş kl_art.h girer.
+    Bu oturumun kopyaları: /tmp/assets (çalışma alanı silinince gider; yeniden üretmek için kullanıcıdan
+    zip'ler tekrar istenir).
+  - Telefon: güçlendirme seçimi sandıkla (28×24 piksel sandık, dokununca sarsılır ve açılır, ışık ve kıvılcım,
+    chest.wav). Müzik düğmesi: fon, şövalye müziği ve sandık sesi telefondan seçilir (ACTION_OPEN_DOCUMENT,
+    kalıcı izin; dosya depoya girmez). Kullanıcının Dreamer.wav'ı (78 sn, 48 kHz, 32 bit kayan nokta, 30 MB)
+    OGG'ye çevrilip kendisine gönderildi (1,4 MB); fon müziği olarak seçecek. Sandık ve şövalye müziği için
+    tommusic paketinden dosya seçmesi önerildi.
+  - Bilgisayar testleri 894 + 317 denetim geçti; hareket benzetimi 0,3'te %98,5 tam, yanlış 0, daire 180/180.
+    Telefon kodu yerelde derlenemiyor (Android SDK yok): CI derler. Kartta ve telefonda denenmedi.
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
 - Kartta kare hızı (deneme ekranında güven gösteriliyor; oyunda kare hızı KC->fps'te ama ekrana yazılmıyor).
 - Ev modeminin UDP gecikmesi ve yayın (broadcast) geçişi. Bulamazsa telefonda "IP ile bağlan".
 - Seslerin kulağa nasıl geldiği.
+- Üçüncü tur: kartta kare hızı (piksel kol ve kılıç, gölgeler, sarsıntıda tam ekran çizim); telefonda müzik
+  seçici ve sandık ekranı; kullanıcının seçtiği dosyaların çalması.
 
 ## Sıradaki adımlar
-1. Deneme geri bildirimine göre ayarla:
+1. Üçüncü turu kullanıcı denesin; "yayınla" derse main'e it (fw-vN ve kilic-vN).
+2. Deneme geri bildirimine göre ayarla:
    - kolun görünüşü ve yayları (`kl_arm.h`: el konumu, K/C, kılıç boyu)
    - çapraz hoşgörüsü (`kl_game.h` lenient, cos ≥ 0,72) ve daire eşiği (`kl_motion.h` 1,6 tur)
    - eşikler

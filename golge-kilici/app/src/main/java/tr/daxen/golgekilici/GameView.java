@@ -1,10 +1,13 @@
 package tr.daxen.golgekilici;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.text.Layout;
@@ -15,8 +18,8 @@ import android.view.View;
 
 /**
  * Telefonun tek ekranı. CYD'nin evresine göre: bağlanma, menü, kalibrasyon yönergesi, oyun göstergesi,
- * güçlendirme kartları (seçim burada), duraklama, oyun sonu. Oyun sürerken dokunuşlar yok sayılır
- * (telefon elde savrulur).
+ * güçlendirme sandıkları (seçim burada: dokunulan sandık açılır), duraklama, oyun sonu. Oyun sürerken
+ * dokunuşlar yok sayılır (telefon elde savrulur).
  */
 final class GameView extends View {
     interface Host {
@@ -25,6 +28,9 @@ final class GameView extends View {
         void askIp();
         void openUpdate();
         String updateText();
+        void refreshMusic();
+        void musicMenu();
+        String musicName();
     }
 
     static final int BG = 0xFF0B0A0E, SURF = 0xFF17141C, LINE = 0xFF5A4628, GOLD = 0xFFFFCE40, TEXT = 0xFFE2DCD2,
@@ -35,13 +41,22 @@ final class GameView extends View {
     private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final RectF[] cardR = {new RectF(), new RectF(), new RectF()};
-    private final RectF ipR = new RectF(), sndR = new RectF(), vibR = new RectF(), updR = new RectF();
+    private final RectF ipR = new RectF(), sndR = new RectF(), vibR = new RectF(), updR = new RectF(), musR = new RectF();
+    private final Paint px = new Paint();  // piksel sanat: filtresiz büyütme
+    private final RectF dst = new RectF();
     private float u;  // ölçü birimi (ekran genişliğinin 1/100'ü)
+    // açılan sandık: seçimden sonra kısa bir gösteri (CYD bu arada sıradaki dalgaya geçebilir)
+    private static final long OPEN_MS = 1500;
+    private long openAt;
+    private int openKind = -1;
 
     GameView(Context c, Host h) {
         super(c);
         host = h;
         tp.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
+        px.setFilterBitmap(false);
+        px.setAntiAlias(false);
+        px.setDither(false);
         setKeepScreenOn(true);
     }
 
@@ -167,6 +182,20 @@ final class GameView extends View {
         panel(c, vibR, S.vibrate ? 0xFF2A2214 : SURF, S.vibrate ? LINE : 0xFF2A2830);
         text(c, "Ses", sndR.centerX(), sndR.centerY() + 1.4f * u, 3.6f * u, S.sound ? GOLD : DIM, false, Paint.Align.CENTER);
         text(c, "Titreşim", vibR.centerX(), vibR.centerY() + 1.4f * u, 3.0f * u, S.vibrate ? GOLD : DIM, false, Paint.Align.CENTER);
+        // müzik seçimi: oyun sürerken kapalı (dosya seçici açılırsa oyun duraklar)
+        musR.set(w - 51 * u, 3 * u, w - 36 * u, 13 * u);
+        boolean musOk = musicAllowed(L);
+        panel(c, musR, SURF, musOk ? LINE : 0xFF2A2830);
+        text(c, "Müzik", musR.centerX(), musR.centerY() + 1.4f * u, 3.4f * u, musOk ? GOLD : 0xFF4A4650, false,
+                Paint.Align.CENTER);
+
+        long now = SystemClock.uptimeMillis();
+        if (openKind >= 0 && now - openAt < OPEN_MS) {
+            drawOpening(c, w, h, now - openAt);
+            postInvalidateOnAnimation();
+            return;
+        }
+        openKind = -1;
 
         String upd = host.updateText();
         updR.setEmpty();
@@ -193,6 +222,11 @@ final class GameView extends View {
         }
     }
 
+    private static boolean musicAllowed(Link L) {
+        int ph = L.phase;
+        return !L.connected || !(ph == Proto.P_PLAY || ph == Proto.P_READY || ph == Proto.P_CAL || ph == Proto.P_TEST);
+    }
+
     private void drawSearching(Canvas c, int w, int h, Link L) {
         int dots = (int) (SystemClock.uptimeMillis() / 400 % 4);
         String s = "DAXEN aranıyor" + "....".substring(0, dots);
@@ -215,6 +249,9 @@ final class GameView extends View {
                 10 * u, h * 0.37f, 80 * u, 4.2f * u, TEXT);
         text(c, "Rekor", w / 2f, h * 0.62f, 4.4f * u, DIM, false, Paint.Align.CENTER);
         text(c, fmt(L.best), w / 2f, h * 0.62f + 11 * u, 10 * u, GOLD, true, Paint.Align.CENTER);
+        String mn = host.musicName();
+        text(c, "♪ " + (mn != null ? mn : "Yerleşik ortam sesi") + "  ·  Müzik'ten değiştir", w / 2f, h * 0.86f, 3.4f * u,
+                DIM, false, Paint.Align.CENTER);
         text(c, L.rateHz + " örnek/sn gönderiliyor", w / 2f, h * 0.92f, 3.4f * u, DIM, false, Paint.Align.CENTER);
         postInvalidateDelayed(1000);
     }
@@ -278,23 +315,107 @@ final class GameView extends View {
         }
     }
 
+    /** Sandığı (sol üst x,y; genişlik sw) basar; renkli bir hale ile */
+    private void chest(Canvas c, float x, float y, float sw, boolean open, int col, float halo) {
+        float sh = sw * Chest.H / Chest.W;
+        if (halo > 0) {
+            float cx = x + sw / 2, cy = y + sh * 0.45f, R = sw * 0.85f;
+            p.setShader(new RadialGradient(cx, cy, R, (Math.min(255, (int) (halo * 255)) << 24) | (col & 0xFFFFFF),
+                    col & 0xFFFFFF, Shader.TileMode.CLAMP));
+            c.drawCircle(cx, cy, R, p);
+            p.setShader(null);
+        }
+        Bitmap b = Chest.get(open, col);
+        dst.set(x, y, x + sw, y + sh);
+        c.drawBitmap(b, null, dst, px);
+    }
+
     private void drawCards(Canvas c, int w, int h, Link L) {
         text(c, "Güçlendirme geldi", w / 2f, 31 * u, 7 * u, GOLD, true, Paint.Align.CENTER);
-        text(c, "Birini seç", w / 2f, 38 * u, 4.2f * u, DIM, false, Paint.Align.CENTER);
+        text(c, "Bir sandık aç", w / 2f, 38 * u, 4.2f * u, DIM, false, Paint.Align.CENTER);
         float top = 44 * u, ch = Math.min((h - top - 6 * u) / 3f - 3 * u, 46 * u);
+        long now = SystemClock.uptimeMillis();
+        boolean chosen = L.chosenOffer == L.offerId;
         for (int i = 0; i < 3; i++) {
             int k = L.offer[i];
             if (k < 0 || k >= Proto.CARD_NAME.length) continue;
             RectF cr = cardR[i];
             cr.set(5 * u, top + i * (ch + 3 * u), w - 5 * u, top + i * (ch + 3 * u) + ch);
-            boolean sel = L.chosenOffer == L.offerId && L.chosenIdx == i;
+            boolean sel = chosen && L.chosenIdx == i;
             panel(c, cr, sel ? 0xFF3C2E12 : SURF, sel ? GOLD : LINE);
-            p.setColor(Proto.CARD_COLOR[k]);
-            c.drawCircle(cr.left + 8 * u, cr.top + 9 * u, 3 * u, p);
-            text(c, Proto.CARD_NAME[k], cr.left + 14 * u, cr.top + 11 * u, 6 * u, GOLD, true, Paint.Align.LEFT);
-            float y = cr.top + 15 * u;
-            y += para(c, "+ " + Proto.CARD_PLUS[k], cr.left + 4 * u, y, cr.width() - 8 * u, 4.2f * u, GREEN) + u;
-            para(c, "− " + Proto.CARD_MINUS[k], cr.left + 4 * u, y, cr.width() - 8 * u, 4.2f * u, 0xFFF06E64);
+            // sandık: hafifçe nefes alır (seçilene kadar); seçilen açık durur
+            float sw = Math.min(30 * u, (ch - 6 * u) * Chest.W / Chest.H);
+            float bob = chosen ? 0 : (float) Math.sin(now / 420.0 + i * 2.1) * 0.8f * u;
+            float halo = chosen ? (sel ? 0.55f : 0) : 0.28f + 0.1f * (float) Math.sin(now / 300.0 + i);
+            chest(c, cr.left + 3 * u, cr.centerY() - sw * Chest.H / Chest.W / 2 + bob, sw, sel, Proto.CARD_COLOR[k], halo);
+            float tx = cr.left + sw + 7 * u, tw = cr.right - 3 * u - tx;
+            text(c, Proto.CARD_NAME[k], tx, cr.top + 9 * u, 5.4f * u, chosen && !sel ? DIM : GOLD, true, Paint.Align.LEFT);
+            float y = cr.top + 12.5f * u;
+            y += paraL(c, "+ " + Proto.CARD_PLUS[k], tx, y, tw, 3.8f * u, chosen && !sel ? DIM : GREEN) + 0.6f * u;
+            paraL(c, "− " + Proto.CARD_MINUS[k], tx, y, tw, 3.8f * u, chosen && !sel ? DIM : 0xFFF06E64);
+        }
+        if (!chosen) postInvalidateOnAnimation();
+    }
+
+    private float paraL(Canvas c, String s, float x, float y, float w, float size, int col) {
+        tp.setTextSize(size);
+        tp.setColor(col);
+        tp.setFakeBoldText(false);
+        tp.setTextAlign(Paint.Align.LEFT);
+        StaticLayout sl = StaticLayout.Builder.obtain(s, 0, s.length(), tp, (int) w)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).build();
+        c.save();
+        c.translate(x, y);
+        sl.draw(c);
+        c.restore();
+        return sl.getHeight();
+    }
+
+    /** Seçilen sandık ortada açılır: sarsılır, kapak kalkar, içinden güçlendirmenin rengiyle ışık ve kıvılcım */
+    private void drawOpening(Canvas c, int w, int h, long t) {
+        int k = openKind, col = Proto.CARD_COLOR[k];
+        float sw = 62 * u, sh = sw * Chest.H / Chest.W, x = (w - sw) / 2, y = h * 0.40f - sh / 2;
+        boolean open = t >= 260;
+        float shake = open ? 0 : (float) Math.sin(t / 18.0) * 1.2f * u * (t / 260f);
+        if (open) {
+            float e = Math.min(1f, (t - 260) / 300f);
+            // ışık hüzmeleri: ağızdan yukarı yelpaze, yavaş döner
+            c.save();
+            float ox = w / 2f, oy = y + sh * 0.32f;
+            c.translate(ox, oy);
+            c.rotate((t - 260) / 40f);
+            p.setColor((((int) (e * 90)) << 24) | (col & 0xFFFFFF));
+            Path ray = new Path();
+            for (int i = 0; i < 10; i++) {
+                double a0 = Math.toRadians(i * 36), a1 = Math.toRadians(i * 36 + 14);
+                float R = 70 * u;
+                ray.moveTo(0, 0);
+                ray.lineTo((float) Math.cos(a0) * R, (float) Math.sin(a0) * R);
+                ray.lineTo((float) Math.cos(a1) * R, (float) Math.sin(a1) * R);
+                ray.close();
+            }
+            c.drawPath(ray, p);
+            c.restore();
+        }
+        chest(c, x + shake, y, sw, open, col, open ? 0.7f : 0.25f);
+        if (open) {
+            // kıvılcımlar: ağızdan saçılıp süzülür (her biri sabit bir yol izler)
+            float tt = (t - 260) / 1000f;
+            for (int i = 0; i < 26; i++) {
+                double a = -Math.PI / 2 + ((i * 0.618) % 1 - 0.5) * 1.9;
+                float sp = (18 + (i * 37 % 23)) * u, life = 0.55f + (i * 13 % 7) / 14f;
+                if (tt > life) continue;
+                float sx = w / 2f + (float) Math.cos(a) * sp * tt, sy = y + sh * 0.3f + (float) Math.sin(a) * sp * tt + 30 * u * tt * tt;
+                int al = (int) (255 * (1 - tt / life));
+                p.setColor((al << 24) | ((i % 3 == 0 ? 0xFFFFFF : col) & 0xFFFFFF));
+                float s = (i % 4 == 0 ? 1.4f : 0.9f) * u;
+                c.drawRect(sx - s, sy - s, sx + s, sy + s, p);
+            }
+            float e = Math.min(1f, (t - 260) / 250f);
+            int a = (int) (255 * e) << 24;
+            text(c, Proto.CARD_NAME[k], w / 2f, y + sh + 14 * u, 8 * u, a | (GOLD & 0xFFFFFF), true, Paint.Align.CENTER);
+            para(c, "+ " + Proto.CARD_PLUS[k], 10 * u, y + sh + 18 * u, 80 * u, 4.4f * u, a | (GREEN & 0xFFFFFF));
+            para(c, "− " + Proto.CARD_MINUS[k], 10 * u, y + sh + 29 * u, 80 * u, 4.4f * u, a | 0xF06E64);
         }
     }
 
@@ -316,22 +437,26 @@ final class GameView extends View {
         Sfx S = host.sfx();
         if (sndR.contains(x, y)) {
             S.sound = !S.sound;
-            S.ambient(S.sound);
+            host.refreshMusic();
             MainActivity.savePrefs(getContext(), S);
         } else if (vibR.contains(x, y)) {
             S.vibrate = !S.vibrate;
             S.buzz(30, 150);
             MainActivity.savePrefs(getContext(), S);
+        } else if (musR.contains(x, y)) {
+            if (musicAllowed(L)) host.musicMenu();
         } else if (!updR.isEmpty() && updR.contains(x, y)) {
             host.openUpdate();
         } else if (!L.connected) {
             if (ipR.contains(x, y)) host.askIp();
-        } else if (L.phase == Proto.P_CARDS) {
+        } else if (L.phase == Proto.P_CARDS && L.chosenOffer != L.offerId) {
             for (int i = 0; i < 3; i++)
-                if (cardR[i].contains(x, y)) {
+                if (cardR[i].contains(x, y) && L.offer[i] >= 0 && L.offer[i] < Proto.CARD_NAME.length) {
                     L.choose(i);
-                    S.play("pick");
-                    S.buzz(20, 140);
+                    openKind = L.offer[i];
+                    openAt = SystemClock.uptimeMillis();
+                    S.chest();
+                    S.buzzPattern(new long[] {0, 30, 60, 30, 140, 90}, new int[] {0, 120, 0, 120, 0, 220});
                 }
         }
         invalidate();
