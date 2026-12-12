@@ -1,23 +1,31 @@
 #pragma once
 // Ağ Radarı: aynı Wi-Fi'deki bütün cihazlar bir radar ekranında. Her cihazın üreticisi (MAC'ten),
-// adı (mDNS, NetBIOS, SSDP) ve türü (telefon, TV, yazıcı…); merkeze uzaklık yanıt süresi. Dokununca
-// ayrıntı, ad verme ve ping. "Yeni cihaz bildir" açıksa 10 dakikada bir bakar, tanımadığı bir cihaz
-// ağa katılınca mavi ışık yakar. Sistem tarafı sys/radar.h, hesaplar core/radarcalc.h.
+// adı (mDNS, NetBIOS, SSDP) ve türü (telefon, TV, yazıcı…). Merkeze uzaklık sinyal gücü: karta yakın
+// olan merkeze yakın. Yön ölçülemez (tek anten): cihazlar dairenin çevresine eşit aralıkla dizilir.
+// Bir süredir ses vermeyen "uykuda" (soluk) gösterilir. Harita sekmesi: DAXEN Gözcü'de çizilen ev
+// planı, kart ve cihazların tahmini odası. Dokununca ayrıntı (sinyal geçmişi, yaklaşıyor/uzaklaşıyor),
+// ad verme ve ping. "Yeni cihaz bildir" açıksa 10 dakikada bir bakar, tanımadığı bir cihaz ağa
+// katılınca mavi ışık yakar. Sistem tarafı sys/radar.h ve sys/vanelink.h, hesaplar core/radarcalc.h
+// ve core/mapcalc.h.
 // Ayrıntı: docs/radar.md.
 #include "../os/shell.h"
 
-static uint8_t agTab = 0;     // 0 radar, 1 liste
+static uint8_t agTab = 0;     // 0 radar, 1 liste, 2 harita
 static int agSel = -1;        // seçili cihaz (agDevices sırası)
 static bool agDetail = false;
 static int agTop = 0;
 static int agSweep = 0;       // tarayan çizginin açısı
 static uint32_t agDrawAt = 0;
 static int agLastCount = -1, agLastProg = -2;
-static const char* const RD_TABS[] = {"Radar", "Liste"};
+static uint32_t agLiveAt = 0, agMapSig = 0;
+static int agMapRoom = 0;  // Harita'da seçili oda
+static int agMx = 0, agMy = 0, agCs = 5, agBx = 0, agBy = 0;  // haritanın ekrandaki yeri ve kare boyu
+static const char* const RD_TABS[] = {"Radar", "Liste", "Harita"};
 #define RD_CX 96
 #define RD_CY (HDR_H + 28 + 74)
 #define RD_R 66
 #define RD_BY 206
+static const uint16_t RD_RED = rgbn(0xD0, 0x55, 0x50);
 
 static uint8_t rkIcon(uint8_t k) {
   static const uint8_t T[RK_N] = {I_CHIP, I_WIFI, I_PHONE, I_CODE, I_DISPLAY, I_FILE, I_LIGHT, I_GAMEPAD, I_EYE, I_VOLUME};
@@ -38,23 +46,63 @@ static uint16_t rkColor(uint8_t k) {
   return C_TEXT3;
 }
 
-// Liste sırası: bu kart, modem, sonra IP'ye göre
+// Liste sırası: bu kart, modem, çevrimiçiler (karta yakın önce), sonra uykudakiler
 static std::vector<int> agOrder() {
   auto& d = agDevices();
   std::vector<int> o(d.size());
   for (size_t i = 0; i < d.size(); i++) o[i] = i;
   std::sort(o.begin(), o.end(), [&](int a, int b) {
-    int ra = d[a].self ? 0 : d[a].gateway ? 1 : 2, rb = d[b].self ? 0 : d[b].gateway ? 1 : 2;
+    int ra = d[a].self ? 0 : d[a].gateway ? 1 : d[a].away ? 3 : 2, rb = d[b].self ? 0 : d[b].gateway ? 1 : d[b].away ? 3 : 2;
     if (ra != rb) return ra < rb;
+    int sa = d[a].rssi ? d[a].rssi : -127, sb = d[b].rssi ? d[b].rssi : -127;
+    if (sa != sb) return sa > sb;
     return d[a].ip[3] < d[b].ip[3];
   });
   return o;
 }
 
-static void agDotPos(const RadDev& d, int& x, int& y) {
-  float a = radAngle(d.mac) * 3.14159265f / 180.f, r = radRadius(d) * (RD_R - 6) / 1000.f;
-  x = RD_CX + (int)(r * std::cos(a));
-  y = RD_CY + (int)(r * std::sin(a));
+// Radardaki yer: yarıçap sinyal gücünden (karta yakın = merkeze yakın). Yön bilinmediği için açı
+// gerçek değildir: cihazlar türlerine göre sıralanıp çevreye eşit aralıkla dizilir.
+static void agLayout(std::vector<int16_t>& px, std::vector<int16_t>& py) {
+  auto& d = agDevices();
+  px.assign(d.size(), RD_CX), py.assign(d.size(), RD_CY);
+  std::vector<int> o;
+  for (size_t i = 0; i < d.size(); i++)
+    if (!d[i].self) o.push_back(i);
+  std::sort(o.begin(), o.end(), [&](int a, int b) {
+    int ka = d[a].gateway ? -1 : radKind(d[a]), kb = d[b].gateway ? -1 : radKind(d[b]);
+    if (ka != kb) return ka < kb;
+    return memcmp(d[a].mac, d[b].mac, 6) < 0;
+  });
+  for (size_t k = 0; k < o.size(); k++) {
+    float a = (-90.f + k * 360.f / o.size()) * 3.14159265f / 180.f, r = radRadius(d[o[k]]) * (RD_R - 6) / 1000.f;
+    px[o[k]] = RD_CX + (int)(r * std::cos(a));
+    py[o[k]] = RD_CY + (int)(r * std::sin(a));
+  }
+}
+static String agAgo(uint32_t ms) {
+  uint32_t s = ms / 1000;
+  if (s < 20) return "az önce";
+  if (s < 60) return String(s) + " sn önce";
+  if (s < 3600) return String(s / 60) + " dk önce";
+  return String(s / 3600) + " sa önce";
+}
+// "-62 dBm · ~3 m" ya da "uykuda · 7 dk önce"
+static String agSignalText(const RadDev& d) {
+  if (d.self) return "bu kart";
+  if (d.away) return "uykuda · " + agAgo(millis() - d.seenMs);
+  if (!d.rssi) return "sinyali henüz duyulmadı";
+  return String(d.rssi) + " dBm · " + radMetersText(d.rssi);
+}
+static String agRoomText(const RadDev& d) {
+  const VaneMap* m = vlMap();
+  int r = vlRoomOf(d);
+  if (!m || !r) return "";
+  return (r < 0 ? "büyük ihtimalle " : "") + m->roomName(r < 0 ? -r : r);
+}
+static uint16_t agDotColor(const RadDev& d) {
+  uint16_t c = d.self ? C_TEXT : rkColor(radKind(d));
+  return d.away ? mix565(C_BG, c, 0.35f) : c;
 }
 
 static std::vector<String> agSummary() {
@@ -71,12 +119,12 @@ static std::vector<String> agSummary() {
 
 static void agDrawTabs() {
   fillBg(0, HDR_H, SCR_W, 28);
-  segmented(8, HDR_H + 3, 160, 22, RD_TABS, 2, agTab);
+  segmented(8, HDR_H + 3, 160, 22, RD_TABS, 3, agTab);
   auto& d = agDevices();
-  int n = 0;
-  for (auto& x : d) n += !x.self;
-  String r = d.empty() ? (agLastScan() ? "" : "Henüz taranmadı") : String(n) + " cihaz";
-  text(r, 308, HDR_H + 14, F_SM, C_TEXT2, C_BG, MR_DATUM);
+  int n = 0, on = 0;
+  for (auto& x : d) n += !x.self, on += !x.self && !x.away;
+  String r = d.empty() ? (agLastScan() ? "" : "Henüz taranmadı") : String(on) + " açık" + (n > on ? " · " + String(n - on) + " uykuda" : "");
+  text(fit(r, F_XS, 140), 312, HDR_H + 14, F_XS, C_TEXT2, C_BG, MR_DATUM);
 }
 
 // Radar dairesi: halkalar, tarayan çizgi, noktalar (yalnızca dairenin içi silinir: titremez)
@@ -95,10 +143,13 @@ static void agDrawScope() {
     }
   }
   auto& d = agDevices();
+  std::vector<int16_t> px, py;
+  agLayout(px, py);
   for (size_t i = 0; i < d.size(); i++) {
-    int x, y;
-    agDotPos(d[i], x, y);
-    tft.fillCircle(x, y, d[i].self ? 4 : 3, d[i].self ? C_TEXT : rkColor(radKind(d[i])));
+    int x = px[i], y = py[i];
+    if (d[i].away) tft.drawCircle(x, y, 3, agDotColor(d[i]));
+    else tft.fillCircle(x, y, d[i].self ? 4 : 3, agDotColor(d[i]));
+    if (!d[i].away && radMoveText(d[i]).length()) tft.drawCircle(x, y, 5, mix565(C_BG, C_ACC, 0.7f));
     if (d[i].isNew) tft.drawCircle(x, y, 6, C_TEXT);
     if ((int)i == agSel) tft.drawCircle(x, y, 8, C_ACC);
   }
@@ -119,8 +170,11 @@ static void agDrawPanel() {
     y += 4;
     String v = radVendorName(s, agOui());
     if (v.length()) text(fit(v, F_XS, PW), PX, y, F_XS, C_TEXT2, C_BG), y += 15;
-    text(radIpText(s.ip), PX, y, F_XS, C_TEXT2, C_BG), y += 15;
-    text(s.self ? String("bu kart") : s.rtt >= 0 ? String(s.rtt) + " ms" : String("ping yanıtı yok"), PX, y, F_XS, C_TEXT3, C_BG);
+    text(s.ip[0] ? radIpText(s.ip) : String("IP henüz yok"), PX, y, F_XS, C_TEXT2, C_BG), y += 15;
+    text(fit(agSignalText(s), F_XS, PW), PX, y, F_XS, s.away ? C_TEXT3 : C_TEXT2, C_BG), y += 15;
+    String mv = s.away ? "" : radMoveText(s), rm = agRoomText(s);
+    if (mv.length()) text(mv, PX, y, F_XS, C_ACC, C_BG), y += 15;
+    if (rm.length() && y < RD_BY - 30) text(fit(rm, F_XS, PW), PX, y, F_XS, C_TEXT2, C_BG);
     if (!s.self) text("Ayrıntı: dokun", PX, RD_BY - 18, F_XS, C_ACC, C_BG);
   } else if (!d.empty()) {
     int y = Y0 + 8;
@@ -129,8 +183,8 @@ static void agDrawPanel() {
       text(l, PX, y, F_SM, C_TEXT2, C_BG);
       y += 18;
     }
-    text("Noktaya dokun: adı", PX, RD_BY - 32, F_XS, C_TEXT3, C_BG);
-    text("Merkeze yakın: hızlı", PX, RD_BY - 18, F_XS, C_TEXT3, C_BG);
+    text("Merkez: karta yakın", PX, RD_BY - 32, F_XS, C_TEXT3, C_BG);
+    text("Yön gösterilmez", PX, RD_BY - 18, F_XS, C_TEXT3, C_BG);
   } else {
     auto ls = wrapText("Tara'ya bas: aynı Wi-Fi'deki telefonlar, TV'ler, yazıcılar burada belirir.", F_SM, PW, 6);
     int y = Y0 + 12;
@@ -158,11 +212,127 @@ static void agDrawList() {
     const RadDev& x = d[o[agTop + k]];
     uint8_t kind = radKind(x);
     String v = radVendorName(x, agOui());
-    String sub = (v.length() ? v + " · " : String("")) + radIpText(x.ip);
-    String val = x.isNew ? "Yeni" : x.self ? "" : x.rtt >= 0 ? String(x.rtt) + " ms" : "";
-    listRow(Y0 + k * RH, RH, x.self ? I_RADAR : rkIcon(kind), radTitle(x, agOui()), sub, val, !x.self, false, x.isNew ? C_ACC : C_TEXT);
+    String rm = agRoomText(x);
+    String sub = (v.length() ? v + " · " : String("")) + (rm.length() ? rm : x.ip[0] ? radIpText(x.ip) : String("IP yok"));
+    String val = x.isNew ? "Yeni" : x.self ? "" : x.away ? "uykuda" : x.rssi ? radMetersText(x.rssi) : "";
+    listRow(Y0 + k * RH, RH, x.self ? I_RADAR : rkIcon(kind), radTitle(x, agOui()), sub, val, !x.self, false,
+            x.isNew ? C_ACC : x.away ? C_TEXT3 : C_TEXT);
   }
   scrollBar(Y0, RD_BY - Y0, agTop, VIS, o.size());
+}
+
+// --- Harita sekmesi ---
+static uint16_t agRoomColor(int r) {
+  static const uint8_t P[7][3] = {{0x5A, 0x8C, 0xC8}, {0xC8, 0x96, 0x50}, {0x78, 0xAA, 0x6E}, {0xA0, 0x78, 0xC8},
+                                  {0x50, 0xAA, 0xAA}, {0xC8, 0x6E, 0x8C}, {0x96, 0x96, 0x6E}};
+  if (r < 1 || r > 7) return mix565(C_BG, C_TEXT3, 0.25f);
+  return mix565(C_BG, rgbn(P[r - 1][0], P[r - 1][1], P[r - 1][2]), 0.32f);
+}
+// Kullanılan alanı ekrana sığdır (kare boyu en çok 12 px)
+static void agMapFit(const VaneMap& m) {
+  int x0 = VM_W, y0 = VM_H, x1 = -1, y1 = -1;
+  for (int y = 0; y < VM_H; y++)
+    for (int x = 0; x < VM_W; x++)
+      if (m.kind(x, y) != VK_OUT || (x == m.cardX && y == m.cardY)) x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
+  if (x1 < 0) x0 = y0 = 0, x1 = VM_W - 1, y1 = VM_H - 1;
+  const int AW = 200, AH = RD_BY - HDR_H - 28 - 8;
+  int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  agCs = std::max(2, std::min(12, std::min(AW / bw, AH / bh)));
+  agBx = x0, agBy = y0;
+  agMx = 4 + (AW - bw * agCs) / 2;
+  agMy = HDR_H + 28 + 4 + (AH - bh * agCs) / 2;
+}
+static uint32_t agMapSignature() {
+  auto& d = agDevices();
+  uint32_t h = 2166136261u ^ (uint32_t)agMapRoom;
+  for (size_t i = 0; i < d.size(); i++) h = (h ^ (uint32_t)(vlRoomOf(d[i]) + 8 + i * 16 + d[i].away * 4096)) * 16777619u;
+  h ^= nbGet().det.motion * 77u + nbGet().armed * 131u;
+  return h;
+}
+static void agDrawMap() {
+  const int Y0 = HDR_H + 28, PX = 212, PW = SCR_W - PX - 4;
+  fillBg(0, Y0, SCR_W, RD_BY - Y0);
+  const VaneMap* m = vlMap();
+  if (!m) {
+    emptyState(Y0, RD_BY - Y0, I_RADAR, "Ev haritası yok", "Telefondaki DAXEN Gözcü uygulamasında çiz, kontrol et ve gönder");
+    return;
+  }
+  agMapFit(*m);
+  // kareler: aynı renkteki yan yana kareler tek dikdörtgen
+  for (int y = agBy; y < VM_H; y++) {
+    int sy = agMy + (y - agBy) * agCs;
+    if (sy + agCs > RD_BY - 2) break;
+    int x = agBx;
+    while (x < VM_W) {
+      uint8_t k = m->kind(x, y);
+      int rr = m->room(x, y);
+      uint16_t c = k == VK_WALL ? C_TEXT2 : k == VK_FLOOR ? agRoomColor(rr) : C_BG;
+      int x2 = x + 1;
+      while (x2 < VM_W && m->kind(x2, y) == k && m->room(x2, y) == rr) x2++;
+      int sx = agMx + (x - agBx) * agCs, ex = std::min(agMx + (x2 - agBx) * agCs, 208);
+      if (c != C_BG && sx < 208) tft.fillRect(sx, sy, ex - sx, agCs, c);
+      x = x2;
+    }
+  }
+  // oda adları ve seçili odanın çerçevesi
+  for (int r = 1; r <= VM_ROOMS; r++) {
+    float cx, cy;
+    if (!vmRoomCenter(*m, r, cx, cy)) continue;
+    int sx = agMx + (int)((cx - agBx) * agCs), sy = agMy + (int)((cy - agBy) * agCs);
+    String nm = fit(m->roomName(r), F_XS, 70);
+    text(nm, sx, sy - 9, F_XS, r == agMapRoom ? C_ACC : C_TEXT2, agRoomColor(r), MC_DATUM);
+  }
+  // kart
+  if (m->cardX >= 0) {
+    int sx = agMx + (m->cardX - agBx) * agCs + agCs / 2, sy = agMy + (m->cardY - agBy) * agCs + agCs / 2;
+    tft.fillCircle(sx, sy, 4, C_TEXT);
+    tft.drawCircle(sx, sy, 7, nbGet().det.motion && nbGet().mode == SM_WATCH ? RD_RED : C_ACC);
+  }
+  // cihazlar: tahmini odasının ortasına, yan yana
+  auto& d = agDevices();
+  int perRoom[VM_ROOMS + 1] = {0}, unknown = 0;
+  for (size_t i = 0; i < d.size(); i++) {
+    if (d[i].self || d[i].away) continue;
+    int r = vlRoomOf(d[i]), ar = r < 0 ? -r : r;
+    float cx, cy;
+    if (!ar || !vmRoomCenter(*m, ar, cx, cy)) {
+      unknown++;
+      continue;
+    }
+    int k = perRoom[ar]++;
+    int sx = agMx + (int)((cx - agBx) * agCs) + (k % 4 - 1) * 8 - 4, sy = agMy + (int)((cy - agBy) * agCs) + 4 + (k / 4) * 8;
+    if (r < 0) tft.drawCircle(sx, sy, 3, agDotColor(d[i]));
+    else tft.fillCircle(sx, sy, 3, agDotColor(d[i]));
+  }
+  // sağ panel
+  int y = Y0 + 6;
+  if (agMapRoom) {
+    text(fit(m->roomName(agMapRoom), F_SM, PW), PX, y, F_SM, C_ACC, C_BG), y += 20;
+    int n = 0;
+    for (auto& x : d) {
+      if (x.self || x.away) continue;
+      int r = vlRoomOf(x);
+      if ((r < 0 ? -r : r) != agMapRoom) continue;
+      if (y < RD_BY - 44) text(fit(radTitle(x, agOui()), F_XS, PW), PX, y, F_XS, r < 0 ? C_TEXT3 : C_TEXT, C_BG), y += 15;
+      n++;
+    }
+    if (!n) text("Burada cihaz yok", PX, y, F_XS, C_TEXT3, C_BG);
+  } else {
+    bool anyFp = false;
+    for (int r = 1; r <= VM_ROOMS; r++) anyFp |= m->fp[r - 1] != 0;
+    if (!anyFp) {
+      for (auto& l : wrapText("Odaları tanıtmak için Gözcü'de her odada \"Oda öğret\"e bas.", F_XS, PW, 5)) text(l, PX, y, F_XS, C_TEXT3, C_BG), y += 14;
+    } else {
+      for (int r = 1; r <= VM_ROOMS && y < RD_BY - 60; r++)
+        if (perRoom[r]) text(fit(m->roomName(r), F_XS, PW - 22) , PX, y, F_XS, C_TEXT2, C_BG), text(String(perRoom[r]), PX + PW, y, F_XS, C_TEXT, C_BG, TR_DATUM), y += 15;
+      if (unknown) text("Belirsiz: " + String(unknown), PX, y, F_XS, C_TEXT3, C_BG), y += 15;
+    }
+  }
+  const Sentry& st = nbGet();
+  String ns = st.armed ? (st.mode == SM_WATCH ? (st.det.motion ? "Nöbet: hareket!" : "Nöbet kurulu") : "Nöbet kuruluyor") : "Nöbet kapalı";
+  text(ns, PX, RD_BY - 32, F_XS, st.armed && st.det.motion ? RD_RED : C_TEXT2, C_BG);
+  text(vlLinked() ? "Gözcü bağlı" : "Odaya dokun", PX, RD_BY - 18, F_XS, vlLinked() ? C_ACC : C_TEXT3, C_BG);
+  agMapSig = agMapSignature();
 }
 
 static void agDrawBottom() {
@@ -199,12 +369,14 @@ static void agDrawDetail(bool full) {
     String v;
   };
   String v = radVendorName(x, agOui());
+  String mv = x.away ? "" : radMoveText(x), rm = agRoomText(x);
   std::vector<Row> rows = {
+      {"Sinyal", agSignalText(x) + (mv.length() ? " · " + mv : String(""))},
       {"Üretici", v.length() ? v : String("bilinmiyor")},
-      {"IP", radIpText(x.ip)},
+      {"IP", x.ip[0] ? radIpText(x.ip) + (x.rtt >= 0 ? " · " + String(x.rtt) + " ms" : String("")) : String("henüz yok (yalnızca dinlendi)")},
       {"MAC", macText(x.mac) + (macRandom(x.mac) ? " (gizli)" : "")},
-      {"Yanıt", x.self ? String("-") : x.rtt >= 0 ? String(x.rtt) + " ms" : String("ping yanıtı yok")},
   };
+  if (rm.length()) rows.insert(rows.begin() + 1, {"Oda", rm});
   if (x.host.length()) rows.push_back({"Kendi adı", x.host + " (" + x.via + ")"});
   if (x.product.length()) rows.push_back({"Tanıttığı", x.product});
   if (x.first) rows.push_back({"İlk görülme", nbTime(x.first, true)});
@@ -214,6 +386,23 @@ static void agDrawDetail(bool full) {
     text(r.k, 12, y, F_XS, C_TEXT3, C_BG);
     text(fit(r.v, F_SM, 210), 100, y - 2, F_SM, C_TEXT, C_BG);
     y += 20;
+  }
+  if (!x.self) {  // son 1 dk sinyal: yükselen çizgi yaklaşıyor demek
+    const int SX = 200, SY = HDR_H + 30, SW = 112, SH = 16;
+    tft.drawFastHLine(SX, SY + SH, SW, C_LINE);
+    int px = -1, py = 0;
+    for (int i = 0; i < x.histN; i++) {
+      int v = x.hist[i];
+      int cx = SX + (RD_HIST - x.histN + i) * (SW - 1) / (RD_HIST - 1);
+      if (!v) {
+        px = -1;
+        continue;
+      }
+      int cy = SY + SH - (constrain(v, -95, -35) + 95) * SH / 60;
+      if (px >= 0) tft.drawLine(px, py, cx, cy, C_ACC);
+      else tft.drawPixel(cx, cy, C_ACC);
+      px = cx, py = cy;
+    }
   }
   fillBg(0, RD_BY, SCR_W, SCR_H - RD_BY);
   if (!x.self) {
@@ -233,7 +422,8 @@ static void agDraw(bool full) {
   }
   agDrawTabs();
   if (agTab == 0) agDrawRadar();
-  else agDrawList();
+  else if (agTab == 1) agDrawList();
+  else agDrawMap();
   agDrawBottom();
   agLastCount = agDevices().size();
   agLastProg = agProgress();
@@ -244,7 +434,16 @@ static void agTick() {
   uint32_t ms = millis();
   if (toastUntil && (int32_t)(toastUntil - ms) > 0) return;
   int p = agProgress();
-  if (p < 0 && agLastProg < 0) return;
+  if (p < 0 && agLastProg < 0) {  // tarama yok: sinyaller 2 sn'de bir tazelenir
+    if (ms - agLiveAt < 2000) return;
+    agLiveAt = ms;
+    if (agTab == 0) agDrawScope(), agDrawPanel();
+    else if (agTab == 2) {
+      if (agMapSignature() != agMapSig) agDrawMap();
+    } else agDrawList();
+    agDrawTabs();
+    return;
+  }
   if (ms - agDrawAt < 120) return;
   agDrawAt = ms;
   agSweep = (agSweep + 12) % 360;
@@ -259,7 +458,8 @@ static void agTick() {
   if (agTab == 0) {
     agDrawScope();
     if (more) agDrawPanel();
-  } else if (more) agDrawList();
+  } else if (agTab == 1 && more) agDrawList();
+  else if (agTab == 2 && more) agDrawMap();
   if (more) agDrawTabs();
   agLastCount = agDevices().size();
   if (p != agLastProg) agDrawBottom();
@@ -309,8 +509,9 @@ static void agTap(int x, int y) {
     return;
   }
   if (y >= HDR_H && y < HDR_H + 28 && x < 170) {
-    agTab = segmentedHit(x, 8, 160, 2);
+    agTab = segmentedHit(x, 8, 160, 3);
     agTop = 0;
+    agMapRoom = 0;
     agDraw(false);
     return;
   }
@@ -326,6 +527,15 @@ static void agTap(int x, int y) {
     return;
   }
   auto& d = agDevices();
+  if (agTab == 2 && y >= HDR_H + 28) {  // odaya dokun: o odadaki cihazlar
+    const VaneMap* m = vlMap();
+    if (!m || x >= 208) return;
+    int cx = agBx + (x - agMx) / std::max(1, agCs), cy = agBy + (y - agMy) / std::max(1, agCs);
+    int r = x < agMx || y < agMy ? 0 : m->room(cx, cy);
+    agMapRoom = r == agMapRoom ? 0 : r;
+    agDrawMap();
+    return;
+  }
   if (y < HDR_H + 28 || d.empty()) return;
   if (agTab == 1) {
     const int RH = 38;
@@ -344,9 +554,10 @@ static void agTap(int x, int y) {
     return;
   }
   int best = -1, bd = 22 * 22;  // en yakın nokta
+  std::vector<int16_t> lx, ly;
+  agLayout(lx, ly);
   for (size_t i = 0; i < d.size(); i++) {
-    int px, py;
-    agDotPos(d[i], px, py);
+    int px = lx[i], py = ly[i];
     int dd = (px - x) * (px - x) + (py - y) * (py - y);
     if (dd < bd) bd = dd, best = i;
   }

@@ -67,7 +67,10 @@ static void nbDrawTop() {
   text(fit(word, F_MD, 128), 56, HDR_H + 10, F_MD, col, C_BG);  // F_LG yalnızca rakam taşır
   text(fit(sub, F_XS, 250), 56, HDR_H + 36, F_XS, C_TEXT2, C_BG);
   text(fit(nbSourceText(), F_XS, 120), 308, HDR_H + 6, F_XS, C_TEXT3, C_BG, TR_DATUM);
-  text(String(nbSensName(nbSensGet())) + " hassasiyet", 308, HDR_H + 20, F_XS, C_TEXT3, C_BG, TR_DATUM);
+  String sens = String(nbSensName(nbSensGet())) + " hassasiyet";
+  if (s.mode == SM_WATCH) sens = String(nbSensName(nbSensGet())) + " · puan " + String(std::max(0.f, s.det.score), 1) + "/1";
+  fillBg(188, HDR_H + 18, 124, 14);
+  text(sens, 308, HDR_H + 20, F_XS, s.det.score >= 1 ? ST_RED : C_TEXT3, C_BG, TR_DATUM);
 }
 
 // Son 60 sn: hareket puanı (vurgu; eşik üstü kırmızı), eşik çizgisi, ışık (soluk)
@@ -204,7 +207,8 @@ static void nbTick() {
 }
 
 static void nbMenu() {
-  menu("Oda Nöbetçisi", {"Hassasiyet: " + String(nbSensName(nbSensGet())), "Olayları temizle", "Nasıl çalışır?"}, [](int c) {
+  menu("Oda Nöbetçisi", {"Hassasiyet: " + String(nbSensName(nbSensGet())), "Olayları temizle", "Nasıl çalışır?",
+                         String("Ölçüm kaydı: ") + (nbLogGet() ? "açık" : "kapalı")}, [](int c) {
     if (c == 0) {
       menu("Hassasiyet", {"Yüksek (küçük hareketler)", "Orta", "Düşük (evcil hayvan, perde)"},
            [](int k) {
@@ -224,6 +228,9 @@ static void nbMenu() {
                "Modemden gelen Wi-Fi sinyali odadaki insanlardan yansır. Biri yürüyünce kartın ölçtüğü sinyal "
                "titrer. Kart önce boş odayı 15 sn öğrenir, sonra fazlasını hareket sayar. Işık sensörü lamba ve "
                "kapı değişimini yakalar. Kart odada, modemle arasında kalan yerde en iyi çalışır.");
+    } else if (c == 3) {
+      nbLogSet(!nbLogGet());
+      toast(nbLogGet() ? "Ölçümler SD'ye yazılıyor (/daxen/nobetci/olcum.csv, en çok 1 saat)" : "Ölçüm kaydı kapandı");
     }
   });
 }

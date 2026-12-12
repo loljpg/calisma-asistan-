@@ -3828,7 +3828,7 @@ static void testSentry() {
     int end = -1;
     for (int i = 0; i < 40 && end < 0; i++)
       if (d.feed(0.02f) && !d.motion) end = i;
-    CHECK(end >= 7 && end <= 20);  // ani bitmez (8 sakin pencere)
+    CHECK(end >= 5 && end <= 12);  // ani bitmez (6 sakin pencere)
     CHECK(!d.feed(NAN) && !d.feed(-1));
     MotionDet low;
     low.sens = SS_LOW;
@@ -3839,6 +3839,35 @@ static void testSentry() {
     for (int i = 0; i < ST_LEARN_N; i++) mid.feed(0.02f);
     for (int i = 0; i < 6; i++) mid.feed(0.045f);
     CHECK(mid.motion);
+    // oda dolu öğrenilse bile taban aşağı hızlı iner; ikinci hareket kaçmaz
+    MotionDet busy;
+    for (int i = 0; i < ST_LEARN_N; i++) busy.feed(0.05f + (i % 3) * 0.002f);
+    float mu0 = busy.mu;
+    for (int i = 0; i < 60; i++) busy.feed(0.02f);
+    CHECK(!busy.motion && busy.mu < mu0 - 0.02f);
+    int st = -1;
+    for (int i = 0; i < 10 && st < 0; i++)
+      if (busy.feed(0.12f) && busy.motion) st = i;
+    CHECK(st >= 0);
+  }
+  group("Nöbetçi: hareket sürerken yeni hareket");
+  {
+    Sentry s;
+    uint32_t ms = 0, ut = 1765560000;
+    s.live(false);
+    s.arm(true, ms);
+    ms += 15000;
+    for (int i = 0; i < ST_LEARN_N; i++, ms += 250) s.window(0.02f, SRC_CSI, ms, ut);
+    for (int i = 0; i < 8; i++, ms += 250) s.window(0.2f, SRC_CSI, ms, ut + 10);
+    CHECK(s.evN == 1 && s.evOpen);
+    for (int i = 0; i < 12; i++, ms += 250) s.window(0.035f, SRC_CSI, ms, ut + 12);  // kısa duraklama (sürüyor sayılır)
+    CHECK(s.det.motion);
+    for (int i = 0; i < 8; i++, ms += 250) s.window(0.2f, SRC_CSI, ms, ut + 14);  // yeniden hareket
+    CHECK(s.evN == 2 && s.retrigN == 1);
+    for (int i = 0; i < 20; i++, ms += 250) s.window(0.02f, SRC_CSI, ms, ut + 20);
+    CHECK(!s.evOpen && !s.det.motion);
+    for (int i = 0; i < 8; i++, ms += 250) s.window(0.2f, SRC_CSI, ms, ut + 30);  // bittikten sonra yeni hareket
+    CHECK(s.evN == 3 && s.det.motion);
   }
   group("Nöbetçi: ışık değişimi");
   {
@@ -3991,7 +4020,7 @@ static void testRadar() {
     CHECK(radTitle(g_rd[2], g_oui) == "Sinan-iPhone" && radKind(g_rd[2]) == RK_PHONE);
     CHECK(radTitle(g_rd[3], g_oui) == "Samsung" && radKind(g_rd[3]) == RK_TV);
     CHECK(radTitle(g_rd[6], g_oui) == "Telefon (gizli adres)" && radVendorName(g_rd[6], g_oui) == "Gizli adres");
-    CHECK(radRadius(g_rd[8]) == 1000 && radRadius(g_rd[5]) < radRadius(g_rd[6]));
+    CHECK(radRadius(g_rd[8]) == 1000 && radRadius(g_rd[5]) < radRadius(g_rd[6]) && radRadius(g_rd[1]) < radRadius(g_rd[5]));
     RadDev c = g_rd[3];
     c.custom = "Salon TV";
     CHECK(radTitle(c, g_oui) == "Salon TV");
@@ -4004,6 +4033,104 @@ static void testRadar() {
     CHECK(radParseKnown(line, m, f, l, cu));
     CHECK(!memcmp(m, g_rd[2].mac, 6) && f == 100 && l == 200 && cu == "Annemin/telefonu");
     CHECK(!radParseKnown("00112233|1|2|x", m, f, l, cu) && !radParseKnown("0011223344ZZ|1|2|", m, f, l, cu));
+  }
+  group("Radar: sinyal, uzaklık, hareket");
+  {
+    RadDev d;
+    CHECK(radRadius(d) == 1000 && radMetersText(0) == "");
+    d.rssi = -35;
+    CHECK(radRadius(d) == 120);
+    d.rssi = -90;
+    CHECK(radRadius(d) == 1000);
+    CHECK(radMetersText(-40) == "~1 m" && radMetersText(-55) == "~3 m" && radMetersText(-85) == "10 m+");
+    CHECK(radMoveText(d) == "");
+    for (int i = 0; i < 8; i++) radPushHist(d, (int8_t)(-80 + i * 3));
+    float sp, tr;
+    CHECK(radMotion(d, sp, tr) && tr > 5 && radMoveText(d) == "yaklaşıyor");
+    RadDev e;
+    for (int i = 0; i < 8; i++) radPushHist(e, (int8_t)(-50 - i * 3));
+    CHECK(radMoveText(e) == "uzaklaşıyor");
+    RadDev f;
+    for (int i = 0; i < 8; i++) radPushHist(f, (int8_t)(i % 2 ? -50 : -62));
+    CHECK(radMoveText(f) == "hareket ediyor");
+    RadDev g;
+    for (int i = 0; i < 40; i++) radPushHist(g, (int8_t)(i % 3 ? -60 : 0));
+    CHECK(g.histN == RD_HIST && radMoveText(g) == "");
+    RadDev h;
+    for (int i = 0; i < 4; i++) radPushHist(h, -60);
+    CHECK(!radMotion(h, sp, tr));
+  }
+  group("Harita: dosya biçimi ve oda tahmini");
+  {
+    hostSampleMap();
+    CHECK(g_vm.rooms() == 5 && g_vm.roomName(1) == "Salon" && g_vm.roomName(6) == "Oda 6");
+    CHECK(vmCardRoom(g_vm) == 1 && g_vm.kind(2, 2) == VK_WALL && g_vm.kind(5, 5) == VK_FLOOR && g_vm.kind(39, 27) == VK_OUT);
+    std::vector<uint8_t> b(VM_BYTES + 10);
+    int n = vmEncode(g_vm, b.data(), b.size());
+    CHECK(n == VM_BYTES && !vmEncode(g_vm, b.data(), 100));
+    VaneMap m;
+    CHECK(vmDecode(b.data(), n, m) && m.ok && m.ver == 3 && m.cardX == 6 && !memcmp(m.cell, g_vm.cell, sizeof m.cell));
+    CHECK(m.roomName(3) == "Yatak odası" && m.fp[0] == -50);
+    CHECK(!vmDecode(b.data(), n - 1, m) && !vmDecode(b.data() + 1, n - 1, m));
+    b[9] = 0xFF;  // tanımsız tür temizlenir
+    b[n - 1] = 5;  // olmayacak sinyal atılır
+    VaneMap q;
+    CHECK(vmDecode(b.data(), n, q) && q.kind(0, 0) == VK_OUT && q.fp[VM_ROOMS - 1] == 0);
+    float cx, cy;
+    CHECK(vmRoomCenter(g_vm, 2, cx, cy) && cx > 18 && cx < 29 && cy > 2 && cy < 10 && !vmRoomCenter(g_vm, 7, cx, cy));
+    CHECK(vmRoomFor(g_vm, -50) == 1 && vmRoomFor(g_vm, -73) == 3 && vmRoomFor(g_vm, -95) == 0);
+    CHECK(vmRoomFor(g_vm, -61) == -2);  // mutfak (-63) ile koridor (-58) yakın: belirsiz
+    CHECK(vmRoomFor(g_vm, 0) == 0);
+    VaneMap empty;
+    CHECK(vmRoomFor(empty, -50) == 0 && empty.rooms() == 0);
+  }
+  group("Gözcü: bağlantı paketleri");
+  {
+    uint8_t o[1536];
+    Sentry s;
+    s.arm(true, 0);
+    int n = vlState(s, SS_MID, 5000, o, sizeof o);
+    CHECK(n > 0 && vlType(o, n) == 'n');
+    VlR r(o + 4, n - 4);
+    CHECK(r.u8() == SM_ARMING && r.u8() == 1 && r.u8() == SRC_NONE && r.u8() == 0);
+    r.i16();
+    r.u8();
+    CHECK(r.u8() == SS_MID && r.u8() == 10);
+    CHECK(vlType(o, 3) == 0 && vlType((const uint8_t*)"DV\x02n", 4) == 0);
+    // cihaz kaydı gidip gelir; ad UTF-8 harfinin ortasından kesilmez
+    hostSampleRadar();
+    VlW w(o, sizeof o);
+    w.head('d');
+    VlDev a = vlFromRad(g_rd[2], "Sinan'ın iPhone'u çok uzun bir adla ğğğğğğğ", -3, millis());
+    vlDevPut(w, a);
+    VlR rr(o + 4, w.len() - 4);
+    VlDev bdev;
+    CHECK(vlDevGet(rr, bdev) && !memcmp(bdev.mac, g_rd[2].mac, 6) && bdev.rssi == -62 && bdev.room == -3);
+    CHECK((bdev.flags & 16) && !(bdev.flags & 8) && bdev.trend > 5 && bdev.title.length() <= 32 && bdev.title.startsWith("Sinan"));
+    CHECK(vlUtf8Cut("ağ", 3, 2) == 1 && vlUtf8Cut("abc", 3, 5) == 3);
+    VlDev away = vlFromRad(g_rd[7], "x", 0, millis());
+    CHECK((away.flags & 8) && away.ago >= 419 && away.ago <= 421);
+    // harita parçaları: sıra karışık gelse de birleşir
+    std::vector<uint8_t> mb(VM_BYTES);
+    hostSampleMap();
+    int mn = vmEncode(g_vm, mb.data(), mb.size());
+    int cnt = vlChunkCount(mn);
+    CHECK(cnt == 3);
+    VlAsm as;
+    bool done = false;
+    for (int i : {2, 0, 1}) {
+      int pn = vlChunk('M', 7, mb.data(), mn, i, o, sizeof o);
+      VlR c(o + 4, pn - 4);
+      uint16_t ver = c.u16();
+      int idx = c.u8(), cc = c.u8(), len = c.u16();
+      CHECK(ver == 7 && idx == i && cc == 3 && len == (i == 2 ? mn - 2 * VL_CHUNK : VL_CHUNK));
+      done = as.put(ver, idx, cc, c.b + c.p, len);
+      CHECK(done == (i == 1));
+    }
+    VaneMap back;
+    CHECK(done && vmDecode(as.buf.data(), as.buf.size(), back) && back.rooms() == 5);
+    CHECK(!as.put(1, 5, 3, o, 10) && !as.put(1, 0, 3, o, 10));  // geçersiz sıra, kısa ara parça
+    CHECK(vlChunk('M', 1, mb.data(), mn, 3, o, sizeof o) == 0);
   }
   group("Radar ve Nöbetçi: ekranlar");
   {

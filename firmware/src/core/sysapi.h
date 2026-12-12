@@ -116,6 +116,7 @@ static bool agBusy();  // Ağ Radarı taraması sürüyor (bellek bütçesinde "
 static Sentry& nbGet();
 static void nbArm(bool on);   // kurar (15 sn gecikmeyle) ya da kaldırır; NVS'e yazılır
 static void nbOpen(bool on);  // uygulama açıldı / kapandı (kurulu değilken canlı izler)
+static void nbLink(bool on);  // DAXEN Gözcü bağlandı / koptu (canlı izler)
 static void nbSeen();         // görülmemiş olaylar görüldü
 static void nbRelearn();
 static uint8_t nbSensGet();
@@ -123,6 +124,8 @@ static void nbSetSens(uint8_t s);
 static void nbClear();
 static String nbSourceText();
 static uint8_t nbLedMode();  // durum ışığı (sys/power.h): 1 hareket, 2 görülmemiş olay
+static bool nbLogGet();         // ölçüm kaydı (SD) açık mı
+static void nbLogSet(bool on);
 // --- Ağ Radarı (sys/radar.h; hesaplar core/radarcalc.h) ---
 #include "radarcalc.h"
 static bool agScan();  // false: sürüyor ya da bellek / ağ yok (agError)
@@ -136,8 +139,16 @@ static bool agNotify();
 static void agSetNotify(bool on);
 static int agNewSeen();  // arka planda görülen yeni cihaz sayısı (uygulama açılınca sıfırlanır)
 static void agOpen(bool on);
+static void agLink(bool on);  // DAXEN Gözcü bağlı: liste ve dinleme açık kalır
+static int agOnline();  // uykuda olmayan cihaz sayısı (bu kart hariç)
 static void agRename(int i, const String& name);
 static void agForgetAll();
+// --- Ev haritası ve DAXEN Gözcü bağlantısı (sys/vanelink.h; hesaplar core/mapcalc.h, core/linkcalc.h) ---
+#include "mapcalc.h"
+#include "linkcalc.h"
+static const VaneMap* vlMap();  // kayıtlı harita (yoksa ya da okunamadıysa nullptr)
+static bool vlLinked();        // telefon uygulaması bağlı
+static int vlRoomOf(const RadDev& d);  // cihazın odası (vmRoomFor; şu an duyulmuyorsa 0)
 static bool netLiveOpen();  // bulutun canlı akışı açık mı
 static void ndConnInfo(std::vector<String>& out);  // bağlı ağın ayrıntıları (anında)
 static void ndSaved(std::vector<String>& out);     // kayıtlı ağlar

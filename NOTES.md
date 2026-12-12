@@ -154,3 +154,13 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Ad önekleri: Nöbetçi `nb*`, Radar `ag*` (st* ve rd* Mağaza ve Okuyucu'da var). `unix` g++'ta makro; kullanma.
 - Kartta denenmedi: CSI'nin bu kartta ne kadar duyarlı olduğu, eşikler (`sentrycalc.h`), ARP/ping
   sürelerinin büyük ağlarda tutarlılığı. Belgeler: docs/nobetci.md, docs/radar.md.
+
+## Gözcü, ev haritası, kalıcı radar (dev/vane-harita)
+- Kullanıcı (Dec 12) Nöbetçi ikinci hareketi kaçırıyor, radar konumları gerçek mi, sayı 9→4 düştü dedi;
+  telefon uygulaması + ev haritası istedi. "Bitince testlerden geçir, sonra doğrudan yayınla".
+- Gerçek: tek antenle yön yok, uzaklık yalnızca sinyal gücünden; duvar Wi-Fi ile çıkarılamaz.
+  Harita telefonda çizilir (yürüyerek + parmakla), kullanıcı düzeltir, karta gönderilir.
+- Kod: `core/mapcalc.h` (harita biçimi), `core/linkcalc.h` (UDP 47810 protokolü, başlıkta belgeli),
+  `sys/vanelink.h` (kart tarafı), `vane-gozcu/` (Android, Java, `tr.daxen.gozcu`), CI `vane-gozcu.yml` → `gozcu-vN`.
+- Kartta denenmedi: promiscuous dinlemenin CSI ile birlikte çalışması, oda öğretme isabeti,
+  telefon uygulamasının adım sayımı (eşik 11 m/s², adım 70 cm). Belgeler: docs/gozcu.md.

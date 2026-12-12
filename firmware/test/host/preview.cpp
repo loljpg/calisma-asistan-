@@ -697,6 +697,17 @@ int main(int argc, char** argv) {
     agDraw(true);
     shot("r6-radar-ayrinti");
     agDetail = false;
+    agTab = 2;
+    agDraw(true);
+    shot("r7-harita-bos");
+    hostSampleMap();
+    agDraw(true);
+    shot("r8-harita");
+    agMapRoom = 1;
+    agDraw(true);
+    shot("r9-harita-oda");
+    agMapRoom = 0;
+    g_vmOn = false;
     agTab = 0;
     appExit();
   }

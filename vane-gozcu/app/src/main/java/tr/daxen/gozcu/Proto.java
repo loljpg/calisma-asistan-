@@ -1,0 +1,202 @@
+package tr.daxen.gozcu;
+
+/**
+ * Kartla aynı paket biçimi (firmware/src/core/linkcalc.h). Port 47810; her paket "DV" | sürüm | tür;
+ * sayılar küçük uçlu.
+ */
+final class Proto {
+    static final int PORT = 47810;
+    static final int VER = 1;
+    static final int CHUNK = 480;
+    static final int APP_VER = 1;
+
+    // Nöbetçi kipleri ve kaynakları (core/sentrycalc.h)
+    static final int SM_IDLE = 0, SM_ARMING = 1, SM_LEARN = 2, SM_WATCH = 3;
+    static final int SRC_NONE = 0, SRC_CSI = 1, SRC_RSSI = 2;
+    static final int SE_MOTION = 0, SE_LIGHT = 1;
+    static final int SS_HIGH = 0, SS_MID = 1, SS_LOW = 2;
+    static final String[] SENS = {"Yüksek", "Orta", "Düşük"};
+
+    // Cihaz bayrakları
+    static final int F_SELF = 1, F_GW = 2, F_NEW = 4, F_AWAY = 8, F_HEARD = 16;
+    // Cihaz türleri (core/radarcalc.h RadKind)
+    static final String[] KIND = {"Cihaz", "Modem", "Telefon", "Bilgisayar", "Televizyon", "Yazıcı", "Akıllı ev",
+            "Oyun konsolu", "Kamera", "Hoparlör"};
+    static final int[] KIND_COLOR = {0xFF858B91, 0xFFC8963C, 0xFF7892A5, 0xFF78B082, 0xFFB082D0, 0xFFA0A4A8,
+            0xFF50B4AA, 0xFFD278A0, 0xFFD05550, 0xFF648CDC};
+
+    static byte[] head(char t, int extra) {
+        byte[] b = new byte[4 + extra];
+        b[0] = 'D';
+        b[1] = 'V';
+        b[2] = (byte) VER;
+        b[3] = (byte) t;
+        return b;
+    }
+
+    static char type(byte[] b, int n) {
+        if (n < 4 || b[0] != 'D' || b[1] != 'V' || b[2] != VER) return 0;
+        return (char) (b[3] & 0xFF);
+    }
+
+    /** Okuyucu */
+    static final class R {
+        final byte[] b;
+        final int n;
+        int p;
+        boolean bad;
+
+        R(byte[] b, int off, int n) {
+            this.b = b;
+            this.p = off;
+            this.n = n;
+        }
+
+        int u8() {
+            if (p >= n) {
+                bad = true;
+                return 0;
+            }
+            return b[p++] & 0xFF;
+        }
+
+        int i8() {
+            return (byte) u8();
+        }
+
+        int u16() {
+            int a = u8();
+            return a | u8() << 8;
+        }
+
+        int i16() {
+            return (short) u16();
+        }
+
+        long u32() {
+            long a = u16();
+            return a | (long) u16() << 16;
+        }
+
+        byte[] take(int len) {
+            if (len < 0 || p + len > n) {
+                bad = true;
+                return new byte[0];
+            }
+            byte[] o = new byte[len];
+            System.arraycopy(b, p, o, 0, len);
+            p += len;
+            return o;
+        }
+    }
+
+    /** Nöbetçi durumu ('n') */
+    static final class State {
+        int mode, armed, src, motion, score100, learnPct, sens, armLeft, evN, unseen;
+        long[] evT = new long[0];
+        int[] evSecs = new int[0], evKind = new int[0], evVal = new int[0];
+        int[] graph = new int[0];  // puan × 20
+
+        static State parse(byte[] b, int n) {
+            R r = new R(b, 4, n);
+            State s = new State();
+            s.mode = r.u8();
+            s.armed = r.u8();
+            s.src = r.u8();
+            s.motion = r.u8();
+            s.score100 = r.i16();
+            s.learnPct = r.u8();
+            s.sens = r.u8();
+            s.armLeft = r.u8();
+            s.evN = r.u8();
+            s.unseen = r.u8();
+            int k = r.u8();
+            s.evT = new long[k];
+            s.evSecs = new int[k];
+            s.evKind = new int[k];
+            s.evVal = new int[k];
+            for (int i = 0; i < k; i++) {
+                s.evT[i] = r.u32();
+                s.evSecs[i] = r.u16();
+                s.evKind[i] = r.u8();
+                s.evVal[i] = r.i8();
+            }
+            int g = r.u8();
+            s.graph = new int[g];
+            for (int i = 0; i < g; i++) s.graph[i] = r.u8();
+            return r.bad ? null : s;
+        }
+    }
+
+    /** Cihaz kaydı ('d' sayfasında) */
+    static final class Dev {
+        byte[] mac, ip;
+        int rssi, flags, kind, room, trend, spread, ago;
+        String title;
+
+        String macText() {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 6; i++) {
+                if (i > 0) sb.append(':');
+                sb.append(String.format("%02X", mac[i] & 0xFF));
+            }
+            return sb.toString();
+        }
+
+        String ipText() {
+            if ((ip[0] & 0xFF) == 0) return "";
+            return (ip[0] & 0xFF) + "." + (ip[1] & 0xFF) + "." + (ip[2] & 0xFF) + "." + (ip[3] & 0xFF);
+        }
+
+        boolean away() {
+            return (flags & F_AWAY) != 0;
+        }
+
+        boolean self() {
+            return (flags & F_SELF) != 0;
+        }
+
+        String key() {
+            return macText();
+        }
+    }
+
+    static Dev parseDev(R r) {
+        Dev d = new Dev();
+        d.mac = r.take(6);
+        d.ip = r.take(4);
+        d.rssi = r.i8();
+        d.flags = r.u8();
+        d.kind = r.u8();
+        d.room = r.i8();
+        d.trend = r.i8();
+        d.spread = r.u8();
+        d.ago = r.u16();
+        int l = r.u8();
+        d.title = new String(r.take(l), java.nio.charset.StandardCharsets.UTF_8);
+        return r.bad ? null : d;
+    }
+
+    /** Sinyalden kaba uzaklık (kartla aynı formül): 1 m'de -42 dBm, üs 2,7 */
+    static String meters(int rssi) {
+        if (rssi >= 0) return "";
+        double m = Math.pow(10, (-42.0 - rssi) / 27.0);
+        if (m < 1.5) return "~1 m";
+        if (m < 10) return "~" + Math.round(m) + " m";
+        return "10 m+";
+    }
+
+    static String ago(int s) {
+        if (s < 20) return "az önce";
+        if (s < 60) return s + " sn önce";
+        if (s < 3600) return (s / 60) + " dk önce";
+        return (s / 3600) + " sa önce";
+    }
+
+    static String moveText(int trend, int spread) {
+        if (trend >= 5) return "yaklaşıyor";
+        if (trend <= -5) return "uzaklaşıyor";
+        if (spread >= 4) return "hareket ediyor";
+        return "";
+    }
+}
