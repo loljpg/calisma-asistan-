@@ -204,7 +204,14 @@ bir kez kurulur, beyaz duvar yok). Yeni görseller (okçu, muhafız, kule kalkan
 ~41 KB, `kl_art.h` yeniden üretilmez); çapraz oklar aynı görselin 45° döndürülmüşü, daire okları çizilir. Her karede yalnız değişen
 dikdörtgenler (en çok 64) 8 satırlık bantlarla yeniden çizilir; değişen alan sahnenin %55'ini geçerse sahne
 baştan çizilir. Bilgisayarda dalga 1: ortalama ~7900 piksel/kare (3. turda ~3900), 270 karede 0 tam kare.
-Kartta kare hızı ölçülmedi.
+Kartta kare hızı ölçülmedi; duraklatma ekranı son oyun saniyesinin kare hızını, ortalama ve en uzun kare süresini
+yazar (kartta ölçüm için). Sarsıntı ~16 Hz'de değişir (her değişim tam kare çizdirir; önceden ~30 Hz).
+
+**Ton (menüde sol üstte "Ton", kalıcı):** sahne renkleri bir koyulaştırma eğrisinden geçer
+(`tone[i] = 255·(i/255)^γ`; Koyu γ 1,8 varsayılan · Orta 1,4 · Açık 1,0 = eski görünüş). ST7789 paneli koyu ve orta
+tonları bilgisayar ekranından çok daha açık gösteriyor (kartta her şey beyazımsı görünüyordu). Kıvılcım, ateş, göz
+ve ışımalar eğriden geçmez, parlak kalır. Sisler koyu (zindan {16,8,8}, orman {22,20,34}, buz {14,24,40},
+volkan {40,10,6}); buz malzemeleri de koyulaştı.
 
 ## Telefon uygulaması (`golge-kilici/`)
 Doğrudan Android (Java, ek kitaplık yok). Sesler `golge-kilici/tools/sesler.py` ile üretilir (39 WAV; 4. turda

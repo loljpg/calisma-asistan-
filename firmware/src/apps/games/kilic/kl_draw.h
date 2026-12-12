@@ -108,6 +108,8 @@ struct KlGfx {
   uint16_t fpal[4][16];              // meşale tutacağı ve üç alev (bölge rengiyle)
   uint16_t torchC, fogC;             // bölgenin meşale ve sis rengi (ekran bayt sırası değil)
   uint8_t region;
+  uint8_t tone[256];  // ton eğrisi (klToneT bunu gösterir)
+  uint8_t toneLv;
   uint16_t band[KL_SW * KL_BAND];
   int16_t rowL[KL_LMW];              // bu satırın dikey ara değerli ışığı
   KlDraw dr[KL_MAXDR];
@@ -139,10 +141,7 @@ struct KlGfx {
 static KlGfx* KG = nullptr;
 
 static inline uint16_t klSwap(uint16_t c) { return (uint16_t)(c << 8 | c >> 8); }
-static inline uint16_t kl565(float r, float g, float b) {
-  int R = (int)fminf(255, fmaxf(0, r)), G = (int)fminf(255, fmaxf(0, g)), B = (int)fminf(255, fmaxf(0, b));
-  return klSwap(rgbn((uint8_t)R, (uint8_t)G, (uint8_t)B));
-}
+static inline uint16_t kl565(float r, float g, float b) { return klSwap(klaRgbT(r, g, b)); }  // ton eğrisinden geçer
 static inline void klRgb(uint16_t c, float& r, float& g, float& b) {  // RGB565 (çevrilmemiş) → 0..255
   r = ((c >> 11) & 31) * (255 / 31.0f), g = ((c >> 5) & 63) * (255 / 63.0f), b = (c & 31) * (255 / 31.0f);
 }
@@ -165,16 +164,16 @@ struct KlLook {
 static const KlLook KL_LOOK[KR_N] = {
     // meşaleli zindan: sıcak, kızıl kahve taş; dumanlı karanlık
     {{{112, 74, 58}, {34, 22, 20}, {88, 68, 56}, {30, 22, 20}, {54, 40, 36}, {96, 62, 38}},
-     0, {255, 168, 78}, {28, 14, 12}, 0.07f, 0.80f, {255, 210, 170}, 0.06f, {0, 0, 0}, 0},
+     0, {255, 168, 78}, {16, 8, 8}, 0.07f, 0.80f, {255, 210, 170}, 0.06f, {0, 0, 0}, 0},
     // sisli lanetli orman: ağaç gövdeleri, yaprak, yosun; yeşil-mor sis, yeşil ruh ışıkları
     {{{92, 64, 46}, {38, 78, 50}, {64, 88, 46}, {32, 44, 26}, {32, 62, 44}, {84, 50, 96}},
-     0, {150, 255, 150}, {66, 56, 96}, 0.17f, 0.86f, {150, 235, 170}, 0.16f, {90, 210, 110}, 0.40f},
+     0, {150, 255, 150}, {22, 20, 34}, 0.17f, 0.80f, {150, 235, 170}, 0.16f, {90, 210, 110}, 0.40f},
     // buz mağarası: camgöbeği bloklar, sarkıtlar; soluk mavi sis, mavi alev
-    {{{88, 132, 168}, {30, 54, 90}, {104, 146, 178}, {52, 86, 122}, {62, 100, 140}, {120, 164, 200}},
-     0, {170, 220, 255}, {62, 92, 132}, 0.11f, 0.74f, {170, 210, 255}, 0.18f, {150, 210, 255}, 0.42f},
+    {{{60, 92, 122}, {22, 40, 68}, {72, 104, 132}, {36, 60, 90}, {44, 72, 104}, {92, 128, 160}},
+     0, {170, 220, 255}, {14, 24, 40}, 0.11f, 0.74f, {170, 210, 255}, 0.18f, {150, 210, 255}, 0.42f},
     // volkan: kara bazalt, aralarda akan lav; kızıl pus
     {{{70, 50, 50}, {230, 96, 20}, {76, 54, 48}, {210, 74, 12}, {46, 32, 32}, {120, 40, 22}},
-     (1 << KM_MORTAR) | (1 << KM_JOINT), {255, 134, 52}, {96, 26, 10}, 0.09f, 0.80f, {255, 150, 110}, 0.15f,
+     (1 << KM_MORTAR) | (1 << KM_JOINT), {255, 134, 52}, {40, 10, 6}, 0.09f, 0.80f, {255, 150, 110}, 0.15f,
      {255, 110, 40}, 0.40f},
 };
 static const char* const KL_KNIGHT_NAME[KR_N] = {"KARA ŞÖVALYE", "ORMAN BEKÇİSİ", "BUZ DEVİ", "KOR LORDU"};
@@ -267,6 +266,20 @@ static void klSetRegion(uint8_t rg) {
   G.full = true;
 }
 
+// Ton: 0 Koyu (varsayılan), 1 Orta, 2 Açık (3. turdaki renkler). Değişince bölge tabloları ve kolun paletleri
+// yeniden kurulur. Kıvılcım, alev, ışıltı gibi parlak efektler eğriden geçmez.
+static const char* const KL_TONE_NAME[3] = {"Koyu", "Orta", "Açık"};
+static void klSetTone(uint8_t lv) {
+  KlGfx& G = *KG;
+  static const float GAM[3] = {1.8f, 1.4f, 1.0f};
+  if (lv > 2) lv = 0;
+  G.toneLv = lv;
+  for (int i = 0; i < 256; i++) G.tone[i] = (uint8_t)(255.0f * powf(i / 255.0f, GAM[lv]) + 0.5f);
+  klToneT = G.tone;
+  if (G.arm) G.arm->lutFx = 0xFFFF;
+  klSetRegion(G.region);
+}
+
 static void klGfxInit() {
   KlGfx& G = *KG;
   for (int y = 0; y < KL_SH; y++) {
@@ -304,7 +317,8 @@ static void klGfxInit() {
   G.flare = false;
   memset(G.shf, 0, sizeof G.shf);
   memset(G.shDown, 0, sizeof G.shDown);
-  klSetRegion(0);
+  G.region = 0;
+  klSetTone(G.toneLv);
 }
 
 // Bu karenin paleti: görselin kendi renkleri × ışık, bölge tonu, sis; üç yan (koyu, orta, aydınlık).
@@ -1500,7 +1514,7 @@ static void klFrame(const KlGame& g, bool frozen) {
     uint32_t st = g.gt - g.fx.shakeAt;
     if (g.fx.shakeAt && g.fx.shakeMs && st < g.fx.shakeMs && !frozen) {
       float k = g.fx.shakeAmp * (1 - st / (float)g.fx.shakeMs);
-      uint32_t h = klaHash(g.gt / 33 + g.fx.shakeAt);
+      uint32_t h = klaHash(g.gt / 60 + g.fx.shakeAt);  // ~16 Hz: her değişim tam kare çizdirir
       sx = (int16_t)lroundf(((int)(h & 255) - 128) / 128.0f * k);
       sy = (int16_t)lroundf(((int)((h >> 8) & 255) - 128) / 128.0f * k * 0.7f);
     }

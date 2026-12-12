@@ -50,7 +50,7 @@ struct KlCtx {
   bool cineText = false;
   uint32_t synAt = 0;
   // ölçüm
-  uint32_t fpsAt = 0, fpsN = 0, fps = 0, frameMax = 0;
+  uint32_t fpsAt = 0, fpsN = 0, fps = 0, frameMax = 0, fmaxShow = 0, usSum = 0, usAvg = 0;
 };
 static KlCtx* KC = nullptr;
 static bool gkActive() { return KC != nullptr; }
@@ -105,6 +105,19 @@ static uint8_t klLoadDiff() {
   uint8_t v = prefs.getUChar("diff", KDF_NORMAL);
   prefs.end();
   return v > KDF_NIGHTMARE ? (uint8_t)KDF_NORMAL : v;
+}
+static void klSaveTone() {
+  Lock l;
+  prefs.begin("kilic", false);
+  prefs.putUChar("tone", KG->toneLv);
+  prefs.end();
+}
+static uint8_t klLoadTone() {
+  Lock l;
+  prefs.begin("kilic", true);
+  uint8_t v = prefs.getUChar("tone", 0);
+  prefs.end();
+  return v > 2 ? 0 : v;
 }
 static const char* const KL_DIFF_NAME[3] = {"Kolay", "Normal", "Kâbus"};
 static void klLoadCal() {
@@ -321,13 +334,23 @@ static void klDiffChips() {
     text(KL_DIFF_NAME[i], x + 23, 92, F_XS, on ? DC[i] : C_TEXT3, bg, MC_DATUM);
   }
 }
+// Ton seçimi (Koyu/Orta/Açık): dokundukça sırayla; sahne hemen yeniden boyanır
+static void klToneChip() {
+  static const uint16_t TC[3] = {rgbn(150, 110, 230), rgbn(200, 160, 90), rgbn(240, 230, 200)};
+  uint8_t lv = KG->toneLv % 3;
+  tft.fillRoundRect(48, 30, 44, 34, 6, grayn(0x0e));
+  tft.drawRoundRect(48, 30, 44, 34, 6, TC[lv]);
+  text("Ton", 70, 40, F_XS, C_TEXT3, grayn(0x0e), MC_DATUM);
+  text(KL_TONE_NAME[lv], 70, 54, F_XS, TC[lv], grayn(0x0e), MC_DATUM);
+}
 static void klMenuDraw() {
   klSceneFrozen();
   tft.fillRect(0, 0, SCR_W, KL_HUD, KL_HUDBG);
   klBackMark();
-  klPanel(60, 30, 200, 34);
-  text("Gölge Kılıcı", 160, 47, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
+  klPanel(96, 30, 164, 34);
+  text("Gölge Kılıcı", 178, 47, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
   klSwordChip();
+  klToneChip();
   klPanel(14, 74, 292, 160);
   uint32_t best = klBestScore();
   text("Rekor", 26, 92, F_SM, C_TEXT3, grayn(0x0e), ML_DATUM);
@@ -531,6 +554,10 @@ static void klOverlayDraw() {
       text("Duraklatıldı", 160, 92, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
       button(56, 116, 100, 40, "Devam", B_PRIMARY, I_PLAY);
       button(164, 116, 100, 40, "Menü", B_NORMAL);
+      // son oyun saniyesinin kare hızı: cihazda akıcılığı ölçmek için
+      text(String(KC->fps) + " fps · ort " + String((KC->usAvg + 500) / 1000) + " ms · en uzun " +
+               String((KC->fmaxShow + 500) / 1000) + " ms",
+           160, 166, F_XS, C_TEXT3, grayn(0x0e), MC_DATUM);
       break;
     case KO_LINK: {
       klPanel(24, 62, 272, 132);
@@ -915,6 +942,7 @@ static bool gkAlloc() {
   KG->arm = arm;
   arm->sword = klLoadSword();
   KC->diff = klLoadDiff();
+  KG->toneLv = klLoadTone();
   KC->g.rand = klRand;
   KC->g.nowMs = klNow;
   klLoadCal();
@@ -936,6 +964,7 @@ static void gkClose() {
   if (KC && KC->g.score > klBestScore()) klSaveBest(KC->g.score);
   klNetClose();
   if (KG) delete KG->arm;
+  klToneT = nullptr;  // tablo çiziciyle gider
   delete KG;
   KG = nullptr;
   delete KC;
@@ -987,6 +1016,12 @@ static void gkTap(int x, int y) {
         KC->diff = (uint8_t)std::min(2, (x - 150) / 49);
         klSaveDiff();
         klDiffChips();
+        return;
+      }
+      if (x >= 46 && x < 94 && y >= 28 && y < 68) {  // ton
+        klSetTone((uint8_t)((KG->toneLv + 1) % 3));
+        klSaveTone();
+        klMenuDraw();
         return;
       }
       if (x >= 264 && y >= 28 && y < 68) {  // kılıç seçimi (üç görsel)
@@ -1245,10 +1280,17 @@ static void gkTick() {
       }
       // kare hızı
       KC->fpsN++;
+      KC->usSum += KG->lastUs;
       if (KG->lastUs > KC->frameMax) KC->frameMax = KG->lastUs;
       if (now - KC->fpsAt >= 1000) {
-        KC->fps = KC->fpsN;
+        if (KC->ov != KO_PAUSE) {  // duraklatma ekranı son oyun saniyesini gösterir
+          KC->fps = KC->fpsN;
+          KC->fmaxShow = KC->frameMax;
+          KC->usAvg = KC->fpsN ? KC->usSum / KC->fpsN : 0;
+        }
         KC->fpsN = 0;
+        KC->usSum = 0;
+        KC->frameMax = 0;
         KC->fpsAt = now;
       }
       break;

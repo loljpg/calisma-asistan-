@@ -109,6 +109,17 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   yutulur, hiçbir şeye basmaz. BOOT kısa basış yine açar/kapatır; alarm kendiliğinden açar. Test güncellendi,
   935 + 317 denetim geçti. README'deki BOOT tarifi de düzeltildi.
 
+- **Renk ve akıcılık (12.12.2026, fw-v135 denemesinden sonra, dev'de):** kullanıcı: "renkler çok parlak, fps bir tık
+  düşmüş". Kartta sahne beyazımsı, sis açık/leylak görünüyordu (bilgisayarda koyu).
+  - Menüde **Ton** düğmesi (Koyu varsayılan / Orta / Açık), prefs "tone". Sahne renkleri γ eğrisinden geçer
+    (`kl_draw.h` klSetTone, `kl_arm.h` klaRgbT). Sisler koyuya çekildi, buz malzemeleri koyulaştı.
+  - Çekirdek (os/kernel.h): geride kalan servis artık bir tam periyot değil `max(2, period/8)` ms sonra çalışır.
+    16 ms'yi aşan oyun karesi eskiden döngüyü 32 ms'ye çıkarıyordu (20 ms kare → 36 ms, ~28 fps); şimdi ~22 ms.
+  - Sarsıntı 33 ms yerine 60 ms'de bir yer değiştirir (her değişim tam ekran çizimi).
+  - Duraklatma ekranında "N fps · ort X ms · en uzun Y ms" (son oyun saniyesi). Kullanıcıdan bu sayıları iste.
+  - Sonraki akıcılık adımları (ölçüme göre): DMA ile çift bant aktarımı, sıcak döngülere IRAM_ATTR, ışıma/kenar
+    yumuşatma maliyeti, sis hesabını tabloya almak.
+
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
 - Kartta kare hızı (deneme ekranında güven gösteriliyor; oyunda kare hızı KC->fps'te ama ekrana yazılmıyor).
@@ -118,7 +129,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   seçici ve sandık ekranı; kullanıcının seçtiği dosyaların çalması.
 
 ## Sıradaki adımlar
-1. Dördüncü turu (fw-v135, kilic-v9; çift dokunuşla uyanma dahil) kullanıcı denesin; geri bildirime göre ayarla.
+1. Ton ve akıcılık değişikliğini (dev'de) kullanıcı denesin: hangi Ton iyi, duraklatmadaki fps sayıları.
+   Beğenirse "yayınla" ile main'e (fw-v136).
    Kartta özellikle: kare hızı (sis, kenar yumuşatma, 7900 px/kare), 27 KB tek blok bellek, 200 Hz UDP.
 2. Deneme geri bildirimine göre ayarla:
    - kolun görünüşü ve yayları (`kl_arm.h`: el konumu, K/C, kılıç boyu)

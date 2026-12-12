@@ -133,6 +133,15 @@ static void klArmReset(KlArm& A) {
 }
 
 static inline uint16_t klaSw(uint16_t c) { return (uint16_t)(c << 8 | c >> 8); }
+// Ton eğrisi (menüde Ton: Koyu/Orta/Açık): sahne renkleri ekrana gitmeden bu tablodan geçer. Kartın ST7789
+// paneli koyu ve orta tonları bilgisayar ekranından çok daha açık gösteriyor (4. tur denemesi: duvarlar beyaz,
+// sis açık leylak). Tablo çizicinin belleğinde (KlGfx::tone); yokken renk olduğu gibi kalır.
+static const uint8_t* klToneT = nullptr;
+static inline uint16_t klaRgbT(float r, float g, float b) {
+  int R = (int)fminf(255, fmaxf(0, r)), G = (int)fminf(255, fmaxf(0, g)), B = (int)fminf(255, fmaxf(0, b));
+  if (klToneT) R = klToneT[R], G = klToneT[G], B = klToneT[B];
+  return rgbn((uint8_t)R, (uint8_t)G, (uint8_t)B);
+}
 static inline uint16_t klaMix(uint16_t a, uint16_t b, int t) {  // ekran sırası iki renk, t/16
   uint16_t A = klaSw(a), B = klaSw(b);
   int r = ((A >> 11) * (16 - t) + (B >> 11) * t) >> 4, g = (((A >> 5) & 63) * (16 - t) + ((B >> 5) & 63) * t) >> 4,
@@ -160,7 +169,7 @@ static void klArmLuts(KlArm& A) {
     float r = ((c >> 11) & 31) * 255 / 31.0f, g = ((c >> 5) & 63) * 255 / 63.0f, b = (c & 31) * 255 / 31.0f;
     r = r * k * (1 - tw) + tr * tw * (0.35f + r / 255.0f), g = g * k * (1 - tw) + tg * tw * (0.35f + g / 255.0f),
     b = b * k * (1 - tw) + tb * tw * (0.35f + b / 255.0f);
-    return klaSw(rgbn((uint8_t)fminf(255, r), (uint8_t)fminf(255, g), (uint8_t)fminf(255, b)));
+    return klaSw(klaRgbT(r, g, b));
   };
   {
     float tr = 0, tg = 0, tb = 0, tw = 0;
@@ -196,8 +205,7 @@ static void klArmLuts(KlArm& A) {
       float v = (i + 0.5f) / 8.0f - 1.0f;                    // -1..1 eksenden uzaklık
       float s = sqrtf(fmaxf(0, 1 - v * v)) * 0.72f + 0.28f;  // silindir
       s += 0.30f * fmaxf(0, -v) * (1 - fabsf(v));            // ışık sol üstten
-      A.lut[m][i] = klaSw(rgbn((uint8_t)fminf(255, BASE[m][0] * s * 1.15f), (uint8_t)fminf(255, BASE[m][1] * s * 1.15f),
-                               (uint8_t)fminf(255, BASE[m][2] * s * 1.15f)));
+      A.lut[m][i] = klaSw(klaRgbT(BASE[m][0] * s * 1.15f, BASE[m][1] * s * 1.15f, BASE[m][2] * s * 1.15f));
     }
   // kılıç: çelik, güçlendirmeye göre renk
   float tr = 0, tg = 0, tb = 0, tw = 0;
@@ -209,7 +217,7 @@ static void klArmLuts(KlArm& A) {
     float s = v < 0 ? 0.95f - 0.25f * (1 + v) : 0.62f - 0.25f * v;  // iki yüz: sol açık, sağ koyu
     float r = 186 * s, g = 194 * s, bb = 210 * s;
     r = r * (1 - tw) + tr * tw * s * 1.2f, g = g * (1 - tw) + tg * tw * s * 1.2f, bb = bb * (1 - tw) + tb * tw * s * 1.2f;
-    A.bladeLut[i] = klaSw(rgbn((uint8_t)fminf(255, r), (uint8_t)fminf(255, g), (uint8_t)fminf(255, bb)));
+    A.bladeLut[i] = klaSw(klaRgbT(r, g, bb));
   }
   A.edgeLit = klaSw((A.fx & KAF_BLOOD) ? rgbn(235, 40, 40) : (A.fx & KAF_SOUL) ? rgbn(170, 250, 255) : rgbn(246, 250, 255));
   A.edgeDark = klaSw((A.fx & KAF_BLOOD) ? rgbn(150, 16, 20) : rgbn(130, 138, 152));
