@@ -78,7 +78,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Bilgisayar testleri 894 + 317 denetim geçti; hareket benzetimi 0,3'te %98,5 tam, yanlış 0, daire 180/180.
     CI yeşil (dev = d7bb403): yazılım 4 ortamda derlendi, flaş %86,6 (1 701 701 / 1 966 080), durağan RAM
     değişmedi (65 472 B); APK yapıtı golge-kilici-v6 (~1 MB). Kartta ve telefonda denenmedi.
-- **Dördüncü tur (12.12.2026), dev'de, yayınlanmadı** ("yayınla" demeden main'e itme). Kullanıcı 3. turu denedi,
+- **Dördüncü tur (12.12.2026). Yayınlandı (kullanıcı "yayınla" dedi): main = 867171e → fw-v135 (CYD) ve kilic-v9
+  (APK, ~1,5 MB). En son sürüm işareti v12'de kaldı. Bundan sonrası için de: "yayınla" demeden main'e itme.** Kullanıcı 3. turu denedi,
   8 madde istedi ve "seçtirme, hepsini yap; beğendiklerimi tutarım" dedi. Ayrıntı docs/golge-kilici.md.
   - Zorluk (Kolay/Normal/Kâbus, menüde, prefs kilic/diff), dalgayla artan hız; muhafız (iki vuruş), okçu (ok
     savuşturulur), seçkin (mor kenar, +1 can, ×3 altın, %50 ruh taşı).
@@ -117,7 +118,7 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   seçici ve sandık ekranı; kullanıcının seçtiği dosyaların çalması.
 
 ## Sıradaki adımlar
-1. Dördüncü turu kullanıcı "yayınla" deyince main'e al (fw ve kilic sürümleri CI'dan); sonra denesin.
+1. Dördüncü turu (fw-v135, kilic-v9; çift dokunuşla uyanma dahil) kullanıcı denesin; geri bildirime göre ayarla.
    Kartta özellikle: kare hızı (sis, kenar yumuşatma, 7900 px/kare), 27 KB tek blok bellek, 200 Hz UDP.
 2. Deneme geri bildirimine göre ayarla:
    - kolun görünüşü ve yayları (`kl_arm.h`: el konumu, K/C, kılıç boyu)
