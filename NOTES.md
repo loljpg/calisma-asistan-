@@ -129,8 +129,9 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   seçici ve sandık ekranı; kullanıcının seçtiği dosyaların çalması.
 
 ## Sıradaki adımlar
-1. Ton ve akıcılık değişikliğini (dev'de) kullanıcı denesin: hangi Ton iyi, duraklatmadaki fps sayıları.
-   Beğenirse "yayınla" ile main'e (fw-v136).
+1. Ton ve akıcılık turu kullanıcı "yayınla" deyince **fw-v137** olarak yayınlandı (main = 5db03d1; sürüm numarası
+   CI çalışma sırasından gelir, fw-v136 yok). Telefon uygulaması değişmedi (kilic-v9 geçerli).
+   Kullanıcı denesin: hangi Ton iyi, zindan/orman dalgalarında duraklatmadaki fps sayıları.
    Kartta özellikle: kare hızı (sis, kenar yumuşatma, 7900 px/kare), 27 KB tek blok bellek, 200 Hz UDP.
 2. Deneme geri bildirimine göre ayarla:
    - kolun görünüşü ve yayları (`kl_arm.h`: el konumu, K/C, kılıç boyu)
