@@ -45,6 +45,7 @@ static bool assetsDownload(void (*prog)(int pct)) {
     crc = crc32Upd(crc, b + s0, n - s0);
     got += n;
     if (prog) prog(got * 100 / ASSET_LEN);
+    if ((got & 4095) < (uint32_t)n) vTaskDelay(1);  // 4 KB'ta bir: görev bekçisi (sys/net.h checkOta)
   }
   f.close();
   h.end();

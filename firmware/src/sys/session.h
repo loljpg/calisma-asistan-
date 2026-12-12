@@ -257,6 +257,7 @@ static void ssDownloadJob() {
     if (total > 0) ssDlTotal = total;
     int pct = total > 0 ? (int)((long long)cur * 100 / total) : 0;
     if (pct != last) ssProgress("Müzik oturumu indiriliyor", last = pct);
+    vTaskDelay(1);  // 4 KB'ta bir: çekirdek 0'ın boşta görevi çalışsın (görev bekçisi; sys/net.h checkOta)
   });
   t_httpUpdate_return r = httpUpdate.update(dl, SS_MU_URL);
   netPhase = "boşta";
