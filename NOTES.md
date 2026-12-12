@@ -44,6 +44,12 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
     (her 4 KB'ta vTaskDelay(1): güncelleme, müzik oturumu, varlık paketi) → **fw-v127** (sürüm numarası CI
     çalışma sayısı: dev çalışması 126'yı aldı). fw-123'ün kendi indiricisi düzelmediği için kullanıcıya SD kart
     yolu (kök klasöre firmware-cyd_st7789.bin) önerildi. Kullanıcının kartı: cyd_st7789.
+  - Bu tahmin eksikti: SD'den kurulan fw-127 de ilk açılışta çöktü. Kullanıcının SD günlüğü (gunluk.txt):
+    115/123/127 hep GitHub'a şifreli bağlantı açarken (denetim, indirme, müzik yazılımı) "görev bekçisi",
+    aynı PC 0x40083e29, görev net; Wi-Fi geç bağlanıp denetim atlanınca çökme yok. Sebep: GitHub'ın ECC
+    zinciri (Sectigo E36 → E46 → USERTrust ECC) imza doğrulaması ~4-6 sn, çekirdek 0'ın boşta görevi
+    çalışamıyor. Düzeltme abc37a8: setup başında esp_task_wdt_init(30, true) → **fw-v129** (main = abc37a8).
+    Kullanıcı SD karttan kuracak; kartta doğrulanmadı.
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
