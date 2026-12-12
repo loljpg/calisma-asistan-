@@ -49,7 +49,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
     aynı PC 0x40083e29, görev net; Wi-Fi geç bağlanıp denetim atlanınca çökme yok. Sebep: GitHub'ın ECC
     zinciri (Sectigo E36 → E46 → USERTrust ECC) imza doğrulaması ~4-6 sn, çekirdek 0'ın boşta görevi
     çalışamıyor. Düzeltme abc37a8: setup başında esp_task_wdt_init(30, true) → **fw-v129** (main = abc37a8).
-    Kullanıcı SD karttan kuracak; kartta doğrulanmadı.
+    Kullanıcı SD karttan kurdu: fw-129 Wi-Fi'li açıldı, 1 dk 51 sn sonra hâlâ fw-129 (sağlam işaretlendi),
+    çökme kaydı yok (12.12.2026 17:52). Gölge Kılıcı v2 ve müzik oturumu indirmesi kartta henüz denenmedi.
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
