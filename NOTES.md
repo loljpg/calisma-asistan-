@@ -97,9 +97,11 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
     ruh taşı, büyü beklemeleri), 9 yeni ses (sesler.py sonuna eklendi; eski WAV'lar bayt bayt aynı).
   - Ölçümler (bilgisayar): testler geçti; hareket 1437/1440, daire 180/180, izleme 5,6°; dalga 1 ~7900
     piksel/kare (3. turda ~3900), 0 tam kare. Bellek (64 bit): çizici 27,2 KB tek blok (3. turda 21,9), kol 2,2,
-    oyun 2,9, bağlantı 2,1 KB. pio bu oturumda derlenemedi (platformio kayıt sunucusu ağda kapalı): flaş ve
-    RAM CI'dan okunacak. Telefon kodu Android SDK'sız eski android.jar ile tür denetiminden geçti (yalnız eski
-    API eksikleri); APK CI'da.
+    oyun 2,9, bağlantı 2,1 KB. Telefon kodu yerelde eski android.jar ile tür denetiminden geçti.
+  - CI (dev = 347bd54) yeşil: 4 ortam derlendi, flaş %88,3 (1 736 889 / 1 966 080; 3. turda %86,6), durağan RAM
+    değişmedi (65 472 B); APK yapıtı golge-kilici-v8 (~1,3 MB). İlk deneme (d7c0358) bağlanamadı: kod büyüyünce
+    "l32r: literal target out of range"; platformio.ini [daxen] build_src_flags = -mtext-section-literals ile düzeldi.
+    Bu oturumda pio yerelde çalışmıyor (platformio kayıt sunucusu ağda kapalı); derlemeyi CI'da dene.
   - Bot (600 ms/%15): Kolay 10,1, Normal 6,6, Kâbus 4,2. dalga (3. turda Normal 9,4).
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
