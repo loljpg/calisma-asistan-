@@ -217,10 +217,45 @@ static void klGfxInit() {
 // Arka plan satırı
 // ---------------------------------------------------------------------------
 static inline uint32_t klHash(int a, int b) {
-  uint32_t h = (uint32_t)(a * 73856093) ^ (uint32_t)(b * 19349663);
+  uint32_t h = (uint32_t)a * 73856093u ^ (uint32_t)b * 19349663u;
   h ^= h >> 13;
   h *= 0x5bd1e995;
   return h ^ (h >> 15);
+}
+// Satır üç parçada: sol duvar | zemin ya da tavan | sağ duvar. Satıra özgü her şey döngü dışında;
+// zemin ve tavan deseni artımlı (piksel başına birkaç toplama), duvar sütun tablosundan.
+static inline int klLightAt(const int16_t* rowL, int x) {
+  int bx = x >> 2, fx = x & 3;
+  return rowL[bx] * (4 - fx) + rowL[bx + 1] * fx;  // ışık × 16
+}
+static inline uint16_t klShadePix(uint8_t mat, int L, int tex, uint8_t bay) {
+  int lv = (L + tex * 16 + bay * 8) >> 7;  // ton = ışık/8 → 0..31
+  if (lv < 0) lv = 0;
+  if (lv > 31) lv = 31;
+  return KG->lut[mat][lv];
+}
+static void klWallSeg(int y, int dy, int a, int b, int x0, uint16_t* out) {
+  KlGfx& G = *KG;
+  const uint8_t* bay = KL_BAYER[y & 3];
+  const float hv0 = KL_EYE / 0.36f, kInv = 1.0f / (KL_FOC * 0.36f), fdy = (float)dy;
+  for (int x = a; x < b; x++) {
+    float wd = G.colD[x];
+    float hv = hv0 - fdy * wd * kInv;  // tuğla sırası (yükseklik / 0,36)
+    int br = (int)(hv + 64.0f) - 64;
+    float fv = hv - br;
+    float uu = wd * (1.0f / 0.7f) + (br & 1) * 0.5f;
+    int bc = (int)uu;
+    float fu = uu - bc, jw = 0.012f * wd;
+    uint8_t mat;
+    int tex = 0;
+    if (fv < 0.07f + jw || fu < 0.05f + jw) mat = KM_MORTAR;
+    else {
+      mat = KM_WALL;
+      tex = (int)(klHash(br, bc) % 48) - 24;
+      if (fv > 0.86f) tex -= 30;  // tuğlanın alt kenarı gölgeli
+    }
+    out[x - x0] = klShadePix(mat, klLightAt(G.rowL, x), tex, bay[x & 3]);
+  }
 }
 static void klBgRow(int y, int x0, int x1, uint16_t* out) {
   KlGfx& G = *KG;
@@ -232,59 +267,49 @@ static void klBgRow(int y, int x0, int x1, uint16_t* out) {
   for (int bx = bx0; bx <= bx1; bx++) G.rowL[bx] = (int16_t)(G.lm[by][bx] * (4 - fy) + G.lm[by + 1][bx] * fy);  // ×4
   int dy = y - KL_HY;
   float half = G.rowHalf[ry], rd = G.rowD[ry];
-  const uint8_t* bay = KL_BAYER[y & 3];
-  for (int x = x0; x < x1; x++) {
-    int bx = x >> 2, fx = x & 3;
-    int L = G.rowL[bx] * (4 - fx) + G.rowL[bx + 1] * fx;  // ×16 → 0..4080
-    float dx = (float)(x - KL_SW / 2) + 0.5f;
-    uint8_t mat;
-    int tex = 0;
-    if (dy != 0 && fabsf(dx) < half) {
-      float u = dx * rd * (1.0f / KL_FOC);
-      if (dy > 0) {  // zemin: 0,8'lik taşlar, sıra kaydırmalı
-        float v = rd * 1.25f;
-        int vr = (int)v;
-        float uu = u * 1.25f + (vr & 1) * 0.5f;
-        int ur = (int)floorf(uu);
-        float fu = uu - ur, fv = v - vr;
-        float jw = 0.045f * rd;  // uzakta çizgi incelmesin diye derinlikle büyür
-        if (fv < jw * 0.9f || fu < jw) mat = KM_JOINT;
+  // zemin/tavan aralığı [xa, xb): |x - 159,5| < half
+  int xa = x1, xb = x1;
+  if (dy != 0 && half > 0) {
+    xa = (int)ceilf(KL_SW / 2 - 0.5f - half + 1e-3f);
+    xb = (int)floorf(KL_SW / 2 - 0.5f + half - 1e-3f) + 1;
+    xa = std::max(x0, std::min(x1, xa));
+    xb = std::max(xa, std::min(x1, xb));
+  }
+  klWallSeg(y, dy, x0, xa, x0, out);
+  if (xb > xa) {
+    const uint8_t* bay = KL_BAYER[y & 3];
+    float du = rd * (1.0f / KL_FOC);  // bir piksel = du metre (yanal)
+    float dx0 = (float)(xa - KL_SW / 2) + 0.5f;
+    if (dy > 0) {  // zemin: 0,8'lik taşlar, sıra kaydırmalı
+      float v = rd * 1.25f;
+      int vr = (int)v;
+      float fv = v - vr, jw = 0.045f * rd;
+      bool jointRow = fv < jw * 0.9f;
+      float uu = dx0 * du * 1.25f + (vr & 1) * 0.5f + 1000.0f, step = du * 1.25f;
+      for (int x = xa; x < xb; x++, uu += step) {
+        int ur = (int)uu;
+        float fu = uu - ur;
+        uint8_t mat;
+        int tex = 0;
+        if (jointRow || fu < jw) mat = KM_JOINT;
         else {
           mat = KM_FLOOR;
           tex = (int)(klHash(ur, vr) & 31) - 16;
         }
-      } else {  // tavan: kirişler
-        float v = rd / 1.2f;
-        float fv = v - (int)v;
-        if (fv < 0.16f) mat = KM_BEAM;
-        else {
-          mat = KM_CEIL;
-          float pu = u / 0.42f;
-          if (pu - floorf(pu) < 0.05f * rd) tex = -40;
-        }
+        out[x - x0] = klShadePix(mat, klLightAt(G.rowL, x), tex, bay[x & 3]);
       }
-    } else {  // duvar: 0,36 yüksekliğinde, 0,7 uzunluğunda tuğla
-      float wd = G.colD[x];
-      float h = KL_EYE - dy * wd * (1.0f / KL_FOC);
-      float hv = h / 0.36f;
-      int br = (int)floorf(hv);
-      float fv = hv - br;
-      float uu = wd / 0.7f + (br & 1) * 0.5f;
-      int bc = (int)uu;
-      float fu = uu - bc;
-      float jw = 0.012f * wd;
-      if (fv < 0.07f + jw || fu < 0.05f + jw) mat = KM_MORTAR;
-      else {
-        mat = KM_WALL;
-        tex = (int)(klHash(br, bc) % 48) - 24;
-        if (fv > 0.86f) tex -= 30;  // tuğlanın alt kenarı gölgeli
+    } else {  // tavan: kirişler ve tahta çizgileri
+      float v = rd / 1.2f;
+      bool beam = v - (int)v < 0.16f;
+      float pu = dx0 * du / 0.42f + 1000.0f, step = du / 0.42f, pl = 0.05f * rd;
+      for (int x = xa; x < xb; x++, pu += step) {
+        uint8_t mat = beam ? KM_BEAM : KM_CEIL;
+        int tex = (!beam && pu - (int)pu < pl) ? -40 : 0;
+        out[x - x0] = klShadePix(mat, klLightAt(G.rowL, x), tex, bay[x & 3]);
       }
     }
-    int lv = (L + tex * 16 + bay[x & 3] * 8) >> 7;  // L = ışık×16; ton = ışık/8 → 0..31
-    if (lv < 0) lv = 0;
-    if (lv > 31) lv = 31;
-    out[x - x0] = G.lut[mat][lv];
   }
+  klWallSeg(y, dy, xb, x1, x0, out);
 }
 
 // ---------------------------------------------------------------------------

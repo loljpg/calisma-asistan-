@@ -1,11 +1,11 @@
 #pragma once
 // Gölge Kılıcı · telefon bağlantısı (UDP). Yalnız oyun ekranı açıkken dinler; kapanınca soket kapanır.
-// Paket gelişi ayrı görevde (AsyncUDP): örnekler bir halkaya yazılır, oyun her karede boşaltır
-// (bütün oyun mantığı tek görevde kalır). Telefon her pakette son 3 örneği yollar: kayıp paketin
-// örneğini sonraki taşır; sıra numarası tekrarları eler.
+// Ayrı görev yok: soket her karede beklemeden okunur (ESP32'nin AsyncUDP'si kapanmayan bir görev
+// açardı). Örnekler bir halkaya yazılır, hareket tanıma aynı karede boşaltır. Telefon her pakette son 3
+// örneği yollar: arada düşen paketin örneğini sonraki taşır; sıra numarası tekrarları eler.
 #include "kl_proto.h"
 #ifndef HOST
-#include <AsyncUDP.h>
+#include <lwip/sockets.h>
 #endif
 
 struct KlSample {
@@ -15,7 +15,7 @@ struct KlSample {
 static const int KL_RING = 64;
 
 struct KlLink {
-  volatile uint16_t head = 0, tail = 0;  // halka: görev yazar, oyun okur
+  volatile uint16_t head = 0, tail = 0;  // halka: paket okuyucu yazar, hareket tanıma okur
   KlSample ring[KL_RING];
   volatile bool haveSeq = false;
   volatile uint16_t lastSeq = 0;
@@ -34,8 +34,9 @@ struct KlLink {
   uint16_t hz = 0, lossPct = 0;
 };
 static KlLink* KLL = nullptr;
+static volatile bool klNetOn = false;  // paket görevi bunu görünce KLL'ye dokunmaz
 #ifndef HOST
-static AsyncUDP* klUdp = nullptr;
+static int klSock = -1;
 #else
 static std::vector<std::vector<uint8_t>> klHostSent;  // testler: CYD'nin yolladıkları
 #endif
@@ -49,14 +50,20 @@ static inline void klWr32(uint8_t* p, uint32_t v) {
 static void klSendRaw(const uint8_t* b, size_t n) {
   if (!KLL || !KLL->peerPort) return;
 #ifndef HOST
-  if (klUdp) klUdp->writeTo(b, n, IPAddress(KLL->peerIp), KLL->peerPort);
+  if (klSock < 0) return;
+  sockaddr_in to{};
+  to.sin_family = AF_INET;
+  to.sin_port = htons(KLL->peerPort);
+  to.sin_addr.s_addr = KLL->peerIp;
+  sendto(klSock, b, n, 0, (sockaddr*)&to, sizeof to);
 #else
   klHostSent.push_back(std::vector<uint8_t>(b, b + n));
 #endif
 }
 
-// Gelen paket (görev bağlamı: kısa tut, kilit yok)
+// Gelen paket (oyunun kendi görevinde, her karede)
 static void klOnPacket(const uint8_t* b, size_t n, uint32_t ip, uint16_t port) {
+  if (!klNetOn) return;
   KlLink* L = KLL;
   if (!L || n < 4 || b[0] != 'G' || b[1] != 'K' || b[2] != KL_VER) return;
   uint32_t now = millis();
@@ -113,28 +120,46 @@ static bool klNetOpen() {
   KLL = new (std::nothrow) KlLink();
   if (!KLL) return false;
 #ifndef HOST
-  klUdp = new (std::nothrow) AsyncUDP();
-  if (!klUdp || !klUdp->listen(KL_PORT)) {
-    delete klUdp;
-    klUdp = nullptr;
+  klSock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  sockaddr_in me{};
+  me.sin_family = AF_INET;
+  me.sin_port = htons(KL_PORT);
+  me.sin_addr.s_addr = htonl(INADDR_ANY);
+  if (klSock < 0 || bind(klSock, (sockaddr*)&me, sizeof me) < 0) {
+    if (klSock >= 0) close(klSock);
+    klSock = -1;
+    delete KLL;
+    KLL = nullptr;
     return false;
   }
-  klUdp->onPacket([](AsyncUDPPacket& p) {
-    klOnPacket(p.data(), p.length(), (uint32_t)p.remoteIP(), p.remotePort());
-  });
+  fcntl(klSock, F_SETFL, fcntl(klSock, F_GETFL, 0) | O_NONBLOCK);
 #endif
+  klNetOn = true;
   return true;
 }
 static void klNetClose() {
+  if (!KLL) return;
+  klNetOn = false;
 #ifndef HOST
-  if (klUdp) {
-    klUdp->close();
-    delete klUdp;
-    klUdp = nullptr;
-  }
+  if (klSock >= 0) close(klSock);
+  klSock = -1;
 #endif
   delete KLL;
   KLL = nullptr;
+}
+// Gelenleri oku (her karede; beklemez)
+static void klNetPoll() {
+#ifndef HOST
+  if (klSock < 0 || !KLL) return;
+  uint8_t buf[96];
+  for (int i = 0; i < 64; i++) {
+    sockaddr_in from{};
+    socklen_t fl = sizeof from;
+    int n = recvfrom(klSock, buf, sizeof buf, MSG_DONTWAIT, (sockaddr*)&from, &fl);
+    if (n <= 0) break;
+    klOnPacket(buf, (size_t)n, from.sin_addr.s_addr, ntohs(from.sin_port));
+  }
+#endif
 }
 static bool klLinked() { return KLL && KLL->peerPort && !KLL->quit && millis() - KLL->lastPkt < 2500; }
 

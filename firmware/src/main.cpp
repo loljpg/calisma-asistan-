@@ -27,7 +27,6 @@
 #include <esp_ota_ops.h>
 #include <esp_wifi.h>
 #include <WebServer.h>
-#include <AsyncUDP.h>  // Gölge Kılıcı: telefonla UDP (kitaplık bulucu için burada da)
 #include <lwip/sockets.h>
 #include <sys/time.h>
 #include <time.h>

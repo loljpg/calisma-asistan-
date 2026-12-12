@@ -334,9 +334,8 @@ static void klOverlayDraw() {
         text("Güçlendirme geldi", 160, 42, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
         for (int i = 0; i < 3; i++) klCard(16, 60 + i * 58, 288, g.offer[i], false);
       } else {
-        klPanel(40, 96, 240, 58);
-        text("Güçlendirme geldi", 160, 115, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
-        text("Seçim telefonda", 160, 139, F_XS, C_TEXT2, grayn(0x0e), MC_DATUM);
+        klPanel(40, 100, 240, 44);  // istendiği gibi yalnız bu yazı: seçim telefonda
+        text("Güçlendirme geldi", 160, 122, F_MD, KL_GOLD, grayn(0x0e), MC_DATUM);
       }
       break;
     case KO_PAUSE:
@@ -764,6 +763,7 @@ static void gkTick() {
   KC->lastMs = now;
   KlGame& g = KC->g;
   // bağlantı
+  klNetPoll();
   if (KLL) {
     klRateTick();
     if (KLL->helloNew) {

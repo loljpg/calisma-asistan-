@@ -91,7 +91,6 @@ hesap yaparken saat, dokunma ve alarmlar donmaz.
 | web | görev, çekirdek 1 | — | Aktarım ve hesap sayfası sunucusu, yalnızca o ekran açıkken (üstünde başka ekran açık kalırsa 10 dk istek gelmeyince kapanır) |
 | ağ-araç | görev, çekirdek 1 | — | Terminal ağ araçları (ping, dns, tcp, traceroute, test), iş bitince kapanır |
 | lua:… | görev, çekirdek 1 | — | Açık (ya da arka plandaki) Lua uygulaması |
-| async_udp | sistem görevi | — | Gölge Kılıcı açıkken telefondan gelen UDP paketleri (yalnız halkaya yazar) |
 | satranç | görev, çekirdek 1 | — | Satranç motoru: DAXEN'in hamlesi, ipucu, analiz; İmkansız'da sen düşünürken de (tahmin) |
 
 Servisler çekirdek görevinde (öncelik 3) çalışır ve ekrana serbestçe çizer. Görevlerin kendi yığını
