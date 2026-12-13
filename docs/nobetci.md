@@ -10,7 +10,7 @@ biri girdi mi?" sorusunu yanıtlar. Deneysel bir özelliktir: duvar, mobilya ve 
   ortalamaya bölünür). Odada biri hareket edince yansımalar değişir, resim kayar ve sapma artar.
   (fw-v142'ye kadar ardışık iki paketin farkı kullanılıyordu; o, yavaş ya da uzak hareketi paket
   gürültüsünden pek ayıramıyordu.)
-- **İkinci tur (fw-v151), ESPectre ve CSI çalışmalarına göre:**
+- **İkinci tur (fw-v153), ESPectre ve CSI çalışmalarına göre:**
   - *Hampel süzgeci:* her paketin sapması son 7 paketin ortancasıyla karşılaştırılır; ortancadan
     3 × MAD'den uzaksa ortancayla değiştirilir. Tek paketlik bozulma (başka cihazın yayını, girişim)
     pencereyi şişirmez, birkaç paket süren gerçek hareket geçer.

@@ -20,7 +20,7 @@ yanıt verince ona bağlanır. Bağlıyken kart Nöbetçi'yi canlı izler ve Rad
 - **Bluetooth taraması:** telefonun duyduğu BLE cihazları, sinyal ve telefona göre tahmini uzaklık
   (1 m'de -45 dBm, üs 3). Her cihazın sinyali Kalman süzgecinden geçer (düzey + dB/sn hız; ölçüm
   gürültüsü ~4 dB). Sinyal 1,5 sn boyunca saniyede 1,5 dB'den hızlı güçlenir, 20 sn'lik tabanın 4 dB
-  üstüne çıkar ve -75'ten güçlüyse "YAKLAŞIYOR" (gozcu-v6; eski hızlı/yavaş ortalama yerinde duran
+  üstüne çıkar ve -75'ten güçlüyse "YAKLAŞIYOR" (gozcu-v8; eski hızlı/yavaş ortalama yerinde duran
   telefonda bile ara sıra uyarı veriyordu). Benzetimde 2 dakikalık 50 sakin denemede yanlış uyarı 0,
   yürüyerek gelen biri ~3 sn'de yakalanıyor;
   masa modu açıksa telefon titrer (20 sn'de en çok bir kez). Liste saniyede bir karta da gider.
