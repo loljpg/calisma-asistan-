@@ -28,6 +28,7 @@
 
 static Sentry nbS;
 static bool nbLinkHold = false;  // DAXEN Gözcü bağlı: canlı izler
+static bool nbDesk = false;      // masa modu: kişi odada, arkasından gelen hareket için uyarı
 static bool nbInited = false, nbAppOpen = false, nbCsiOn = false, nbCsiFail = false;
 static uint8_t nbSens = SS_MID;
 // CSI geri çağrısı (Wi-Fi görevi) ile servis arasında
@@ -376,6 +377,19 @@ static void nbRelearn() {
   nbS.relearn();
 }
 static uint8_t nbSensGet() { return nbSens; }
+static bool nbDeskGet() { return nbDesk; }
+// Masa modu: açılınca oda yeniden öğrenilir. Kişi masasında normal çalışırken (yazarken, kıpırdarken)
+// öğrenildiği için kendi küçük hareketleri taban olur; arkadan gelen biri bunun üstüne çıkar.
+static void nbDeskSet(bool on) {
+  if (on == nbDesk) return;
+  nbDesk = on;
+  if (on && !nbS.armed) {
+    if (!nbInited) nbInit();
+    nbS.live(true);
+    nbRelearn();
+  }
+  sysLog("nöbetçi", on ? "masa modu açıldı" : "masa modu kapandı");
+}
 static void nbSetSens(uint8_t s) {
   nbSens = s > SS_LOW ? SS_MID : s;
   nbS.det.sens = nbSens;
@@ -395,7 +409,7 @@ static String nbSourceText() {
 }
 // Durum ışığı (sys/power.h): 1 hareket (hızlı kırmızı), 2 görülmemiş olay (yavaş kırmızı), 0 yok
 static uint8_t nbLedMode() {
-  if (nbS.armed && nbS.motionNow()) return 1;
+  if ((nbS.armed || (nbDesk && nbViewed())) && nbS.motionNow()) return 1;
   if (nbS.unseen > 0 && !nbViewed()) return 2;
   return 0;
 }

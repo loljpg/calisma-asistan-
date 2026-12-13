@@ -13,6 +13,8 @@ static uint32_t nbDrawAt = 0;
 static int nbLastN = -1;
 static bool nbAskSeen = false;  // açılışta "Sen yokken…" özeti (ekran çizildikten sonra)
 static void nbSummary();
+static void nbDraw(bool full);
+static uint32_t nbDeskKey = 0;  // masa modunda son çizilen durum (değişmezse panel yeniden çizilmez)
 #define ST_GY (HDR_H + 56)
 #define ST_GH 44
 #define ST_TY (ST_GY + ST_GH + 6)
@@ -142,6 +144,86 @@ static void nbDrawButtons() {
   iconButton(274, ST_BY + 2, 38, I_MORE);
 }
 
+
+// --- Masa modu: masanda otururken arkandan gelen hareket. Tam ekran, uzaktan okunur: yeşil "Arkan
+// temiz", kırmızı "Arkanda hareket!"; kırmızıda durum ışığı hızlı yanıp söner. Açılınca oda 15 sn
+// sen normal çalışırken öğrenilir (yazmak, kıpırdamak taban olur). Altta yaklaşan cihaz (Bluetooth
+// telefondan, Wi-Fi sinyali hızla güçlenen) ve CSI durumu.
+#define DK_PY (HDR_H + 6)
+#define DK_PH 112
+static const uint16_t DK_GREEN = rgbn(0x2E, 0x8B, 0x57), DK_WHITE = rgbn(0xF2, 0xF2, 0xF2), DK_DARK = grayn(0x00);
+static void nbDeskDraw(bool full) {
+  Sentry& s = nbGet();
+  if (full) {
+    header("Masa modu");
+    fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+    nbDeskKey = 0;
+  }
+  uint8_t st;  // 0 bekliyor, 1 öğreniyor, 2 temiz, 3 hareket
+  if (s.src == SRC_NONE || (s.mode != SM_LEARN && s.mode != SM_WATCH)) st = 0;
+  else if (s.mode == SM_LEARN) st = 1;
+  else st = s.det.motion ? 3 : 2;
+  uint32_t key = st | (st == 1 ? s.det.learnPct() << 4 : 0) | 0x80000000u;
+  if (key != nbDeskKey) {
+    nbDeskKey = key;
+    uint16_t bg = st == 3 ? ST_RED : st == 2 ? DK_GREEN : st == 1 ? mix565(C_BG, ST_AMBER, 0.55f) : C_SURF;
+    String big = st == 3 ? "Arkanda hareket!" : st == 2 ? "Arkan temiz" : st == 1 ? "Öğreniyor %" + String(s.det.learnPct()) : "Wi-Fi bekleniyor";
+    String sub = st == 3 ? "Biri yaklaşıyor ya da odada yürüyor" : st == 2 ? "Odada senden başka hareket yok"
+                 : st == 1 ? "Masanda normal çalış, kalkma" : "Kart Wi-Fi'ye bağlanınca başlar";
+    tft.fillRoundRect(8, DK_PY, SCR_W - 16, DK_PH, 10, bg);
+    drawIcon(st == 3 ? I_PULSE : I_SENTRY, 24, DK_PY + 20, 40, DK_WHITE, bg);
+    text(fit(big, F_MD, 216), 80, DK_PY + 26, F_MD, DK_WHITE, bg);
+    text(fit(sub, F_XS, 216), 80, DK_PY + 52, F_XS, DK_WHITE, bg);
+  }
+  // puan çubuğu (panelin içinde, her seferinde)
+  uint16_t bg = st == 3 ? ST_RED : st == 2 ? DK_GREEN : st == 1 ? mix565(C_BG, ST_AMBER, 0.55f) : C_SURF;
+  const int BX = 24, BY = DK_PY + DK_PH - 26, BW = SCR_W - 48, BH = 10;
+  float sc = st >= 2 ? std::max(0.f, std::min(2.f, s.det.score)) : 0;
+  tft.fillRect(BX, BY, BW, BH, mix565(bg, DK_DARK, 0.35f));
+  tft.fillRect(BX, BY, (int)(BW * sc / 2), BH, DK_WHITE);
+  tft.drawFastVLine(BX + BW / 2, BY - 3, BH + 6, DK_WHITE);
+  // alt satırlar
+  const int LY = DK_PY + DK_PH + 8;
+  fillBg(0, LY, SCR_W, 46);
+  String who;
+  if (agApproaching(who)) {
+    tft.fillCircle(16, LY + 8, 4, ST_RED);
+    text(fit("Yaklaşan: " + who, F_SM, 284), 26, LY + 8, F_SM, ST_RED, C_BG, ML_DATUM);
+  } else {
+    text(vlLinked() ? "Yaklaşan cihaz yok (Wi-Fi + Bluetooth)" : "Bluetooth için DAXEN Gözcü'yü aç", 12, LY + 8, F_XS,
+         C_TEXT3, C_BG, ML_DATUM);
+  }
+  text(fit(nbSourceText() + " · " + nbSensName(nbSensGet()), F_XS, 296), 12, LY + 28, F_XS, C_TEXT3, C_BG, ML_DATUM);
+  if (full) {
+    fillBg(0, ST_BY, SCR_W, SCR_H - ST_BY);
+    button(8, ST_BY + 2, 150, 32, "Yeniden öğren", B_NORMAL, I_REFRESH);
+    button(164, ST_BY + 2, 148, 32, "Kapat", B_NORMAL, I_CLOSE);
+  }
+}
+static void nbDeskTap(int x, int y) {
+  if (y < ST_BY) return;
+  if (x < 160) {
+    nbRelearn();
+    toast("Masanda normal çalış: 15 sn öğreniyor");
+    nbDeskDraw(false);
+  } else {
+    nbDeskSet(false);
+    nbDraw(true);
+  }
+}
+static void nbDeskOpen() {
+  if (!wifiConnected()) {
+    toast("Önce Wi-Fi'ye bağlan");
+    return;
+  }
+  nbDeskSet(true);
+  nbDeskDraw(true);
+  alertBox("Masa modu",
+           "15 sn masanda normal çalış: kart senin küçük hareketlerini öğrenir. Sonra arkandan biri gelirse ekran "
+           "kırmızı olur, ışık yanıp söner. En iyi yer: kart masanın önünde, modem ile senin arandaki çizgi "
+           "sırtının arkasından geçsin (modem 3-8 m uzakta). Gözcü bağlıysa telefon titrer.");
+}
+
 static void nbDrawList(bool full) {
   Sentry& s = nbGet();
   if (full) {
@@ -169,6 +251,10 @@ static void nbDrawList(bool full) {
 }
 
 static void nbDraw(bool full) {
+  if (nbDeskGet()) {
+    nbDeskDraw(full);
+    return;
+  }
   if (nbList) {
     nbDrawList(full);
     return;
@@ -194,6 +280,10 @@ static void nbTick() {
   uint32_t ms = millis();
   if (ms - nbDrawAt < 250) return;
   nbDrawAt = ms;
+  if (nbDeskGet()) {
+    if (!(toastUntil && (int32_t)(toastUntil - ms) > 0)) nbDeskDraw(false);
+    return;
+  }
   nbDrawTop();
   nbDrawGraph();
   if (toastUntil && (int32_t)(toastUntil - ms) > 0) return;  // alttaki bildirim balonu silinmesin
@@ -207,8 +297,13 @@ static void nbTick() {
 }
 
 static void nbMenu() {
-  menu("Oda Nöbetçisi", {"Hassasiyet: " + String(nbSensName(nbSensGet())), "Olayları temizle", "Nasıl çalışır?",
-                         String("Ölçüm kaydı: ") + (nbLogGet() ? "açık" : "kapalı")}, [](int c) {
+  menu("Oda Nöbetçisi", {"Masa modu (arkamı kolla)", "Hassasiyet: " + String(nbSensName(nbSensGet())), "Olayları temizle",
+                         "Nasıl çalışır?", String("Ölçüm kaydı: ") + (nbLogGet() ? "açık" : "kapalı")}, [](int c) {
+    if (c == 0) {
+      nbDeskOpen();
+      return;
+    }
+    c--;
     if (c == 0) {
       menu("Hassasiyet", {"Yüksek (küçük hareketler)", "Orta", "Düşük (evcil hayvan, perde)"},
            [](int k) {
@@ -237,6 +332,10 @@ static void nbMenu() {
 
 static void nbTap(int x, int y) {
   Sentry& s = nbGet();
+  if (nbDeskGet()) {
+    nbDeskTap(x, y);
+    return;
+  }
   if (nbList) return;
   if (y >= ST_EY && y < ST_BY && s.evN) {
     nbList = true;
@@ -276,6 +375,11 @@ static void nbSwipe(int dir) {
 }
 
 static bool nbBack() {
+  if (nbDeskGet()) {
+    nbDeskSet(false);
+    nbDraw(true);
+    return true;
+  }
   if (!nbList) return false;
   nbList = false;
   nbDraw(true);
@@ -310,6 +414,9 @@ static void nbOpenApp() {
   nbOpen(true);
   nbAskSeen = nbGet().unseen > 0;
 }
-static void nbCloseApp() { nbOpen(false); }
+static void nbCloseApp() {
+  if (!vlLinked()) nbDeskSet(false);  // Gözcü açıksa telefonda sürer
+  nbOpen(false);
+}
 
 static const App APP_SENTRY = {"Oda Nöbetçisi", "Nöbetçi", I_SENTRY, nbOpenApp, nbDraw, nbTap, nullptr, nbSwipe, nullptr, nbTick, nbBack, nbCloseApp};

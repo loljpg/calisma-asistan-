@@ -158,6 +158,12 @@ static uint32_t agSnAt[AG_SN];
 static volatile uint8_t agSnN = 0;
 static uint8_t agSnBssid[6];
 static bool agSnOn = false;
+// Yön bulma (sys/hunt.h): hedefin her paketi sıraya (ortalama değil, ham sinyal)
+#define AG_HT_Q 64
+static volatile bool agHtOn = false;
+static uint8_t agHtMac[6];
+static int8_t agHtQ[AG_HT_Q];
+static volatile uint16_t agHtHead = 0;
 
 static void agSnCb(void* buf, wifi_promiscuous_pkt_type_t type) {
   if (type != WIFI_PKT_DATA) return;
@@ -170,6 +176,7 @@ static void agSnCb(void* buf, wifi_promiscuous_pkt_type_t type) {
   int r4 = (int)p->rx_ctrl.rssi * 4;
   uint32_t now = millis();
   portENTER_CRITICAL(&agSnMux);
+  if (agHtOn && !memcmp(src, agHtMac, 6)) agHtQ[agHtHead++ % AG_HT_Q] = (int8_t)p->rx_ctrl.rssi;
   int i = 0, old = 0;
   for (; i < agSnN; i++) {
     if (!memcmp(agSnMac[i], src, 6)) break;
@@ -499,7 +506,8 @@ static void agHeldTick(uint32_t ms) {
     if (b && memcmp(b, agSnBssid, 6)) agSniff(false);  // başka modeme geçti
   }
   // Nöbetçi izlerken dinleme 12 sn'de 2 sn (dinlerken CSI kullanılamaz); yoksa sürekli
-  agSniff(want && (!nbWantsQuiet() || ms % 12000 < 2000));
+  // Yön bulurken sürekli (hedefin her paketi gerekir)
+  agSniff(want && (agHtOn || !nbWantsQuiet() || ms % 12000 < 2000));
   if (!want || ms - agHistAt < 2000) return;
   agHistAt = ms;
   uint8_t mac[AG_SN][6];
@@ -554,7 +562,10 @@ static void agHeldTick(uint32_t ms) {
   }
   if (!idle) return;
   size_t before = agList.size();  // 30 dk sessiz: listeden düşer (adı verilmişse bilinenler dosyasında kalır)
-  agList.erase(std::remove_if(agList.begin(), agList.end(), [ms](const RadDev& d) { return !d.self && ms - d.seenMs > 1800000; }), agList.end());
+  // (Bluetooth cihazı 2 dk duyulmazsa düşer: adresleri sık değişir)
+  agList.erase(std::remove_if(agList.begin(), agList.end(),
+                              [ms](const RadDev& d) { return !d.self && ms - d.seenMs > (d.ble ? 120000u : 1800000u); }),
+               agList.end());
   if (agList.size() != before)
     for (int i = 0; i < RD_MAX; i++) agRtt[i] = -1;
   if (agScanMs && ms - agScanMs > 300000) {  // 5 dk'da bir sessiz tarama

@@ -3916,6 +3916,96 @@ static void testSentry() {
     for (t = 0; t < 2000; t += 250) last = sp.pick(true, true, true, t);
     CHECK(last == SRC_CSI);  // açılışta CSI hemen seçilir
   }
+  group("Tilki avı, düğümler, Bluetooth");
+  {
+    // Hedef 120°'de: o yöne bakınca güçlü, arkada kalınca vücut 10 dB söndürür; gürültü ±3 dB
+    FoxHunt h;
+    uint32_t seed = 7;
+    auto rnd = [&]() {
+      seed = seed * 1103515245u + 12345u;
+      return ((seed >> 16) % 600) / 100.f - 3.f;
+    };
+    for (int a = 0; a < 360; a += 3)
+      for (int k = 0; k < 3; k++) {
+        float off = std::cos((a - 120) * 3.14159265f / 180.f);  // 1 yüz yüze, -1 sırtta
+        h.add(a, (int)std::lround(-60 + 5 * off + rnd()));
+      }
+    float b = -1, dpt = 0;
+    CHECK(h.result(b, dpt));
+    CHECK(std::fabs(b - 120) < 25);
+    CHECK(dpt >= 6 && FoxHunt::quality(dpt) == 2);
+    FoxHunt e;  // az veri: sonuç yok
+    for (int i = 0; i < 4; i++) e.add(i * 45, -60), e.add(i * 45, -61);
+    CHECK(!e.result(b, dpt));
+    CHECK(FoxHunt::binOf(359) == 0 && FoxHunt::binOf(23) == 1 && FoxHunt::binOf(-45) == 7);
+    // sıcak-soğuk: güçlü sinyal hızlı yanıp söner; ısınma eğilimi
+    CHECK(htBlinkMs(-40) < htBlinkMs(-70) && htBlinkMs(-200) == 700 && htBlinkMs(0) == 80);
+    FoxHunt t;
+    for (int i = 0; i < 30; i++) t.feed(-80);
+    for (int i = 0; i < 8; i++) t.feed(-60);
+    CHECK(t.trend() == 1);
+    // uzaklık: güçlü yakın
+    CHECK(htMeters(-45) < 1.2f && htMeters(-75) > 5 && htMeters(-75) < 15);
+    // kesişim: (0,10)'dan kuzeydoğu (45°), (10,10)'dan kuzeybatı (315°) → (5,5)
+    float x, y;
+    CHECK(htCross(0, 10, 45, 10, 10, 315, x, y) && std::fabs(x - 5) < 0.01f && std::fabs(y - 5) < 0.01f);
+    CHECK(!htCross(0, 10, 0, 10, 10, 2, x, y));     // paralele yakın
+    CHECK(!htCross(0, 10, 225, 10, 10, 135, x, y));  // kesişim geride
+    // ağırlıklı merkez: güçlü duyan düğüme yakın
+    float nx[3] = {0, 10, 0}, ny[3] = {0, 0, 10};
+    int8_t rs[3] = {-45, -75, -75};
+    CHECK(htCentroid(nx, ny, rs, 3, x, y) && x < 2 && y < 2);
+    int8_t one[3] = {-50, 0, 0};
+    CHECK(!htCentroid(nx, ny, one, 3, x, y));  // tek düğüm yetmez
+    CHECK(htZone(-52, -50) == 1 && htZone(-62, -50) == 2 && htZone(-80, -50) == 3 && htZone(-60, 0) == 0);
+    // düğüm raporu: yaz, oku, bozuğu reddet
+    DnReport r;
+    for (int i = 0; i < 6; i++) r.node[i] = 0x10 + i;
+    r.name = "Mutfak düğümü";
+    DnItem w{{1, 2, 3, 4, 5, 6}, -61, 0, ""}, bl{{9, 9, 9, 9, 9, 9}, -70, 1, "Galaxy Buds2 Pro kulaklık"};
+    r.items = {w, bl};
+    uint8_t pk[1024];
+    int n = dnEncode(r, pk, sizeof pk);
+    CHECK(n > 20);
+    DnReport q;
+    CHECK(dnDecode(pk, n, q) && q.name == r.name && q.items.size() == 2 && q.items[0].rssi == -61 && q.items[1].kind == 1);
+    CHECK(q.items[1].name.size() <= DN_NAME && q.items[1].name == "Galaxy Buds2 Pro kul");
+    CHECK(!dnDecode(pk, n - 1, q) && !dnDecode(pk, 8, q));
+    pk[2] = 9;
+    CHECK(!dnDecode(pk, n, q));
+    std::vector<DnItem> many(60, w);
+    r.items = many;
+    n = dnEncode(r, pk, sizeof pk);
+    CHECK(n > 0 && dnDecode(pk, n, q) && (int)q.items.size() == DN_MAX);
+    // telefondan Bluetooth listesi
+    VlBle be[2];
+    memset(be, 0, sizeof be);
+    memcpy(be[0].addr, "\x01\x02\x03\x04\x05\x06", 6), be[0].rssi = -58, be[0].flags = 1;
+    strcpy(be[0].name, "AirPods");
+    memcpy(be[1].addr, "\x0A\x0B\x0C\x0D\x0E\x0F", 6), be[1].rssi = -80;
+    uint8_t bb[256];
+    int bn = vlBlePut(be, 2, bb, sizeof bb);
+    CHECK(bn > 0 && vlType(bb, bn) == 'B');
+    VlBle got[4];
+    CHECK(vlBleList(bb + 4, bn - 4, got, 4) == 2 && got[0].rssi == -58 && got[0].flags == 1 && !strcmp(got[0].name, "AirPods"));
+    CHECK(vlBleList(bb + 4, bn - 6, got, 4) == -1);
+    // yön bul durumu paketi
+    int8_t bins[8] = {-60, -62, 0, 0, -70, 0, 0, -61};
+    uint8_t mac6[6] = {1, 2, 3, 4, 5, 6};
+    int hn = vlHunt(mac6, HT_TURN, 3, -61, 1, bins, 120, 9, 345, bb, sizeof bb);
+    CHECK(hn == 4 + 6 + 4 + 8 + 2 + 1 + 2 && vlType(bb, hn) == 'y' && bb[4 + 6] == HT_TURN && (int8_t)bb[4 + 6 + 2] == -61);
+    // yaklaşan cihaz
+    RadDev ap;
+    ap.ble = true, ap.bleFlags = 1, ap.rssi = -60, ap.heardMs = 1000;
+    CHECK(radApproach(ap, 2000) && !radApproach(ap, 9000));
+    RadDev wf;
+    wf.rssi = -55, wf.heardMs = 1000;
+    for (int k = 0; k < 4; k++) radPushHist(wf, -75);
+    for (int k = 0; k < 4; k++) radPushHist(wf, -56);
+    CHECK(radApproach(wf, 1500));
+    wf.gateway = true;
+    CHECK(!radApproach(wf, 1500));
+  }
   group("Nöbetçi: hareket algılayıcı");
   {
     MotionDet d;

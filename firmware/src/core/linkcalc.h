@@ -10,6 +10,11 @@
 //   'R' haritayı iste → kart 'm' parçaları yollar (biçim 'M' ile aynı)
 //   'C' oda öğret: u8 oda (1..7) → kart telefonun sinyalini 8 sn dinler, 'c' ile yanıtlar
 //   'N' cihaza ad ver: MAC 6 | u8 boy | ad
+//   'Y' pusula (yön bulurken 10 Hz): derece u16 (0 kuzey, saat yönü)
+//   'U' yön bul: işlem u8 (0 bitir, 1 dönerek, 2 telefon pusulasıyla, 3 sıcak-soğuk) | hedef MAC 6
+//   'B' Bluetooth (telefonun duyduğu BLE cihazları, sn'de bir): n u8 | n × (adres 6 | sinyal i8 |
+//       bayrak u8 (1 yaklaşıyor) | ad boyu u8 | ad (en çok 20))
+//   'D' masa modu: u8 1 aç / 0 kapat
 // Kart → telefon:
 //   'W' hoş geldin: yazılım sürümü u16 | harita sürümü u16 (0: harita yok)
 //   'n' nöbetçi (yarım sn'de bir): kip u8 | kurulu u8 | kaynak u8 | hareket u8 | puan×100 i16 |
@@ -19,10 +24,17 @@
 //   'd' cihaz sayfası (sn'de bir, sayfa başına en çok 10): toplam u8 | çevrimiçi u8 | ilk sıra u8 | n u8 |
 //       n × (MAC 6 | IP 4 | sinyal i8 | bayrak u8 | tür u8 | oda i8 | eğilim i8 | oynama u8 |
 //            son görülme sn u16 | ad boyu u8 | ad)
-//       bayrak: 1 bu kart, 2 modem, 4 yeni, 8 uykuda, 16 şu an duyuluyor
+//       bayrak: 1 bu kart, 2 modem, 4 yeni, 8 uykuda, 16 şu an duyuluyor, 32 Bluetooth (sinyal telefona
+//       göre), 64 yaklaşıyor
 //       oda: 0 bilinmiyor, eksi: "büyük ihtimalle" (iki oda yakın)
 //   'k' harita onayı: sürüm u16 | sıra u8 | durum u8 (1 parça alındı, 2 harita tamam ve kaydedildi, 0 hata)
 //   'c' oda öğrenildi: oda u8 | sinyal i8 | durum u8 (1 tamam, 0 telefon duyulamadı)
+//   'n' paketinin sonunda (fw-v146'dan) bayrak u8: 1 masa modu açık
+//   'y' yön bul (yarım sn'de bir, sürerken): hedef MAC 6 | işlem u8 | adım u8 (dönerek: 0..8) |
+//       sinyal i8 (0: duyulmuyor) | eğilim i8 (1 ısınıyor, -1 soğuyor) | 8 × dilim ortalaması i8 (0 boş) |
+//       yön u16 (0xFFFF: henüz yok) | derinlik dB u8 | paket sayısı u16
+//   'e' düğümler (2 sn'de bir, düğüm varken): k u8 | k × (MAC 6 | son görülme sn u8 | ad boyu u8 | ad) |
+//       m u8 | m × (MAC 6 | k × sinyal i8 (0 duyulmadı))
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -86,8 +98,8 @@ static int vlUtf8Cut(const char* s, int len, int max) {
   return c;
 }
 
-// Nöbetçi durumu ('n')
-static int vlState(const Sentry& s, uint8_t sens, uint32_t ms, uint8_t* o, int cap) {
+// Nöbetçi durumu ('n'); desk: masa modu
+static int vlState(const Sentry& s, uint8_t sens, uint32_t ms, uint8_t* o, int cap, bool desk = false) {
   VlW w(o, cap);
   w.head('n');
   w.u8(s.mode), w.u8(s.armed), w.u8(s.src), w.u8(s.det.motion);
@@ -104,6 +116,55 @@ static int vlState(const Sentry& s, uint8_t sens, uint32_t ms, uint8_t* o, int c
   int g = s.hN < 40 ? s.hN : 40;
   w.u8(g);
   for (int i = s.hN - g; i < s.hN; i++) w.u8(s.hScore[i]);
+  w.u8(desk ? 1 : 0);
+  return w.len();
+}
+
+// Telefondan gelen BLE kaydı ('B')
+struct VlBle {
+  uint8_t addr[6];
+  int8_t rssi;
+  uint8_t flags;  // 1 yaklaşıyor
+  char name[21];
+};
+static int vlBleList(const uint8_t* b, int n, VlBle* out, int max) {  // -1: bozuk
+  VlR r(b, n);
+  int k = r.u8();
+  if (r.bad) return -1;
+  int got = 0;
+  for (int i = 0; i < k; i++) {
+    VlBle e;
+    memset(&e, 0, sizeof e);
+    if (!r.take(e.addr, 6)) return -1;
+    e.rssi = (int8_t)r.i8(), e.flags = r.u8();
+    int l = r.u8();
+    if (r.bad || l > 20 || !r.take(e.name, l)) return -1;
+    if (got < max) out[got++] = e;
+  }
+  return got;
+}
+static int vlBlePut(const VlBle* e, int k, uint8_t* o, int cap) {  // telefonun yazdığı biçim (test için)
+  VlW w(o, cap);
+  w.head('B');
+  w.u8(k);
+  for (int i = 0; i < k; i++) {
+    w.bytes(e[i].addr, 6), w.u8((uint8_t)e[i].rssi), w.u8(e[i].flags);
+    int l = (int)strnlen(e[i].name, 20);
+    l = vlUtf8Cut(e[i].name, l, 20);
+    w.u8(l), w.bytes(e[i].name, l);
+  }
+  return w.len();
+}
+
+// Yön bul durumu ('y')
+static int vlHunt(const uint8_t* mac, int op, int step, int rssi, int trend, const int8_t* bins, int bearing, int depth,
+                  int pkts, uint8_t* o, int cap) {
+  VlW w(o, cap);
+  w.head('y');
+  w.bytes(mac, 6), w.u8(op), w.u8(step), w.u8((uint8_t)(int8_t)rssi), w.u8((uint8_t)(int8_t)trend);
+  for (int i = 0; i < 8; i++) w.u8((uint8_t)bins[i]);
+  w.u16(bearing < 0 ? 0xFFFF : bearing % 360), w.u8(depth > 255 ? 255 : depth < 0 ? 0 : depth);
+  w.u16(pkts > 65535 ? 65535 : pkts);
   return w.len();
 }
 
@@ -138,7 +199,8 @@ static VlDev vlFromRad(const RadDev& x, const String& title, int room, uint32_t 
   memcpy(d.mac, x.mac, 6), memcpy(d.ip, x.ip, 4);
   bool heard = x.heardMs && ms - x.heardMs < 5000;
   d.rssi = x.rssi;
-  d.flags = (x.self ? 1 : 0) | (x.gateway ? 2 : 0) | (x.isNew ? 4 : 0) | (x.away ? 8 : 0) | (heard ? 16 : 0);
+  d.flags = (x.self ? 1 : 0) | (x.gateway ? 2 : 0) | (x.isNew ? 4 : 0) | (x.away ? 8 : 0) | (heard ? 16 : 0) |
+            (x.ble ? 32 : 0) | (x.ble && (x.bleFlags & 1) ? 64 : 0);
   d.kind = radKind(x);
   d.room = (int8_t)room;
   float sp = 0, tr = 0;
