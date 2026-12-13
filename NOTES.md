@@ -164,3 +164,16 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   `sys/vanelink.h` (kart tarafı), `vane-gozcu/` (Android, Java, `tr.daxen.gozcu`), CI `vane-gozcu.yml` → `gozcu-vN`.
 - Kartta denenmedi: promiscuous dinlemenin CSI ile birlikte çalışması, oda öğretme isabeti,
   telefon uygulamasının adım sayımı (eşik 11 m/s², adım 70 cm). Belgeler: docs/gozcu.md.
+
+## Masa modu, yön bulma, Bluetooth, düğümler (dev/vane-harita, fw-v146)
+- Kullanıcı (Dec 13) "masamda otururken arkamdan birinin gelip gelmediğini ekrandan net görmek" istedi,
+  "hepsini eklesin", hoparlör yok: bip yerine ışık. "Bazen wifi CSI'a geçiyor" → kaynak gidip geliyordu.
+- CSI: `SrcPick` (sentrycalc.h) gecikmeli seçim; Radar dinlemesi bitince `nbCsiReapply`; CSI < 12/sn ise
+  ARP ek trafiği; tanı satırı. Masa modu `nbDesk` (olay yazmaz).
+- Yön bul: `core/huntcalc.h` (FoxHunt, testli), `sys/hunt.h`. Düğüm: `core/nodecalc.h`, `sys/nodes.h`,
+  `src/node/node_main.cpp` (env `dugum`, CI `dugum-esp32.bin`). Servis sayısı K_MAX'a dayalı: radar
+  servisi `agSvcAll` (radar + düğüm + yön bul) olarak tek kayıt.
+- Gözcü: `Ble.java` (BLE tarama, yaklaşma), `HuntView`, mesafe halkası, yön çizgileri, düğüm yeri (prefs `dugum_<MAC>`).
+- Kartta denenmedi: vücut gölgesiyle yön isabeti, BLE yaklaşma eşikleri (4 dB, -70), düğüm yazılımı
+  gerçek ESP32'de, masa modunun yerleştirmeye duyarlılığı. Belgeler: nobetci.md, radar.md, gozcu.md, dugum.md.
+
