@@ -3810,7 +3810,7 @@ static void testSentry() {
     for (int i = 0; i < CSI_SUB; i += 2) cur[i] *= 1.5f;
     CHECK(csiJitter(prev, have, cur, CSI_SUB) > 0.05f);
   }
-  group("Nöbetçi: Hampel, alt taşıyıcı ağırlığı, tutarlılık (fw-v151)");
+  group("Nöbetçi: Hampel, alt taşıyıcı ağırlığı, tutarlılık (fw-v153)");
   {
     uint32_t rng = 777;
     auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return ((rng >> 8) & 0xFFFF) / 65535.f - 0.5f; };

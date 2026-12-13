@@ -179,7 +179,7 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   gerçek ESP32'de, masa modunun yerleştirmeye duyarlılığı. Belgeler: nobetci.md, radar.md, gozcu.md, dugum.md.
 
 
-## Nöbetçi ikinci tur ve Kalman BLE (dev/vane-harita, fw-v151)
+## Nöbetçi ikinci tur ve Kalman BLE (dev/vane-harita, fw-v153)
 - Kullanıcı (Dec 13) "biraz daha araştır, daha da iyileşebilir". ESPectre ALGORITHMS.md (Hampel 7,
   turb_autocorr, 100 pps) ve BLE süzgeç karşılaştırması (arXiv 2001.02396) temel alındı.
 - `CsiTrack`: dtMs'e göre α, alt taşıyıcı gürültüsü `var[]` (hold'da donar, ilk 100 paket hızlı), 1/std
