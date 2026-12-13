@@ -35,6 +35,23 @@ def owner(path):
     return base, base
 
 
+def prefix_of(sec):
+    """'.text._ZL7klBuildRK6KlGameb' -> 'kl'; ad çözülemezse bölüm türü ('.rodata.str1.1' -> '(dizgeler)')."""
+    parts = sec.split(".", 2)
+    name = parts[2] if len(parts) > 2 else sec
+    m = re.match(r"_Z+L?(\d+)", name)
+    if m:
+        n = int(m.group(1))
+        name = name[m.end():m.end() + n]
+    elif name.startswith("str1") or name.startswith("cst"):
+        return "(dizgeler/sabitler)"
+    m = re.match(r"[a-z]+", name)
+    if m:
+        return m.group(0)
+    m = re.match(r"[A-Z]+", name)
+    return m.group(0) if m else name[:12]
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -97,6 +114,16 @@ def main():
     for (cur, sec), size in ours.items():
         parts = sec.split(".")
         kinds[(cur, "." + parts[1] if len(parts) > 1 else sec)] += size
+    # Ön eklere göre: uygulamalar adlarını kısa bir küçük harf önekiyle başlatır (kl Gölge Kılıcı, bn
+    # Test, ag Radar...). Bölüm adındaki sembolün baştaki küçük harfleri grup olur.
+    groups = defaultdict(int)
+    for (cur, sec), size in ours.items():
+        if not cur.startswith("flaş"):
+            continue
+        groups[prefix_of(sec)] += size
+    print("\n== main.cpp.o önek gruplarına göre (flaş) ==")
+    for g, size in sorted(groups.items(), key=lambda kv: -kv[1])[:top * 2]:
+        print(f"{size:>8} B  {g}")
     print("\n== main.cpp.o bölüm türlerine göre ==")
     for (cur, kind), size in sorted(kinds.items(), key=lambda kv: -kv[1]):
         print(f"{size:>8} B  {cur:<10} {kind}")
