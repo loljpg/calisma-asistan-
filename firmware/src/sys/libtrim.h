@@ -27,4 +27,4 @@ extern "C" int __wrap_siscanf(const char* s, const char* fmt, ...) {
   return n;
 }
 extern "C" int __wrap_mbedtls_ssl_handshake_server_step(void*) { return -0x7080; }  // MBEDTLS_ERR_SSL_FEATURE_UNAVAILABLE
-extern "C" esp_event_base_t const WIFI_PROV_EVENT = "WIFI_PROV_EVENT";
+ESP_EVENT_DEFINE_BASE(WIFI_PROV_EVENT);  // bildirimi wifi_provisioning/manager.h (WiFi.h) yapar, C bağlantılı
