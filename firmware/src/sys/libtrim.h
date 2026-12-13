@@ -8,6 +8,10 @@
 // %n; C kütüphanesiyle karşılaştırmalı test).
 // mbedtls_ssl_handshake_server_step (7 KB): kart hiçbir zaman TLS sunucusu olmaz (web sunucusu
 // yerel ağda düz HTTP). Çağrılırsa "özellik yok" hatası döner.
+// WIFI_PROV_EVENT: Arduino'nun WiFiGeneric'i olay döngüsünü kurarken telefonla Wi-Fi kurulumu
+// (provisioning) olaylarına da kaydolur; bu tek adın tanımı için wifi_provisioning, protocomm ve
+// protobuf parçaları yazılıma giriyordu. Kart o kurulumu hiç kullanmaz (Wi-Fi Ayarlar'dan girilir).
+// Adı burada tanımlayınca bağlayıcı o kütüphaneleri hiç almaz; kayıt yine olur, olay hiç gelmez.
 extern "C" int __wrap_sscanf(const char* s, const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
@@ -23,3 +27,4 @@ extern "C" int __wrap_siscanf(const char* s, const char* fmt, ...) {
   return n;
 }
 extern "C" int __wrap_mbedtls_ssl_handshake_server_step(void*) { return -0x7080; }  // MBEDTLS_ERR_SSL_FEATURE_UNAVAILABLE
+extern "C" esp_event_base_t const WIFI_PROV_EVENT = "WIFI_PROV_EVENT";
