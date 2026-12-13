@@ -3810,6 +3810,88 @@ static void testSentry() {
     for (int i = 0; i < CSI_SUB; i += 2) cur[i] *= 1.5f;
     CHECK(csiJitter(prev, have, cur, CSI_SUB) > 0.05f);
   }
+  group("Nöbetçi: kanal resminden sapma ve paket türü");
+  {
+    // Sabit oda deseni + paket gürültüsü; hareket: birkaç alt taşıyıcıda yavaş (1,6 sn) dalgalanma.
+    // Ardışık fark yavaş hareketi gürültüden pek ayıramaz; resimden sapma ayırır.
+    uint32_t rng = 12345;
+    auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return ((rng >> 8) & 0xFFFF) / 65535.f - 0.5f; };
+    float base[CSI_SUB], cur[CSI_SUB], prev[CSI_SUB];
+    for (int i = 0; i < CSI_SUB; i++) base[i] = 20 + 8 * std::sin(i * 0.37f) + 3 * std::cos(i * 1.1f);
+    CsiTrack trk;
+    bool have = false;
+    auto window = [&](int w, bool move, float& vt, float& vj) {
+      float st = 0, sj = 0;
+      int nt = 0, nj = 0;
+      for (int k = 0; k < 6; k++) {
+        float t = (w * 6 + k) * 0.04f;
+        float gain = 1 + 0.3f * std::sin(t * 0.7f);  // otomatik kazanç oynar: etkilememeli
+        for (int i = 0; i < CSI_SUB; i++) {
+          float m = move ? 1 + 0.12f * std::sin(t * 3.9f + i * 0.5f) * (i % 3 == 0) : 1;
+          cur[i] = (base[i] * m + 0.7f * rnd()) * gain;
+        }
+        float a = trk.feed(cur, CSI_SUB), b = csiJitter(prev, have, cur, CSI_SUB);
+        if (a >= 0) st += a, nt++;
+        if (b >= 0) sj += b, nj++;
+      }
+      vt = nt ? st / nt : -1;
+      vj = nj ? sj / nj : -1;
+    };
+    MotionDet dt, dj;
+    dt.sens = dj.sens = SS_HIGH;
+    float vt, vj;
+    for (int w = 0; w < ST_LEARN_N + 1; w++) window(w, false, vt, vj), dt.feed(vt), dj.feed(vj);
+    CHECK(dt.learned && dj.learned);
+    float maxT = 0, maxJ = 0;
+    bool gotT = false;
+    for (int w = 0; w < 24; w++) {
+      window(100 + w, true, vt, vj);
+      dt.feed(vt), dj.feed(vj);
+      maxT = std::max(maxT, dt.score), maxJ = std::max(maxJ, dj.score);
+      gotT = gotT || dt.motion;
+    }
+    CHECK(gotT);              // yavaş hareket yakalanır
+    CHECK(maxT > 2 * maxJ);   // eski ölçünün çok üstünde
+    // sakinken yanlış alarm yok
+    MotionDet calm;
+    calm.sens = SS_HIGH;
+    CsiTrack t2;
+    trk = t2;
+    bool fa = false;
+    for (int w = 0; w < 400; w++) {
+      window(200 + w, false, vt, vj);
+      calm.feed(vt);
+      fa = fa || calm.motion;
+    }
+    CHECK(!fa);
+    // iki tür paket karışırsa: ayrı izlenen her türün sapması küçük kalır
+    float other[CSI_SUB];
+    for (int i = 0; i < CSI_SUB; i++) other[i] = 25 + 6 * std::cos(i * 0.9f);
+    CsiTrack mixed, ht, legacy;
+    float sm = 0, ss = 0;
+    int nm = 0, ns = 0;
+    for (int k = 0; k < 200; k++) {
+      bool leg = k % 4 == 0;
+      for (int i = 0; i < CSI_SUB; i++) cur[i] = (leg ? other[i] : base[i]) + 0.7f * rnd();
+      float a = mixed.feed(cur, CSI_SUB), b = (leg ? legacy : ht).feed(cur, CSI_SUB);
+      if (k > 20 && a >= 0) sm += a, nm++;
+      if (k > 20 && b >= 0) ss += b, ns++;
+    }
+    CHECK(nm && ns && sm / nm > 3 * (ss / ns));
+    CHECK(mixed.feed(cur, 10) < 0);  // yanlış boyut
+    // tür seçimi: çok gelen kilitlenir, kilitli tür 4 sn gelmezse diğerine geçer
+    CsiPick pk;
+    CHECK(pk.pick(0, 1, 0) == -1);   // tek paket: karar yok
+    CHECK(pk.pick(1, 6, 250) == 1 && !pk.switched);
+    CHECK(pk.pick(5, 0, 500) == 1);  // kısa kesinti: kilit sürer
+    CHECK(pk.pick(5, 0, 3000) == 1 && !pk.switched);
+    CHECK(pk.pick(5, 0, 4600) == 0 && pk.switched);
+    CHECK(pk.pick(0, 0, 9000) == 0 && !pk.switched);  // hiç paket yoksa değişmez (Radar dinliyor)
+    int8_t buf[128];
+    for (int i = 0; i < 64; i++) buf[2 * i] = (int8_t)(i < 2 ? 100 : 3), buf[2 * i + 1] = 4;
+    float a[64];
+    CHECK(csiAmps(buf, 128, a) == 51 && std::fabs(a[0] - 5) < 1e-4);  // bozuk ilk kelime kullanılmaz
+  }
   group("Nöbetçi: hareket algılayıcı");
   {
     MotionDet d;

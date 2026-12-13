@@ -4,7 +4,11 @@
 //
 // Nöbet kuruluyken ya da uygulama açıkken:
 //  - Wi-Fi sürücüsü modemden gelen her paketin CSI'ını verir (nbCsiCb, Wi-Fi görevinde). Yalnızca
-//    bağlı olunan erişim noktasının paketleri sayılır; titreme 250 ms'lik pencerelerde toplanır.
+//    bağlı olunan erişim noktasının paketleri sayılır; her paket kısa süreli kanal resminden sapmasıyla
+//    ölçülür (CsiTrack), 250 ms'lik pencerelerde toplanır. Paket türleri (802.11n / eski) ayrı izlenir,
+//    en çok gelen tür kullanılır (CsiPick).
+//  - Radar dinlerken (promiscuous) modemin başka cihazlara giden paketlerinin CSI'ı da gelir; onlar
+//    ölçüyü bozar. Dinleme açıkken CSI sayılmaz; nöbetçi izlerken Radar yalnızca 12 sn'de 2 sn dinler.
 //  - Paket akışı düzenli olsun diye ağ geçidine saniyede 25 küçük ping gider (yanıtları da CSI'dır).
 //    Dışarıya, internete hiçbir şey gitmez; ping yalnızca nöbet sürerken.
 //  - CSI hiç gelmezse (5 sn) RSSI oynamasına geçilir (kaba, "yedek" yazar).
@@ -26,14 +30,15 @@ static bool nbInited = false, nbAppOpen = false, nbCsiOn = false, nbCsiFail = fa
 static uint8_t nbSens = SS_MID;
 // CSI geri çağrısı (Wi-Fi görevi) ile servis arasında
 static portMUX_TYPE nbMux = portMUX_INITIALIZER_UNLOCKED;
-static float nbAcc = 0;
-static uint16_t nbAccN = 0;
+static float nbAcc[2] = {0, 0};
+static uint16_t nbAccN[2] = {0, 0};
+static volatile bool nbPromisc = false;  // Radar dinliyor (sys/radar.h): CSI sayılmaz
+static CsiPick nbPick;
 static uint32_t nbPkts = 0;          // toplam sayılan paket (ekranda)
 static volatile bool nbResetPrev = true;
 static uint8_t nbBssid[6];
 static volatile bool nbBssidOk = false;
-static float nbPrev[CSI_SUB];
-static bool nbHavePrev = false;
+static CsiTrack nbTrk[2];  // 0: eski tür paketler, 1: 802.11n
 // servis
 static int nbSock = -1;
 static uint16_t nbSeq = 0;
@@ -47,18 +52,20 @@ static uint32_t nbLogAt = 0, nbLogN = 0;
 static int nbRetrigSeen = 0;
 
 static void nbCsiCb(void*, wifi_csi_info_t* info) {
-  if (!info || !info->buf || !nbBssidOk || memcmp(info->mac, nbBssid, 6)) return;
+  if (!info || !info->buf || !nbBssidOk || nbPromisc || memcmp(info->mac, nbBssid, 6)) return;
   float amps[CSI_SUB];
   if (csiAmps(info->buf, info->len, amps) != CSI_SUB) return;
   if (nbResetPrev) {
-    nbHavePrev = false;
+    nbTrk[0].reset();
+    nbTrk[1].reset();
     nbResetPrev = false;
   }
-  float j = csiJitter(nbPrev, nbHavePrev, amps, CSI_SUB);
+  int c = info->rx_ctrl.sig_mode ? 1 : 0;
+  float j = nbTrk[c].feed(amps, CSI_SUB);
   if (j < 0) return;
   portENTER_CRITICAL(&nbMux);
-  nbAcc += j;
-  nbAccN++;
+  nbAcc[c] += j;
+  nbAccN[c]++;
   nbPkts++;
   portEXIT_CRITICAL(&nbMux);
 }
@@ -69,6 +76,7 @@ static void nbCsi(bool on) {
     memcpy(nbBssid, WiFi.BSSID(), 6);
     nbBssidOk = true;
     nbResetPrev = true;
+    nbPick.reset();
     wifi_csi_config_t c = {};
     c.lltf_en = true;
     c.htltf_en = false;
@@ -202,6 +210,8 @@ static void nbInit() {
 }
 
 static bool nbViewed() { return nbAppOpen || nbLinkHold; }
+// Nöbetçi CSI ile izliyor ya da öğreniyor: Radar dinlemeyi kısa aralıklara indirir (sys/radar.h)
+static bool nbWantsQuiet() { return nbCsiOn && !nbCsiFail && (nbS.mode == SM_LEARN || nbS.mode == SM_WATCH); }
 static bool nbActive() { return nbS.armed || nbViewed(); }
 
 static void nbSvc() {
@@ -224,12 +234,19 @@ static void nbSvc() {
   float v = -1;
   uint8_t src = SRC_NONE;
   if (on) {
-    float acc;
-    uint16_t n;
+    float a[2];
+    uint16_t nn[2];
     portENTER_CRITICAL(&nbMux);
-    acc = nbAcc, n = nbAccN;
-    nbAcc = 0, nbAccN = 0;
+    a[0] = nbAcc[0], a[1] = nbAcc[1], nn[0] = nbAccN[0], nn[1] = nbAccN[1];
+    nbAcc[0] = nbAcc[1] = 0, nbAccN[0] = nbAccN[1] = 0;
     portEXIT_CRITICAL(&nbMux);
+    int c = nbPick.pick(nn[0], nn[1], ms);
+    if (nbPick.switched) {
+      nbS.relearn();
+      sysLog("nöbetçi", c ? "802.11n paketlerine geçildi, oda yeniden öğreniliyor" : "eski tür paketlere geçildi, oda yeniden öğreniliyor");
+    }
+    float acc = c >= 0 ? a[c] : 0;
+    uint16_t n = c >= 0 ? nn[c] : 0;
     if (n) {
       nbLastCsi = ms;
       nbCsiSeen = true;

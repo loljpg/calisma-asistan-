@@ -19,13 +19,14 @@
 
 // --- CSI genlikleri ----------------------------------------------------------
 // ESP32 LLTF tamponu: 64 alt taşıyıcı × (sanal, gerçel) int8. 0..31 pozitif, 32..63 negatif frekans.
-// Kullanılanlar 1..26 ve 38..63 (DC ve koruma bantları boş).
-#define CSI_SUB 52
+// Kullanılanlar 2..26 ve 38..63 (DC ve koruma bantları boş; 1. alt taşıyıcı tamponun ilk 4 baytında,
+// ESP32'de bu baytlar donanım yüzünden çoğu pakette bozuk: first_word_invalid).
+#define CSI_SUB 51
 static int csiAmps(const int8_t* buf, int len, float* out) {
   if (!buf || len < 128) return 0;
   int n = 0;
   for (int i = 0; i < 64; i++) {
-    if (!((i >= 1 && i <= 26) || (i >= 38 && i <= 63))) continue;
+    if (!((i >= 2 && i <= 26) || (i >= 38 && i <= 63))) continue;
     float im = buf[2 * i], re = buf[2 * i + 1];
     out[n++] = std::sqrt(im * im + re * re);
   }
@@ -33,7 +34,7 @@ static int csiAmps(const int8_t* buf, int len, float* out) {
 }
 
 // Ortalamaya bölünmüş genliklerin iki paket arasındaki ortalama mutlak farkı (kazanç değişimi etkilemez).
-// prev boşsa (ilk paket) -1.
+// prev boşsa (ilk paket) -1. (Eski ölçü; testlerde karşılaştırma için duruyor.)
 static float csiJitter(float* prev, bool& havePrev, const float* cur, int n) {
   float sum = 0;
   for (int i = 0; i < n; i++) sum += cur[i];
@@ -49,6 +50,63 @@ static float csiJitter(float* prev, bool& havePrev, const float* cur, int n) {
   return had ? d / n : -1;
 }
 
+// Kısa süreli kanal resminden sapma: her paket, son ~0,4 sn'nin yumuşatılmış resmiyle karşılaştırılır.
+// Ardışık iki paket (40 ms arayla) arasındaki fark yavaş hareketi (kalkmak, uzakta yürümek) neredeyse
+// hiç görmez, paket gürültüsünü ise tam görür; resimden sapma ise hareketin kanalı ne kadar
+// "kaydırdığını" ölçer. Kazanç değişimi etkilemez (genlikler ortalamaya bölünür).
+struct CsiTrack {
+  float ref[CSI_SUB];
+  bool have = false;
+  void reset() { have = false; }
+  float feed(const float* cur, int n) {
+    if (n != CSI_SUB) return -1;
+    float sum = 0;
+    for (int i = 0; i < n; i++) sum += cur[i];
+    if (sum < 1) return -1;
+    float k = n / sum;
+    if (!have) {
+      for (int i = 0; i < n; i++) ref[i] = cur[i] * k;
+      have = true;
+      return -1;
+    }
+    float d = 0;
+    for (int i = 0; i < n; i++) {
+      float v = cur[i] * k, e = v - ref[i];
+      d += std::fabs(e);
+      ref[i] += 0.1f * e;
+    }
+    return d / n;
+  }
+};
+
+// Paket türü seçimi. Modem bize iki tür paket gönderir: 802.11n (HT; ping yanıtlarımız) ve eski tür
+// (yayın, çoklu yayın). İkisinin kanal resmi farklı çıkar; karışınca ölçü gürültüye boğulur. Pencerede
+// en çok gelen tür kilitlenir, yalnızca o kullanılır; kilitli tür 4 sn hiç gelmezse diğerine geçilir
+// (switched: ölçek değişti, yeniden öğrenilmeli).
+struct CsiPick {
+  int cls = -1;
+  uint32_t lastAt = 0;
+  bool switched = false;
+  void reset() { cls = -1, switched = false; }
+  int pick(int n0, int n1, uint32_t ms) {
+    switched = false;
+    if (cls >= 0) {
+      int nc = cls ? n1 : n0;
+      if (nc) lastAt = ms;
+      else if (n0 + n1 >= 2 && ms - lastAt > 4000) {
+        cls = n1 >= n0 ? 1 : 0;
+        lastAt = ms;
+        switched = true;
+      }
+      return cls;
+    }
+    if (n0 + n1 < 2) return -1;
+    cls = n1 >= n0 ? 1 : 0;
+    lastAt = ms;
+    return cls;
+  }
+};
+
 // --- Hareket algılayıcı ---------------------------------------------------------
 // Pencere değerleri (titreme) gelir. Öğrenirken tabanı (ortanca) ve oynamayı (MAD × 1.4826) çıkarır.
 // Puan = (son üç değerin ortancası, yumuşatılmış − taban) / (k · oynama); k hassasiyete göre. 2 pencere puan ≥ 1 ise
@@ -56,7 +114,7 @@ static float csiJitter(float* prev, bool& havePrev, const float* cur, int n) {
 // Sakin dönemde taban güncellenir: aşağı hızlı (öğrenirken biri odadaysa), yukarı yavaş.
 #define ST_LEARN_N 60  // 250 ms × 60 = 15 sn
 enum StSens : uint8_t { SS_HIGH, SS_MID, SS_LOW };
-static float nbSensK(uint8_t s) { return s == SS_HIGH ? 3.f : s == SS_LOW ? 8.f : 5.f; }
+static float nbSensK(uint8_t s) { return s == SS_HIGH ? 2.5f : s == SS_LOW ? 8.f : 5.f; }
 static const char* nbSensName(uint8_t s) { return s == SS_HIGH ? "Yüksek" : s == SS_LOW ? "Düşük" : "Orta"; }
 
 struct MotionDet {
@@ -114,7 +172,8 @@ struct MotionDet {
     if (!motion && score < 0.5f) {  // sakin: taban oda koşullarına uyar (aşağı hızlı, yukarı yavaş)
       float k = v < mu ? 0.03f : 0.003f;
       mu += k * (v - mu);
-      sigma += 0.003f * (std::fabs(v - mu) * 1.25f - sigma);
+      float t = std::fabs(v - mu) * 1.25f;  // oynama da kalabalık öğrenmeden çabuk toparlansın
+      sigma += (t < sigma ? 0.01f : 0.003f) * (t - sigma);
       floorSigma();
     }
     return motion != was;

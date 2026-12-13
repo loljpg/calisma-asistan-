@@ -196,11 +196,16 @@ static void agSniff(bool on) {
     f.filter_mask = WIFI_PROMIS_FILTER_MASK_DATA;
     esp_wifi_set_promiscuous_filter(&f);
     esp_wifi_set_promiscuous_rx_cb(agSnCb);
-    if (esp_wifi_set_promiscuous(true) != ESP_OK) return;
-    sysLog("radar", "dinleme açıldı");
+    nbPromisc = true;  // nöbetçi bu sırada CSI saymaz (başka cihazlara giden paketler de gelir)
+    if (esp_wifi_set_promiscuous(true) != ESP_OK) {
+      nbPromisc = false;
+      return;
+    }
   } else {
     esp_wifi_set_promiscuous(false);
     esp_wifi_set_promiscuous_rx_cb(nullptr);
+    nbResetPrev = true;  // dinleme sırasında kaçan paketler: kanal resmi baştan
+    nbPromisc = false;
   }
   agSnOn = on;
 }
@@ -493,7 +498,8 @@ static void agHeldTick(uint32_t ms) {
     const uint8_t* b = WiFi.BSSID();
     if (b && memcmp(b, agSnBssid, 6)) agSniff(false);  // başka modeme geçti
   }
-  agSniff(want);
+  // Nöbetçi izlerken dinleme 12 sn'de 2 sn (dinlerken CSI kullanılamaz); yoksa sürekli
+  agSniff(want && (!nbWantsQuiet() || ms % 12000 < 2000));
   if (!want || ms - agHistAt < 2000) return;
   agHistAt = ms;
   uint8_t mac[AG_SN][6];
