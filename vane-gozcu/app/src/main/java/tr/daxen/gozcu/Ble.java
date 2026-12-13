@@ -17,25 +17,26 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Telefonun Bluetooth (BLE) taraması. Her adres için iki ortalama tutulur: hızlı (ema, ~2 sn) ve yavaş
- * (slow, ~20 sn). Hızlı olan yavaşı 4 dB'den çok geçip sinyal -70 dBm'den güçlüyse cihaz "yaklaşıyor"
- * sayılır: telefonu, saati ya da kulaklığı olan biri telefona doğru geliyordur. Bluetooth yön vermez,
- * yalnız telefona göre yakınlık verir. 30 sn duyulmayan cihaz listeden düşer.
+ * Telefonun Bluetooth (BLE) taraması. Her adresin sinyali Kalman süzgecinden geçer (RssiKf: düzey ve
+ * hız). Sinyal 1,5 sn boyunca saniyede 1 dB'den hızlı güçlenip 20 sn'lik tabanın 4 dB üstüne çıktıysa
+ * ve -75 dBm'den güçlüyse cihaz "yaklaşıyor" sayılır: telefonu, saati ya da kulaklığı olan biri telefona
+ * doğru geliyordur. Bluetooth yön vermez, yalnız telefona göre yakınlık verir. 30 sn duyulmayan cihaz
+ * listeden düşer.
  */
 final class Ble {
     static final class Seen {
         byte[] addr = new byte[6];
         String key, name = "";
-        float ema, slow;
+        final RssiKf kf = new RssiKf();
         int n;
         long lastMs, nearSince;
 
         boolean approaching() {
-            return n >= 4 && ema > -70 && ema - slow > 4;
+            return kf.approaching(SystemClock.elapsedRealtime());
         }
 
         int rssi() {
-            return Math.round(ema);
+            return Math.round(kf.x);
         }
     }
 
@@ -114,12 +115,9 @@ final class Ble {
                     } catch (NumberFormatException ignored) {
                     }
                 }
-                e.ema = e.slow = r.getRssi();
                 seen.put(key, e);
             }
-            float rs = r.getRssi();
-            e.ema += (rs - e.ema) * 0.3f;
-            e.slow += (rs - e.slow) * 0.04f;
+            e.kf.feed(r.getRssi(), now);
             e.n++;
             e.lastMs = now;
             ScanRecord rec = r.getScanRecord();
@@ -144,12 +142,15 @@ final class Ble {
         synchronized (seen) {
             seen.values().removeIf(e -> now - e.lastMs > 30000);
             for (Seen e : seen.values()) {
-                // 3 sn'dir duyulmayanın hızlı ortalaması yavaşa yaklaşır (yaklaşma uyarısı takılı kalmasın)
-                if (now - e.lastMs > 3000) e.ema += (e.slow - e.ema) * 0.5f;
+                // 3 sn'dir duyulmayan: düzey tabana döner (yaklaşma uyarısı takılı kalmasın)
+                if (now - e.lastMs > 3000) {
+                    e.kf.quiet();
+                    e.nearSince = 0;
+                }
                 o.add(e);
             }
         }
-        o.sort((a, b) -> Float.compare(b.ema, a.ema));
+        o.sort((a, b) -> Float.compare(b.kf.x, a.kf.x));
         return o;
     }
 }

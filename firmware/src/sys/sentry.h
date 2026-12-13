@@ -49,6 +49,12 @@ static volatile bool nbResetPrev = true;
 static uint8_t nbBssid[6];
 static volatile bool nbBssidOk = false;
 static CsiTrack nbTrk[2];  // 0: eski tür paketler, 1: 802.11n
+static Hampel7 nbHam[2];    // tek paketlik sıçramalar (geri çağrı görevi)
+static Coherence nbCoh[2];  // son 32 paketin tutarlılığı (nbMux altında)
+static uint32_t nbTs[2] = {0, 0};  // son paketin modem zaman damgası (µs)
+static volatile bool nbHold = false;  // hareket sürüyor: alt taşıyıcı gürültüsü öğrenilmez
+static bool nbBurst = false;          // ping yanıtları sağlıklı: tik başına 2 ping (~50/sn)
+static float nbCohNow = 0;            // son pencerenin tutarlılığı (tanı satırı)
 // servis
 static int nbSock = -1;
 static uint16_t nbSeq = 0;
@@ -69,16 +75,24 @@ static void nbCsiCb(void*, wifi_csi_info_t* info) {
   float amps[CSI_SUB];
   if (csiAmps(info->buf, info->len, amps) != CSI_SUB) return;
   if (nbResetPrev) {
-    nbTrk[0].reset();
-    nbTrk[1].reset();
+    for (int i = 0; i < 2; i++) nbTrk[i].reset(), nbHam[i].reset(), nbTs[i] = 0;
+    portENTER_CRITICAL(&nbMux);
+    nbCoh[0].reset(), nbCoh[1].reset();
+    portEXIT_CRITICAL(&nbMux);
     nbResetPrev = false;
   }
   int c = info->rx_ctrl.sig_mode ? 1 : 0;
-  float j = nbTrk[c].feed(amps, CSI_SUB);
+  uint32_t ts = info->rx_ctrl.timestamp;
+  float dt = nbTs[c] ? (ts - nbTs[c]) / 1000.f : 40.f;
+  nbTs[c] = ts;
+  if (dt <= 0 || dt > 2000) dt = 40;
+  float j = nbTrk[c].feed(amps, CSI_SUB, dt, nbHold);
   if (j < 0) return;
+  j = nbHam[c].feed(j);
   portENTER_CRITICAL(&nbMux);
   nbAcc[c] += j;
   nbAccN[c]++;
+  nbCoh[c].push(j);
   nbPkts++;
   portEXIT_CRITICAL(&nbMux);
 }
@@ -196,8 +210,9 @@ static void nbLogWrite(uint32_t ms, float v, uint8_t src) {
   }
   File f = SD.open(ST_LOG, FILE_APPEND);
   if (!f) return;
-  char b[64];
-  snprintf(b, sizeof b, "%lu,%d,%.4f,%.2f,%d\n", (unsigned long)ms, src, v, nbS.det.score, nbS.motionNow() ? 1 : 0);
+  char b[80];
+  snprintf(b, sizeof b, "%lu,%d,%.4f,%.2f,%d,%.2f,%u\n", (unsigned long)ms, src, v, nbS.det.score, nbS.motionNow() ? 1 : 0,
+           nbCohNow, nbRateCsi);
   f.print(b);
   f.close();
   nbLogN++;
@@ -208,7 +223,7 @@ static void nbLogSet(bool on) {
     if (!SD.exists("/daxen")) SD.mkdir("/daxen");
     if (!SD.exists(ST_DIR)) SD.mkdir(ST_DIR);
     File f = SD.open(ST_LOG, FILE_WRITE);
-    if (f) f.print("ms,kaynak,deger,puan,hareket\n"), f.close();
+    if (f) f.print("ms,kaynak,deger,puan,hareket,uyum,csi_sn\n"), f.close();
     nbLogN = 0;
   }
   nbLogOn = on && sdOk;
@@ -263,6 +278,7 @@ static void nbSvc() {
     if (ms - nbPingAt >= 40) {
       nbPingAt = ms;
       nbPing();
+      if (nbBurst) nbPing();
       if (nbArpBoost) tcpip_callback(nbArpCb, nullptr);
     }
   }
@@ -273,11 +289,14 @@ static void nbSvc() {
   if (on) {
     float a[2];
     uint16_t nn[2];
+    static Coherence co[2];
     portENTER_CRITICAL(&nbMux);
     a[0] = nbAcc[0], a[1] = nbAcc[1], nn[0] = nbAccN[0], nn[1] = nbAccN[1];
     nbAcc[0] = nbAcc[1] = 0, nbAccN[0] = nbAccN[1] = 0;
+    co[0] = nbCoh[0], co[1] = nbCoh[1];
     portEXIT_CRITICAL(&nbMux);
     int c = nbPick.pick(nn[0], nn[1], ms);
+    nbCohNow = c >= 0 ? co[c].ac() : 0;
     if (nbPick.switched) {
       nbS.relearn();
       sysLog("nöbetçi", c ? "802.11n paketlerine geçildi, oda yeniden öğreniliyor" : "eski tür paketlere geçildi, oda yeniden öğreniliyor");
@@ -312,6 +331,10 @@ static void nbSvc() {
     nbRatePing = (uint16_t)std::lround(nbPingRx * k);
     nbRatePingTx = (uint16_t)std::lround(nbPingTx * k);
     nbCsiUsed = 0, nbCbAp = 0, nbCbAll = 0, nbPingRx = 0, nbPingTx = 0;
+    // ping yanıtları sağlıklıysa hız ikiye: daha çok CSI paketi = pencere ortalamasında ~1,4 kat az gürültü
+    if (!on || nbRatePingTx < 10) nbBurst = false;
+    else if (!nbBurst && nbRatePing * 10 >= nbRatePingTx * 9) nbBurst = true;
+    else if (nbBurst && nbRatePing * 10 < nbRatePingTx * 7) nbBurst = false;
     bool boost = on && nbCsiOn && nbRateCsi < 12;
     if (boost != nbArpBoost) {
       nbArpBoost = boost;
@@ -321,7 +344,8 @@ static void nbSvc() {
   uint32_t ut = timeOk() ? (uint32_t)time(nullptr) : 0;
   bool wasMotion = nbS.motionNow();
   int evBefore = nbS.evN;
-  nbS.window(v, src, ms, ut);
+  nbS.window(v, src, ms, ut, nbCohNow);
+  nbHold = nbS.motionNow();
   if (blLevel != nbBlLast || scrOff) {
     nbBlLast = blLevel;
     nbBlindUntil = ms + 1500;
@@ -402,7 +426,7 @@ static void nbClear() {
 }
 static String nbSourceText() {
   if (WiFi.status() != WL_CONNECTED) return "Wi-Fi yok";
-  if (nbS.src == SRC_CSI) return "Wi-Fi CSI · " + String(nbRateCsi) + "/sn";
+  if (nbS.src == SRC_CSI) return "Wi-Fi CSI · " + String(nbRateCsi) + "/sn · uyum " + String(nbCohNow, 2);
   if (nbS.src == SRC_RSSI)
     return nbCsiFail ? "RSSI (CSI yok, kaba)" : "RSSI (yedek) · CSI " + String(nbRateCsi) + "/sn · ping " + String(nbRatePing) + "/sn";
   return "bekleniyor";

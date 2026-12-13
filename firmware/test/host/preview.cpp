@@ -670,6 +670,9 @@ int main(int argc, char** argv) {
     for (int i = 0; i < ST_LEARN_N; i++, g_ms += 250) g_st.window(0.02f + (i % 3) * 0.001f, SRC_CSI, g_ms, 0);
     nbDraw(true);
     shot("nb5-masa-temiz");
+    g_st.det.score = 0.8f;  // ön uyarı: puan yükseliyor, henüz hareket değil
+    nbDraw(true);
+    shot("nb5b-masa-onuyari");
     for (int i = 0; i < 6; i++, g_ms += 250) g_st.window(0.2f, SRC_CSI, g_ms, 0);
     g_rdNear = "Ali'nin telefonu";
     nbDraw(true);

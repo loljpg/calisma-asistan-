@@ -3810,6 +3810,102 @@ static void testSentry() {
     for (int i = 0; i < CSI_SUB; i += 2) cur[i] *= 1.5f;
     CHECK(csiJitter(prev, have, cur, CSI_SUB) > 0.05f);
   }
+  group("Nöbetçi: Hampel, alt taşıyıcı ağırlığı, tutarlılık (fw-v151)");
+  {
+    uint32_t rng = 777;
+    auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return ((rng >> 8) & 0xFFFF) / 65535.f - 0.5f; };
+    // Hampel: tek paketlik sıçrama ortancayla değişir, süren değişim geçer
+    Hampel7 h;
+    for (int i = 0; i < 20; i++) h.feed(0.02f + 0.004f * rnd());
+    CHECK(h.feed(0.5f) < 0.05f);
+    float last = 0;
+    for (int i = 0; i < 5; i++) last = h.feed(0.3f);
+    CHECK(last > 0.25f);
+    Hampel7 h0;
+    CHECK_NEAR(h0.feed(0.7f), 0.7f, 1e-6);  // ilk paketler olduğu gibi
+    // tutarlılık: beyaz gürültü ≈0, yavaş zarf yüksek
+    Coherence cn, cs;
+    CHECK(cn.ac() == 0);
+    for (int i = 0; i < 64; i++) cn.push(0.02f + 0.01f * rnd()), cs.push(0.05f + 0.03f * std::sin(i * 0.25f) + 0.003f * rnd());
+    CHECK(std::fabs(cn.ac()) < 0.35f);
+    CHECK(cs.ac() > 0.7f);
+    // alt taşıyıcı ağırlığı: 8 alt taşıyıcı hep titriyor (sönüm noktası), hareket sakin olanlarda.
+    // Ağırlıklı ölçüde hareket/sakin oranı, eşit ağırlıklıdakinin belirgin üstünde olmalı.
+    float base[CSI_SUB], cur[CSI_SUB];
+    for (int i = 0; i < CSI_SUB; i++) base[i] = 20 + 8 * std::sin(i * 0.37f);
+    auto run = [&](bool weigh, float& calm, float& move) {
+      CsiTrack t;
+      t.weigh = weigh;
+      calm = move = 0;
+      int nc = 0, nm = 0;
+      for (int k = 0; k < 600; k++) {
+        bool mv = k >= 400;
+        for (int i = 0; i < CSI_SUB; i++) {
+          float noisy = i % 6 == 0 ? 6.f : 0.4f;
+          float m = mv && i % 6 != 0 ? 1 + 0.06f * std::sin(k * 0.16f + i * 0.4f) : 1;
+          cur[i] = base[i] * m + noisy * rnd();
+        }
+        float d = t.feed(cur, CSI_SUB, 40, mv);
+        if (k >= 200 && k < 400) calm += d, nc++;
+        if (mv) move += d, nm++;
+      }
+      calm /= nc, move /= nm;
+    };
+    float cw, mw, ce, me;
+    run(true, cw, mw);
+    run(false, ce, me);
+    CHECK(mw / cw > 1.5f * (me / ce));
+    // hareket sürerken gürültü öğrenilmez
+    CsiTrack th;
+    for (int k = 0; k < 300; k++) {
+      for (int i = 0; i < CSI_SUB; i++) cur[i] = base[i] + 0.4f * rnd();
+      th.feed(cur, CSI_SUB);
+    }
+    float v0 = 0, v1 = 0;
+    for (int i = 0; i < CSI_SUB; i++) v0 += th.var[i];
+    for (int k = 0; k < 100; k++) {
+      for (int i = 0; i < CSI_SUB; i++) cur[i] = base[i] * (1 + 0.2f * std::sin(k * 0.3f + i)) ;
+      th.feed(cur, CSI_SUB, 40, true);
+    }
+    for (int i = 0; i < CSI_SUB; i++) v1 += th.var[i];
+    CHECK_NEAR(v1, v0, 1e-6);
+    // resim süresi paket hızından bağımsız: basamaktan 400 ms sonra 25/sn ve 50/sn benzer sapma
+    auto step = [&](float dt) {
+      CsiTrack t;
+      for (int i = 0; i < CSI_SUB; i++) cur[i] = base[i];
+      for (int k = 0; k < 50; k++) t.feed(cur, CSI_SUB, dt);
+      for (int i = 0; i < CSI_SUB; i++) cur[i] = base[i] * (i % 2 ? 1.1f : 0.9f);
+      float d = 0;
+      for (int k = 0; k < (int)(400 / dt); k++) d = t.feed(cur, CSI_SUB, dt);
+      return d;
+    };
+    float d40 = step(40), d20 = step(20);
+    CHECK(d40 > 0 && std::fabs(d20 - d40) < 0.25f * d40);
+    // tutarlı ama eşik altı değişim: tutarlılıkla yakalanır, tutarlılık yokken yakalanmaz
+    MotionDet md;
+    md.sens = SS_MID;
+    for (int w = 0; w < ST_LEARN_N + 1; w++) md.feed(0.02f + 0.004f * rnd());
+    CHECK(md.learned);
+    // puanı 0,7–0,95 arasında tutan değer
+    float lo = 0.02f, hi = 0.2f, vv = 0;
+    for (int it = 0; it < 30; it++) {
+      float m = (lo + hi) / 2;
+      MotionDet c = md;
+      float mx = 0;
+      bool mo = false;
+      for (int w = 0; w < 6; w++) c.feed(m), mx = std::max(mx, c.score), mo = mo || c.motion;
+      if (mo || mx > 0.95f) hi = m;
+      else if (mx < 0.75f) lo = m;
+      else { vv = m; break; }
+    }
+    CHECK(vv > 0);
+    MotionDet a = md, b = md;
+    bool ga = false, gb = false;
+    a.coh = 0.7f, b.coh = 0.1f;
+    for (int w = 0; w < 6; w++) a.feed(vv), b.feed(vv), ga = ga || a.motion, gb = gb || b.motion;
+    CHECK(ga);
+    CHECK(!gb);
+  }
   group("Nöbetçi: kanal resminden sapma ve paket türü");
   {
     // Sabit oda deseni + paket gürültüsü; hareket: birkaç alt taşıyıcıda yavaş (1,6 sn) dalgalanma.
