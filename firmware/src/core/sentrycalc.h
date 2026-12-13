@@ -54,28 +54,97 @@ static float csiJitter(float* prev, bool& havePrev, const float* cur, int n) {
 // Ardışık iki paket (40 ms arayla) arasındaki fark yavaş hareketi (kalkmak, uzakta yürümek) neredeyse
 // hiç görmez, paket gürültüsünü ise tam görür; resimden sapma ise hareketin kanalı ne kadar
 // "kaydırdığını" ölçer. Kazanç değişimi etkilemez (genlikler ortalamaya bölünür).
+// fw-v151: (1) resim süresi paket hızından bağımsız (~0,4 sn; dtMs paket arası), (2) alt taşıyıcılar
+// sakin odadaki kendi gürültüleriyle ağırlıklanır (1/std): sönüm noktasına düşen, hep titreyen alt
+// taşıyıcı ölçüyü boğmaz. Gürültü yalnız hareket yokken öğrenilir (hold: hareket sürüyor).
+#define CSI_WARM 100  // ağırlıklara geçmeden önce paket sayısı
 struct CsiTrack {
-  float ref[CSI_SUB];
-  bool have = false;
-  void reset() { have = false; }
-  float feed(const float* cur, int n) {
+  float ref[CSI_SUB], var[CSI_SUB];
+  bool have = false, weigh = true;  // weigh: sınamada eşit ağırlıkla karşılaştırmak için
+  int seen = 0;
+  void reset() { have = false, seen = 0; }
+  float feed(const float* cur, int n, float dtMs = 40, bool hold = false) {
     if (n != CSI_SUB) return -1;
     float sum = 0;
     for (int i = 0; i < n; i++) sum += cur[i];
     if (sum < 1) return -1;
     float k = n / sum;
     if (!have) {
-      for (int i = 0; i < n; i++) ref[i] = cur[i] * k;
+      for (int i = 0; i < n; i++) ref[i] = cur[i] * k, var[i] = 0;
       have = true;
+      seen = 0;
       return -1;
     }
-    float d = 0;
+    float a = std::max(0.03f, std::min(0.3f, 0.1f * dtMs / 40.f));
+    bool learn = !hold || seen < CSI_WARM;
+    float b = seen < CSI_WARM ? 1.f / (seen + 1) : 0.004f;
+    float mv = 0;
+    if (seen >= CSI_WARM) {
+      for (int i = 0; i < n; i++) mv += var[i];
+      mv = mv / n * 0.25f + 1e-9f;  // ağırlık tavanı: ortalama gürültünün dörtte biri altı sayılmaz
+    }
+    float d = 0, ws = 0;
     for (int i = 0; i < n; i++) {
       float v = cur[i] * k, e = v - ref[i];
-      d += std::fabs(e);
-      ref[i] += 0.1f * e;
+      float w = weigh && seen >= CSI_WARM ? 1.f / std::sqrt(var[i] + mv) : 1.f;
+      d += w * std::fabs(e), ws += w;
+      ref[i] += a * e;
+      if (learn) var[i] += b * (e * e - var[i]);
     }
-    return d / n;
+    if (seen < 100000) seen++;
+    return d / ws;
+  }
+};
+
+// Hampel süzgeci (son 7 paket): ortancadan 3 × 1,4826 × MAD'den uzak paket, ortancayla değiştirilir.
+// Tek paketlik bozulma (başka cihazın yayını, girişim) pencere ortalamasını şişirmez; gerçek hareket
+// birkaç paket sürdüğü için ortanca ona kayar ve geçer. ESPectre'de de varsayılan (pencere 7).
+struct Hampel7 {
+  float w[7];
+  int n = 0, at = 0;
+  void reset() { n = at = 0; }
+  float feed(float x) {
+    w[at] = x, at = (at + 1) % 7;
+    if (n < 7) n++;
+    if (n < 5) return x;
+    float s[7], dv[7];
+    for (int i = 0; i < n; i++) s[i] = w[i];
+    std::sort(s, s + n);
+    float med = s[n / 2];
+    for (int i = 0; i < n; i++) dv[i] = std::fabs(s[i] - med);
+    std::sort(dv, dv + n);
+    float lim = std::max(3 * 1.4826f * dv[n / 2], 0.25f * med);
+    return std::fabs(x - med) > lim ? med : x;
+  }
+};
+
+// Zamansal tutarlılık: son 32 paketin sapma dizisinin 1 gecikmeli öz ilintisi (−1..1). Gürültü
+// paketten pakete bağımsızdır (≈0); hareket birkaç yüz ms süren bir zarf çizer (0,4..0,9). ESPectre
+// karşılaştırmalarında en ayırt edici iki özellikten biri. Puanı düşük ama tutarlı yavaş hareketi
+// (sürünerek yaklaşmak, sandalyeden kalkmak) yakalamakta kullanılır.
+#define COH_N 32
+struct Coherence {
+  float x[COH_N];
+  int n = 0, at = 0;
+  void reset() { n = at = 0; }
+  void push(float v) {
+    x[at] = v, at = (at + 1) % COH_N;
+    if (n < COH_N) n++;
+  }
+  float ac() const {
+    if (n < 12) return 0;
+    float m = 0;
+    for (int i = 0; i < n; i++) m += x[i];
+    m /= n;
+    float num = 0, den = 0;
+    int s = n < COH_N ? 0 : at;  // en eski
+    float prev = x[s] - m;
+    den += prev * prev;
+    for (int k = 1; k < n; k++) {
+      float c = x[(s + k) % COH_N] - m;
+      num += c * prev, den += c * c, prev = c;
+    }
+    return den > 1e-12f ? num / den : 0;
   }
 };
 
@@ -159,8 +228,9 @@ struct MotionDet {
   int n = 0;
   bool learned = false, motion = false;
   float mu = 0, sigma = 0, ema = 0, score = 0;
-  int hi = 0, lo = 0, dip = 0;
+  int hi = 0, lo = 0, dip = 0, hc = 0;
   float peak = 0;
+  float coh = 0;  // son paketlerin zamansal tutarlılığı (Coherence::ac; RSSI'de 0)
   bool retrig = false;  // bu pencerede hareket sürerken yeni bir hareket başladı
   float r[3] = {0, 0, 0};
   uint32_t rn = 0;
@@ -170,7 +240,7 @@ struct MotionDet {
   void reset() {
     n = 0;
     learned = motion = false;
-    hi = lo = dip = 0;
+    hi = lo = dip = hc = 0;
     retrig = false;
     rn = 0;
     score = 0;
@@ -193,7 +263,9 @@ struct MotionDet {
     retrig = false;
     if (!motion) {
       hi = score >= 1 ? hi + 1 : 0;
-      if (hi >= 2) motion = true, lo = 0, dip = 0, peak = score;
+      // eşiğe varmayan ama tutarlı (zarf çizen) değişim: yavaş yaklaşan biri. 0,75 sn sürmeli.
+      hc = score >= 0.65f && coh >= 0.45f ? hc + 1 : 0;
+      if (hi >= 2 || hc >= 3) motion = true, lo = 0, dip = 0, peak = score;
     } else {
       // Yeni hareket: hareket sürerken puan en az 1 sn eşiğin altına inip yeniden çıkarsa ayrı olay
       // sayılır (durup yeniden yürümek). Hareketin bitmesi için 1,5 sn puan < 0,6 yeter.
@@ -204,7 +276,7 @@ struct MotionDet {
       }
       if (score > peak) peak = score;
       lo = score < 0.6f ? lo + 1 : 0;
-      if (lo >= 6) motion = false, hi = 0;
+      if (lo >= 6) motion = false, hi = hc = 0;
     }
     if (!motion && score < 0.5f) {  // sakin: taban oda koşullarına uyar (aşağı hızlı, yukarı yavaş)
       float k = v < mu ? 0.03f : 0.003f;
@@ -350,7 +422,8 @@ struct Sentry {
   }
 
   // 250 ms'de bir: o pencerenin titreme ortalaması (v < 0: paket yok), kaynağı, ut saat
-  void window(float v, uint8_t source, uint32_t ms, uint32_t ut) {
+  void window(float v, uint8_t source, uint32_t ms, uint32_t ut, float coh = 0) {
+    det.coh = source == SRC_CSI ? coh : 0;
     lastMs = ms;
     if (mode == SM_ARMING && (int32_t)(ms - armAt - armDelayMs) >= 0) {
       mode = SM_LEARN;

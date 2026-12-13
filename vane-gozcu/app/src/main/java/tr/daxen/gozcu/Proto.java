@@ -13,7 +13,7 @@ final class Proto {
     static final int PORT = 47810;
     static final int VER = 1;
     static final int CHUNK = 480;
-    static final int APP_VER = 2;
+    static final int APP_VER = 3;
 
     // Nöbetçi kipleri ve kaynakları (core/sentrycalc.h)
     static final int SM_IDLE = 0, SM_ARMING = 1, SM_LEARN = 2, SM_WATCH = 3;

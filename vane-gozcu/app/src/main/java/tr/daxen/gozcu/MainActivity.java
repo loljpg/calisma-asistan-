@@ -863,7 +863,7 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
         String name = "";
         for (Ble.Seen e : ble.running() ? ble.list() : new ArrayList<Ble.Seen>())
             if (e.nearSince > 0 && SystemClock.elapsedRealtime() - e.nearSince > 800) {
-                name = (e.name.isEmpty() ? "Bluetooth cihazı" : e.name) + " (" + String.format(Locale.US, "~%.0f m", Proto.htMeters(e.ema)) + ")";
+                name = (e.name.isEmpty() ? "Bluetooth cihazı" : e.name) + " (" + String.format(Locale.US, "~%.0f m", Proto.htMeters(e.kf.x)) + ")";
                 break;
             }
         if (name.isEmpty())
@@ -939,7 +939,7 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
             if (k++ >= 10) break;
             if (sb.length() > 0) sb.append('\n');
             sb.append(e.name.isEmpty() ? "Adsız (" + e.key.substring(Math.max(0, e.key.length() - 5)) + ")" : e.name)
-                    .append(" · ").append(e.rssi()).append(" dBm · ").append(String.format(Locale.US, "~%.1f m", Proto.htMeters(e.ema)));
+                    .append(" · ").append(e.rssi()).append(" dBm · ").append(String.format(Locale.US, "~%.1f m", Proto.htMeters(e.kf.x)));
             if (e.approaching()) sb.append(" · YAKLAŞIYOR");
         }
         bleText.setText(sb.length() > 0 ? sb : "Henüz cihaz duyulmadı");

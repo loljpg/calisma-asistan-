@@ -10,6 +10,19 @@ biri girdi mi?" sorusunu yanıtlar. Deneysel bir özelliktir: duvar, mobilya ve 
   ortalamaya bölünür). Odada biri hareket edince yansımalar değişir, resim kayar ve sapma artar.
   (fw-v142'ye kadar ardışık iki paketin farkı kullanılıyordu; o, yavaş ya da uzak hareketi paket
   gürültüsünden pek ayıramıyordu.)
+- **İkinci tur (fw-v151), ESPectre ve CSI çalışmalarına göre:**
+  - *Hampel süzgeci:* her paketin sapması son 7 paketin ortancasıyla karşılaştırılır; ortancadan
+    3 × MAD'den uzaksa ortancayla değiştirilir. Tek paketlik bozulma (başka cihazın yayını, girişim)
+    pencereyi şişirmez, birkaç paket süren gerçek hareket geçer.
+  - *Alt taşıyıcı ağırlığı:* her alt taşıyıcının sakin odadaki kendi gürültüsü öğrenilir (hareket
+    sürerken öğrenilmez); sapma 1/std ile ağırlıklanır. Sönüm noktasına düşüp hep titreyen alt
+    taşıyıcılar ölçüyü boğmaz, sakin olanlardaki küçük değişim öne çıkar.
+  - *Resim süresi paket hızından bağımsız* (~0,4 sn): ping hızı değişse de ölçü aynı kalır.
+  - *Zamansal tutarlılık:* son 32 paketin sapma dizisinin 1 gecikmeli öz ilintisi. Gürültü ≈0, hareket
+    0,4–0,9. Puan 0,65–1 arasında kalıp tutarlılık ≥ 0,45 ise 3 pencerede (0,75 sn) hareket sayılır:
+    eşiğe varmayan ama sürekli yavaş yaklaşma yakalanır. Tanı satırında "uyum".
+  - *Daha çok paket:* ping yanıtları %90'ın üstündeyse tik başına 2 ping (~50/sn); %70'in altına
+    inerse 25/sn'ye döner. Pencere ortalamasında gürültü ~1,4 kat azalır.
 - **Paket türü.** Modemden 802.11n paketleri (ping yanıtları) ve eski tür paketler (yayınlar) gelir;
   kanal resimleri farklıdır. İkisi ayrı izlenir, pencerede en çok gelen tür kullanılır.
 - **Radar ile birlikte.** Radar dinlerken (promiscuous) modemin başka cihazlara giden paketlerinin CSI'ı
@@ -30,7 +43,7 @@ biri girdi mi?" sorusunu yanıtlar. Deneysel bir özelliktir: duvar, mobilya ve 
 - **Neden düşüyordu.** CSI yalnızca modemden karta gelen paketlerde çıkar. Radar dinledikten sonra CSI
   ayarı kapanıyordu (artık her dinleme bitince yeniden kurulur); bazı modemler ping'e yavaş yanıt verir.
   CSI saniyede 12'nin altına inerse kart modeme ek ARP sorusu da yollar (yanıtı yine CSI taşır).
-- **Tanı satırı.** Ekranın altında kaynak ve hız: "Wi-Fi CSI · 24/sn" ya da
+- **Tanı satırı.** Ekranın altında kaynak ve hız: "Wi-Fi CSI · 48/sn · uyum 0,12" ya da
   "RSSI (yedek) · CSI 3/sn · ping 0/sn". Ping yanıtı 0 ise modem ping'e yanıt vermiyordur.
 - **Işık.** LDR yavaş ortalamasından en az %12 sapma 1 sn sürerse "ışık yandı/karardı" olayı.
   Kartın kendi LED'i yandığında ve ekran parlaklığı değiştiğinde 1,5 sn kör sayılır.
@@ -49,7 +62,8 @@ Dönüşte uygulama açılınca "Sen yokken…" özeti çıkar.
 
 ## Masa modu (arkamı kolla)
 Menünün ilk satırı. Masada otururken arkandan biri geliyor mu, ekrandan bir bakışta görmek için:
-tüm ekran yeşil (TEMİZ) ya da kırmızı (HAREKET), puan çubuğu, "Yaklaşan: …" satırı (Bluetooth ya da
+tüm ekran yeşil (TEMİZ), sarı (Bir şey kıpırdıyor: puan 0,6'yı geçti, henüz kesin değil) ya da kırmızı
+(HAREKET), puan çubuğu, "Yaklaşan: …" satırı (Bluetooth ya da
 Wi-Fi'de güçlenen cihaz), kaynak satırı. Hareket olunca kartın ışığı kırmızı yanıp söner (hoparlör yok).
 Açınca kendi küçük hareketlerini (klavye, sandalye) birkaç saniye temel olarak öğrenir; olay yazmaz,
 nöbet kurmaz. Gözcü'den de açılıp kapanır, telefon titrer.
@@ -71,7 +85,7 @@ Bu ayarlar ESPectre (ESP32 CSI hareket algılama) deneylerine dayanır: modem 3�
 
 ## Ölçüm kaydı
 Menü → Ölçüm kaydı açıkken her saniye `/daxen/nobetci/olcum.csv`'ye bir satır yazılır
-(`ms,kaynak,değer,taban,oynama,puan,hareket`, 512 KB'ta başa sarar). Kaçan hareketleri incelemek için.
+(`ms,kaynak,deger,puan,hareket,uyum,csi_sn`, en çok 1 saat). Kaçan hareketleri incelemek için.
 
 ## Bellek
 ~4 KB RAM (240'lık iki geçmiş dizisi, öğrenme tamponu, olaylar), ~10 KB flaş. Ayrı görev yok:

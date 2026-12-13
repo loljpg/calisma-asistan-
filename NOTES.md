@@ -178,3 +178,13 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Kartta denenmedi: vücut gölgesiyle yön isabeti, BLE yaklaşma eşikleri (4 dB, -70), düğüm yazılımı
   gerçek ESP32'de, masa modunun yerleştirmeye duyarlılığı. Belgeler: nobetci.md, radar.md, gozcu.md, dugum.md.
 
+
+## Nöbetçi ikinci tur ve Kalman BLE (dev/vane-harita, fw-v151)
+- Kullanıcı (Dec 13) "biraz daha araştır, daha da iyileşebilir". ESPectre ALGORITHMS.md (Hampel 7,
+  turb_autocorr, 100 pps) ve BLE süzgeç karşılaştırması (arXiv 2001.02396) temel alındı.
+- `CsiTrack`: dtMs'e göre α, alt taşıyıcı gürültüsü `var[]` (hold'da donar, ilk 100 paket hızlı), 1/std
+  ağırlık (`weigh` yalnız sınama için). `Hampel7`, `Coherence` (lag-1). `MotionDet.coh`: puan ≥ 0,65 ve
+  uyum ≥ 0,45 üç pencere → hareket. sys: rx_ctrl.timestamp ile dt, `nbBurst` (yanıt ≥ %90 → 2 ping/tik).
+- Masa modu sarı ön uyarı (puan ≥ 0,6, çıkış 0,45). Ölçüm CSV'sine uyum ve CSI hızı.
+- Gözcü: `RssiKf.java` (Q 0,5, R 16, hız ≥ 1,5 dB/sn 1,5 sn, taban + 4 dB, > -75). APP_VER 3.
+- Kartta denenmedi: 50/sn ping'in modemlerde tutması, uyum eşiği gerçek odada, ağırlıklamanın etkisi.

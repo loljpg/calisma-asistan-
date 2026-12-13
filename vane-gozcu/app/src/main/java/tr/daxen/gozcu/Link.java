@@ -179,7 +179,7 @@ final class Link {
             Ble.Seen e = list.get(i);
             System.arraycopy(e.addr, 0, b, p, 6);
             p += 6;
-            b[p++] = (byte) Math.round(e.ema);
+            b[p++] = (byte) Math.round(e.kf.x);
             b[p++] = (byte) (e.approaching() ? 1 : 0);
             b[p++] = (byte) names[i].length;
             System.arraycopy(names[i], 0, b, p, names[i].length);

@@ -152,6 +152,9 @@ static void nbDrawButtons() {
 #define DK_PY (HDR_H + 6)
 #define DK_PH 112
 static const uint16_t DK_GREEN = rgbn(0x2E, 0x8B, 0x57), DK_WHITE = rgbn(0xF2, 0xF2, 0xF2), DK_DARK = grayn(0x00);
+static uint16_t nbDeskBg(uint8_t st) {
+  return st == 3 ? ST_RED : st == 4 ? ST_AMBER : st == 2 ? DK_GREEN : st == 1 ? mix565(C_BG, ST_AMBER, 0.55f) : C_SURF;
+}
 static void nbDeskDraw(bool full) {
   Sentry& s = nbGet();
   if (full) {
@@ -159,16 +162,21 @@ static void nbDeskDraw(bool full) {
     fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
     nbDeskKey = 0;
   }
-  uint8_t st;  // 0 bekliyor, 1 öğreniyor, 2 temiz, 3 hareket
+  uint8_t st;  // 0 bekliyor, 1 öğreniyor, 2 temiz, 3 hareket, 4 ön uyarı (puan yükseliyor, henüz hareket değil)
+  static bool pre = false;
   if (s.src == SRC_NONE || (s.mode != SM_LEARN && s.mode != SM_WATCH)) st = 0;
   else if (s.mode == SM_LEARN) st = 1;
   else st = s.det.motion ? 3 : 2;
+  pre = st == 2 && s.det.score >= (pre ? 0.45f : 0.6f);
+  if (pre) st = 4;
   uint32_t key = st | (st == 1 ? s.det.learnPct() << 4 : 0) | 0x80000000u;
   if (key != nbDeskKey) {
     nbDeskKey = key;
-    uint16_t bg = st == 3 ? ST_RED : st == 2 ? DK_GREEN : st == 1 ? mix565(C_BG, ST_AMBER, 0.55f) : C_SURF;
-    String big = st == 3 ? "Arkanda hareket!" : st == 2 ? "Arkan temiz" : st == 1 ? "Öğreniyor %" + String(s.det.learnPct()) : "Wi-Fi bekleniyor";
-    String sub = st == 3 ? "Biri yaklaşıyor ya da odada yürüyor" : st == 2 ? "Odada senden başka hareket yok"
+    uint16_t bg = nbDeskBg(st);
+    String big = st == 3 ? "Arkanda hareket!" : st == 4 ? "Bir şey kıpırdıyor" : st == 2 ? "Arkan temiz"
+                 : st == 1 ? "Öğreniyor %" + String(s.det.learnPct()) : "Wi-Fi bekleniyor";
+    String sub = st == 3 ? "Biri yaklaşıyor ya da odada yürüyor" : st == 4 ? "Kanal oynuyor, henüz kesin değil"
+                 : st == 2 ? "Odada senden başka hareket yok"
                  : st == 1 ? "Masanda normal çalış, kalkma" : "Kart Wi-Fi'ye bağlanınca başlar";
     tft.fillRoundRect(8, DK_PY, SCR_W - 16, DK_PH, 10, bg);
     drawIcon(st == 3 ? I_PULSE : I_SENTRY, 24, DK_PY + 20, 40, DK_WHITE, bg);
@@ -176,7 +184,7 @@ static void nbDeskDraw(bool full) {
     text(fit(sub, F_XS, 216), 80, DK_PY + 52, F_XS, DK_WHITE, bg);
   }
   // puan çubuğu (panelin içinde, her seferinde)
-  uint16_t bg = st == 3 ? ST_RED : st == 2 ? DK_GREEN : st == 1 ? mix565(C_BG, ST_AMBER, 0.55f) : C_SURF;
+  uint16_t bg = nbDeskBg(st);
   const int BX = 24, BY = DK_PY + DK_PH - 26, BW = SCR_W - 48, BH = 10;
   float sc = st >= 2 ? std::max(0.f, std::min(2.f, s.det.score)) : 0;
   tft.fillRect(BX, BY, BW, BH, mix565(bg, DK_DARK, 0.35f));
