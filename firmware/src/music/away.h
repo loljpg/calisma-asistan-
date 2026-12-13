@@ -1,5 +1,5 @@
 #pragma once
-// Müzik oturumu (DX_MUSIC): bu yazılımda olmayan uygulamaların (Lua, Terminal, Infinity, Piyasa, hava,
+// Müzik oturumu (DX_MUSIC): bu yazılımda olmayan uygulamaların (Lua, Terminal, Piyasa, hava,
 // telefon, aktarım) öteki dosyaların kullandığı adlarının yerine geçenler. Ekranlarının yerinde
 // "Araçlar" (apps/session.h) açılır.
 
@@ -17,7 +17,6 @@ static void luaRemoveAsk(int) {}
 static void gizliAc(const char*) {}
 static void gizliDevFirst() {}
 
-// Terminal (apps/terminal.h) ve Infinity (apps/bench.h)
+// Terminal (apps/terminal.h)
 static const App& APP_TERMINAL = APP_SESSION;
 static void tlRun(const String&) {}
-static bool bnBusy() { return false; }

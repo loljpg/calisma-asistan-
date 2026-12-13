@@ -16,7 +16,7 @@ static void ssaDraw(bool full) {
   text(fit(ssOtherInfo(), F_XS, 258), 50, HDR_H + 30, F_XS, C_TEXT2, C_BG);
   auto ls = wrapText(toMusic ? "SD karttaki şarkılar Bluetooth kulaklığa çalar. YKS sayacı, oyunlar, notlar ve ortak uygulamalar da "
                                "orada. Wi-Fi ve telefon o oturumda kapalı; kronometre ve ayarlar aynı."
-                             : "Wi-Fi, Piyasa, hava durumu, telefon bağlantısı, ağ araçları, Infinity testleri, Lua uygulamaları, "
+                             : "Wi-Fi, Piyasa, hava durumu, telefon bağlantısı, ağ araçları, Lua uygulamaları, "
                                "Terminal ve dosya aktarımı bu oturumda.",
                      F_XS, 296, 4);
   for (size_t i = 0; i < ls.size(); i++) text(ls[i], 12, HDR_H + 50 + i * 15, F_XS, C_TEXT2, C_BG);

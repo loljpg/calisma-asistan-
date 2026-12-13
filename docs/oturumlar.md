@@ -8,7 +8,7 @@ aynı belleğe sığmadığı için ikiye ayrıldı: her oturum yalnızca kendi 
 | --- | --- | --- |
 | Yazılım | `src/main.cpp` | `src/music/music_main.cpp` (`DX_MUSIC`) |
 | Ortak | YKS (plan, kronometre, soru sayacı, odak), oyunlar, Notlar, Yapılacaklar, Saat, Ayarlar, Sistem bilgisi | aynı uygulamalar, aynı kod |
-| Yalnızca burada | Wi-Fi, bulut, hava durumu, Piyasa, Ağ araçları, Terminal, Infinity testleri, Lua uygulamaları ve Mağaza, dosya aktarımı, güncelleme; Hesap makinesi, Dosyalar, Fotoğraflar, Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Görevler, ekran görüntüsü | **Müzik**: SD karttaki MP3'ler Bluetooth kulaklığa |
+| Yalnızca burada | Wi-Fi, bulut, hava durumu, Piyasa, Ağ araçları, Terminal, Lua uygulamaları ve Mağaza, dosya aktarımı, güncelleme; Hesap makinesi, Dosyalar, Fotoğraflar, Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Görevler, ekran görüntüsü | **Müzik**: SD karttaki MP3'ler Bluetooth kulaklığa |
 | Bluetooth | yok (belleği öteki işlere kalır) | klasik Bluetooth, yalnızca kulaklık |
 | Wi-Fi | var, kapatılabilir (Ayarlar → Wi-Fi, güç simgesi) | yok |
 | Ayarlar → Oturum | öteki oturumun ekranı | aynı |

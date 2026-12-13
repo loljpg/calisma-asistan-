@@ -67,7 +67,6 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Ağ** | Bağlı Wi-Fi'nin ayrıntıları (sinyal, BSSID, kanal, adres, ağ geçidi, DNS) ve bağlantı testi (ağ geçidi, DNS, internet); çevredeki erişim noktalarının taranması (her BSSID ayrı, kanal, güvenlik) |
 | **Ağ Radarı** | Aynı Wi-Fi'deki cihazlar radar ekranında: ad (mDNS, NetBIOS, SSDP), üretici (MAC tablosu SD'de), tür, IP, ping süresi; cihaza ad verme, ping. İsteğe bağlı: 10 dakikada bir arka planda tarar, yeni cihazda LED ve bildirim. Ayrıntılar: [docs/radar.md](../docs/radar.md) |
 | **Oda Nöbetçisi** | Kamerasız hareket algılama (deneysel): Wi-Fi CSI ve ışık sensörüyle odayı izler; nöbet kuruluyken hareket ve ışık değişimlerini zamanıyla yazar, LED kırmızı yanar, dönüşte "Sen yokken…" özeti. Ayrıntılar: [docs/nobetci.md](../docs/nobetci.md) |
-| **Infinity** | Donanım kıyası (CYD Infinity Engine): kartta hesaplanan, sonsuz yakınlaşan Mandelbrot kümesi; iki işçi görev (iki çekirdek), hesap ve ekran aktarımı ayrı ölçülür. Maks. performans / Aşırı yük modları, karmaşıklık, yakınlaşma hızı, 5 palet, süre; canlı pano (FPS anlık/ort/en az/en çok, kare süresi, Mpx/s, Mit/s, bellek). Testler: işlemci (tek ve çift çekirdek; float, sabit nokta, double), ekran (doldurma, dikdörtgen, piksel, görüntü, kısmi), bellek (ayırma, yazma/okuma, doğrulama, parçalanma). Raporlar `/daxen/kiyas` ve seri porta. Ayrıntılar: [docs/benchmark.md](../docs/benchmark.md) |
 | **Terminal** | Kendi komut yorumlayıcısı (Linux değil): `help`, `sysinfo`, `memory`, `tasks`, `logs`, `storage`, `apps`, `app launch`, `wifi status/ip/saved/scan/ping/dns/tcp/traceroute/test`, `stop`, `lua list/info/log/remove/stop`, `dev`, `backup`, `restore`, `logs clear`, `version`, `uptime`, `history`, `clear`, `reboot`. USB seri porttan da (115200) çalışır. Ayrıntılar: [docs/terminal.md](../docs/terminal.md) |
 
 **Kendi uygulamaların:** SD karttaki `/daxen/uygulamalar/*.lua` dosyaları Uygulamalar ekranında
@@ -99,7 +98,7 @@ Servisler çekirdek görevinde (öncelik 3) çalışır ve ekrana serbestçe çi
 vardır (öncelik 1), ekrana yalnızca ekran kilidiyle çizer. Sonlandırma işbirliklidir: süreç isteği
 görür ve kendisi çıkar, böylece yarım kalan SD yazması ya da tutulan bir kilit olmaz.
 
-Ağır işler (Lua, web sunucusu, ağ aracı, satranç motoru, kıyas testi) başlamadan önce bellek
+Ağır işler (Lua, web sunucusu, ağ aracı, satranç motoru) başlamadan önce bellek
 bekçisine sorar: 18 KB taban korunur, aynı anda en çok 3 ağır iş çalışır. Ayrıntı ve sayılar:
 [docs/bellek.md](../docs/bellek.md).
 

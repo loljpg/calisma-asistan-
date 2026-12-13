@@ -2,7 +2,7 @@
 //
 // Araçlar oturumu (docs/oturumlar.md): ana ekran (saat, hava, kedi, YKS kartı) ve uygulamalar (YKS, Notlar,
 // Dosyalar, Ayarlar, Hesap makinesi, Saat, Hava durumu, Piyasa, Yapılacaklar, Oyunlar, Fotoğraflar,
-// Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Dosya aktarımı, Ağ, Terminal, Görevler, Infinity, Lua).
+// Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Dosya aktarımı, Ağ, Terminal, Görevler, Lua).
 // Bluetooth kullanılmaz (kulaklık müzik oturumunda): denetleyicinin belleği açılışta yığına katılır.
 // Yazılım tek çeviri birimidir. Bu dosya açılışı ve çekirdeğin servislerini içerir; geri kalanı
 // sırayla eklenir:

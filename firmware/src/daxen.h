@@ -60,7 +60,6 @@
 #include "apps/taskman.h"
 #include "apps/terminal.h"
 #include "apps/network.h"
-#include "apps/bench.h"  // CYD Infinity Engine: işlemci, ekran ve bellek kıyası
 #include "apps/sentry.h"  // Oda Nöbetçisi: Wi-Fi CSI ile hareket, ışık değişimi
 #include "apps/radar.h"   // Ağ Radarı: aynı Wi-Fi'deki cihazlar, üretici ve ad
 #else

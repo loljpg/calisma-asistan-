@@ -2,6 +2,18 @@
 // Satranç: arayüz (büyük tahta, sürükle-bırak, ipucu, analiz). Motor ve kurallar: chess_engine.h
 #include "../../os/shell.h"
 #include "chess_pieces.h"
+// Taş resmi: varlık paketindeki "satranc/tas" (12 kayıt × 873 bayt; 32 bayt palet + 29×29 bayt)
+static const int CHP_REC = 32 + 29 * 29;
+static uint32_t chPackOff = 0;  // paket hep ASSET_VER sürümü olduğundan yeri değişmez
+static bool chPieceLoad(int idx, uint8_t* buf) {
+  if (!packOk) return false;
+  uint32_t len = 0;
+  if (!chPackOff && !(packFind("satranc/tas", chPackOff, len) && len >= 12u * CHP_REC)) {
+    chPackOff = 0;
+    return false;
+  }
+  return packRead(chPackOff + idx * CHP_REC, buf, CHP_REC);  // palet küçük uçlu (ESP32 de öyle)
+}
 #include "chess_engine.h"
 
 // ---------------------------------------------------------------------------
@@ -324,12 +336,13 @@ static void chDrawSquare(int sq) {
   uint16_t co = light ? CH_DARK() : CH_LIGHT();
   int fg = sq & 7, fgx = CH_SQ - CHP_GW[fg] - 1, fgy = CH_SQ - CHP_GH;
   int rg = 15 - (sq >> 3);
+  // Taş resmi SD'deki varlık paketinden (taş başına 873 bayt); paket yoksa harfle çizilir
+  uint8_t pbuf[CHP_REC];
   const uint8_t* px = nullptr;
   const uint16_t* pal = nullptr;
-  if (pc) {
-    int idx = (pc > 0 ? pc : -pc) - 1 + (pc < 0 ? 6 : 0);
-    px = CHP_PX[idx];
-    pal = CHP_PAL[idx];
+  if (pc && chPieceLoad((pc > 0 ? pc : -pc) - 1 + (pc < 0 ? 6 : 0), pbuf)) {
+    pal = (const uint16_t*)pbuf;
+    px = pbuf + 32;
   }
   uint16_t row[CHP_SQ];
   int cx = CH_SQ / 2;
@@ -353,6 +366,12 @@ static void chDrawSquare(int sq) {
     tft.pushImage(x, y + yy, CH_SQ, 1, row);
   }
   tft.endWrite();
+  if (pc && !px) {  // varlık paketi yok: taşın harfi (beyaz açık, siyah koyu daire üstünde)
+    static const char* const L[6] = {"P", "A", "F", "K", "V", "Ş"};
+    uint16_t fill = pc > 0 ? grayn(0xE8) : grayn(0x20), ink = pc > 0 ? grayn(0x20) : grayn(0xE8);
+    tft.fillCircle(x + cx, y + cx, 11, fill);
+    text(L[(pc > 0 ? pc : -pc) - 1], x + cx, y + cx + 1, F_SM, ink, fill, MC_DATUM);
+  }
 }
 
 static void chSqCenter(int sq, int& x, int& y) {

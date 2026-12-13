@@ -22,7 +22,9 @@ print("#pragma once")
 print("// Satranç taşları (tools/chess_pieces.py üretir, elle düzenlemeyin).")
 print("// Çizim: Chessnut, Alexis Luengas, Apache License 2.0 (https://github.com/LexLuengas/chessnut-pieces).")
 print("// Değişiklik: %d px'e küçültüldü, 16 renge indirildi, 4 bit örtücülükle saklanır." % SQ)
-print("// Bayt: üst 4 bit palet sırası, alt 4 bit örtücülük. Sıra: beyaz P A F K V Ş, siyah P A F K V Ş.")
+print("// Taş resimleri SD kartta, varlık paketinde (\"satranc/tas\", assets/chess/pieces.bin): taş başına 16 renklik")
+print("// palet (u16) + 29×29 bayt; bayt: üst 4 bit palet sırası, alt 4 bit örtücülük. Sıra: beyaz P A F K V Ş, siyah P A F K V Ş.")
+print("// Burada yalnızca kenar koordinatlarının küçük rakam ve harfleri kalır.")
 print("static const int CHP_SQ = %d;" % SQ)
 pals, datas = [], []
 for name in order:
@@ -48,17 +50,11 @@ for name in order:
         data[y * SQ + x] = (qi[i, 0] << 4) | min(15, (a * 15 + 127) // 255)
     pals.append([rgb565(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]) for i in range(16)])
     datas.append(data)
-print("static const uint16_t CHP_PAL[12][16] = {")
-for p in pals:
-    print("  {" + ", ".join("0x%04X" % c for c in p) + "},")
-print("};")
-print("static const uint8_t CHP_PX[12][%d] = {" % (SQ * SQ))
-for d in datas:
-    print("  {")
-    for y in range(SQ):
-        print("    " + ",".join("0x%02X" % v for v in d[y * SQ:(y + 1) * SQ]) + ",")
-    print("  },")
-print("};")
+# Taş resimleri SD paketine (tools/make_assets.py "satranc/tas"): küçük uçlu
+blob = bytearray()
+for p, d in zip(pals, datas):
+    blob += struct.pack("<16H", *p) + bytes(d)
+open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "chess", "pieces.bin"), "wb").write(blob)
 
 # Kare köşesindeki koordinat harfleri (a-h, 1-8): Inter SemiBold, ara belleğe çizilir ki taşın altında kalsın
 from PIL import ImageDraw, ImageFont
