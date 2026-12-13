@@ -27,6 +27,8 @@ final class Link {
         void onMapFromCard(VaneMap m);
         void onMapSent(boolean ok);
         void onCalibrated(int room, int rssi, boolean ok);
+        void onHunt(Proto.Hunt h);
+        void onNodes(Proto.Nodes n);
     }
 
     private final Context ctx;
@@ -134,6 +136,55 @@ final class Link {
         System.arraycopy(mac, 0, b, 4, 6);
         b[10] = (byte) nb.length;
         System.arraycopy(nb, 0, b, 11, nb.length);
+        sendAsync(b);
+    }
+
+    /** Masa modu ('D') */
+    void desk(boolean on) {
+        byte[] b = Proto.head('D', 1);
+        b[4] = (byte) (on ? 1 : 0);
+        sendAsync(b);
+    }
+
+    /** Yön bul ('U'): op 0 bitir, 1 dönerek, 2 telefon pusulasıyla, 3 sıcak-soğuk */
+    void hunt(int op, byte[] mac) {
+        byte[] b = Proto.head('U', 7);
+        b[4] = (byte) op;
+        System.arraycopy(mac, 0, b, 5, 6);
+        sendAsync(b);
+    }
+
+    /** Pusula ('Y'): 0 kuzey, saat yönü */
+    void compass(int deg) {
+        deg = ((deg % 360) + 360) % 360;
+        byte[] b = Proto.head('Y', 2);
+        b[4] = (byte) deg;
+        b[5] = (byte) (deg >> 8);
+        sendAsync(b);
+    }
+
+    /** Telefonun duyduğu Bluetooth cihazları ('B'), en çok 16 */
+    void ble(List<Ble.Seen> list) {
+        int k = Math.min(16, list.size());
+        int len = 1;
+        byte[][] names = new byte[k][];
+        for (int i = 0; i < k; i++) {
+            names[i] = VaneMap.trimUtf8(list.get(i).name == null ? "" : list.get(i).name, 20);
+            len += 9 + names[i].length;
+        }
+        byte[] b = Proto.head('B', len);
+        int p = 4;
+        b[p++] = (byte) k;
+        for (int i = 0; i < k; i++) {
+            Ble.Seen e = list.get(i);
+            System.arraycopy(e.addr, 0, b, p, 6);
+            p += 6;
+            b[p++] = (byte) Math.round(e.ema);
+            b[p++] = (byte) (e.approaching() ? 1 : 0);
+            b[p++] = (byte) names[i].length;
+            System.arraycopy(names[i], 0, b, p, names[i].length);
+            p += names[i].length;
+        }
         sendAsync(b);
     }
 
@@ -329,6 +380,16 @@ final class Link {
                     mapIn = null;
                     if (m != null) ui.post(() -> ls.onMapFromCard(m));
                 }
+                break;
+            }
+            case 'y': {
+                Proto.Hunt h = Proto.Hunt.parse(r);
+                if (h != null) ui.post(() -> ls.onHunt(h));
+                break;
+            }
+            case 'e': {
+                Proto.Nodes o = Proto.Nodes.parse(r);
+                if (o != null) ui.post(() -> ls.onNodes(o));
                 break;
             }
             case 'c': {

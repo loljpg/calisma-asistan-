@@ -520,9 +520,9 @@ static void agHuntDraw(bool full) {
     fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
     fillBg(0, RD_BY, SCR_W, SCR_H - RD_BY);
     uint8_t op = htOpGet();
-    button(8, RD_BY + 2, 98, 30, "Dönerek", op == HT_TURN ? B_ON : B_NORMAL);
-    button(111, RD_BY + 2, 98, 30, "Sıcak-soğuk", op == HT_HOT ? B_ON : B_NORMAL);
-    button(214, RD_BY + 2, 98, 30, "Telefonla", !vlLinked() ? B_DISABLED : op == HT_PHONE ? B_ON : B_NORMAL);
+    button(8, RD_BY + 2, 88, 30, "Dönerek", op == HT_TURN ? B_ON : B_NORMAL);
+    button(100, RD_BY + 2, 124, 30, "Sıcak-soğuk", op == HT_HOT ? B_ON : B_NORMAL);
+    button(228, RD_BY + 2, 84, 30, "Telefon", !vlLinked() ? B_DISABLED : op == HT_PHONE ? B_ON : B_NORMAL);
   }
   agHuntDial();
   agHuntPanel();
@@ -654,11 +654,11 @@ static void agTapDetail(int x, int y) {
 static void agTap(int x, int y) {
   if (agHunt) {
     if (y < RD_BY) return;
-    if (x >= 212 && !vlLinked()) {
+    if (x >= 226 && !vlLinked()) {
       toast("Önce telefonda DAXEN Gözcü'yü aç");
       return;
     }
-    agHuntGo(x < 109 ? HT_TURN : x < 212 ? HT_HOT : HT_PHONE);
+    agHuntGo(x < 98 ? HT_TURN : x < 226 ? HT_HOT : HT_PHONE);
     return;
   }
   if (agDetail) {

@@ -17,12 +17,14 @@ import java.util.List;
  * telefonun geçtiği kareler o odanın zemini olur. Canlı cihazlar tahmini odalarının ortasında görünür.
  */
 final class MapView extends View {
-    static final int T_NONE = 0, T_WALL = 1, T_ERASE = 2, T_FLOOR = 3, T_CARD = 4;
+    static final int T_NONE = 0, T_WALL = 1, T_ERASE = 2, T_FLOOR = 3, T_CARD = 4, T_PICK = 5;
     static final int[] ROOM_COLOR = {0xFF5A8CC8, 0xFFC89650, 0xFF78AA6E, 0xFFA078C8, 0xFF50AAAA, 0xFFC86E8C, 0xFF96966E};
 
     interface Listener {
         void onEdited();
         void onRoomTapped(int room);
+        /** T_PICK: dokunulan nokta (kare biriminde) */
+        void onPointPicked(float x, float y);
     }
 
     VaneMap map = new VaneMap();
@@ -30,6 +32,17 @@ final class MapView extends View {
     Listener ls;
     List<Proto.Dev> devs = new ArrayList<>();
     boolean motion;  // nöbetçi hareket görüyor
+    // mesafe halkası: seçili cihazın karttan tahmini uzaklığı (kare; 1 kare 50 cm), 0 yok
+    float ringCells;
+    String ringLabel = "";
+    // yön çizgileri: {x, y, harita yönü derece} ve kesişim
+    final List<float[]> bearings = new ArrayList<>();
+    float[] cross;
+    // ek düğümler: {x, y} ve adları; düğümlerle bulunan cihaz yerleri
+    final List<float[]> nodePos = new ArrayList<>();
+    final List<String> nodeNames = new ArrayList<>();
+    final List<float[]> located = new ArrayList<>();
+    final List<String> locatedNames = new ArrayList<>();
     // yürüyerek çizim
     boolean walking;
     float wx = -1, wy = -1, wHead;
@@ -153,6 +166,60 @@ final class MapView extends View {
             String t = d.title.length() > 10 ? d.title.substring(0, 10) : d.title;
             c.drawText(t, x, y + cs * 1.2f, p);
         }
+        // mesafe halkası (RSSI'den: gerçek uzaklık yarıdan iki katına dek şaşabilir, bant bunu gösterir)
+        if (ringCells > 0 && map.cardX >= 0) {
+            float cx = ox + (map.cardX + 0.5f) * cs, cy = oy + (map.cardY + 0.5f) * cs;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(ringCells * cs * 0.8f);
+            p.setColor(0x33FFCE40);
+            c.drawCircle(cx, cy, ringCells * cs, p);
+            p.setStrokeWidth(cs * 0.15f);
+            p.setColor(0xFFFFCE40);
+            c.drawCircle(cx, cy, ringCells * cs, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setTextSize(cs * 0.9f);
+            c.drawText(ringLabel, cx, cy - ringCells * cs - cs * 0.4f, p);
+        }
+        // yön çizgileri ve kesişimleri
+        p.setStrokeWidth(cs * 0.15f);
+        for (float[] b : bearings) {
+            float x = ox + b[0] * cs, y = oy + b[1] * cs;
+            double a = Math.toRadians(b[2]);
+            float L = (VaneMap.W + VaneMap.H) * cs;
+            p.setColor(0xCC50AAAA);
+            c.drawLine(x, y, x + (float) Math.sin(a) * L, y - (float) Math.cos(a) * L, p);
+            p.setColor(0xFF50AAAA);
+            c.drawCircle(x, y, cs * 0.45f, p);
+        }
+        if (cross != null) {
+            float x = ox + cross[0] * cs, y = oy + cross[1] * cs;
+            p.setColor(0xFFFFCE40);
+            c.drawCircle(x, y, cs * 0.8f, p);
+            p.setColor(0xFF0A0D11);
+            c.drawCircle(x, y, cs * 0.35f, p);
+        }
+        // düğümler (kare) ve düğümlerle konumlanan cihazlar (elmas)
+        p.setTextSize(cs * 0.8f);
+        for (int i = 0; i < nodePos.size(); i++) {
+            float[] n = nodePos.get(i);
+            float x = ox + n[0] * cs, y = oy + n[1] * cs;
+            p.setColor(0xFF7892A5);
+            c.drawRect(x - cs * 0.45f, y - cs * 0.45f, x + cs * 0.45f, y + cs * 0.45f, p);
+            p.setColor(0xFFC5C9CE);
+            c.drawText(i < nodeNames.size() ? nodeNames.get(i) : "", x, y + cs * 1.3f, p);
+        }
+        for (int i = 0; i < located.size(); i++) {
+            float[] d = located.get(i);
+            float x = ox + d[0] * cs, y = oy + d[1] * cs;
+            p.setColor(0xFFD278A0);
+            c.save();
+            c.rotate(45, x, y);
+            c.drawRect(x - cs * 0.4f, y - cs * 0.4f, x + cs * 0.4f, y + cs * 0.4f, p);
+            c.restore();
+            p.setColor(0xFFC5C9CE);
+            String t = i < locatedNames.size() ? locatedNames.get(i) : "";
+            c.drawText(t.length() > 10 ? t.substring(0, 10) : t, x, y - cs * 0.8f, p);
+        }
         // yürüyen kişi
         if (walking && wx >= 0) {
             float x = ox + wx * cs, y = oy + wy * cs;
@@ -173,6 +240,10 @@ final class MapView extends View {
         int a = e.getActionMasked();
         if (tool == T_NONE) {
             if (a == MotionEvent.ACTION_UP && ls != null) ls.onRoomTapped(map.room(x, y));
+            return true;
+        }
+        if (tool == T_PICK) {
+            if (a == MotionEvent.ACTION_UP && ls != null && map.in(x, y)) ls.onPointPicked(x + 0.5f, y + 0.5f);
             return true;
         }
         if (a == MotionEvent.ACTION_DOWN) {
