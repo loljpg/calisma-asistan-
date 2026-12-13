@@ -60,6 +60,17 @@ def main():
     if "--top" in sys.argv:
         top = int(sys.argv[sys.argv.index("--top") + 1])
     lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+    if "--why" in sys.argv:  # bu kütüphanelerin hangi parçası, kimin isteğiyle bağlandı
+        want = sys.argv[sys.argv.index("--why") + 1].split(",")
+        print("== Neden bağlandı (" + ", ".join(want) + ") ==")
+        for i, ln in enumerate(lines):
+            if ln.startswith("Linker script and memory map"):
+                break
+            if ln and not ln[0].isspace() and any(w + "(" in ln for w in want):
+                member = re.split(r"[/\\]", ln.strip())[-1]
+                by = lines[i + 1].strip() if i + 1 < len(lines) else ""
+                print(f"{member}\n    <- {re.split(r'[/\\]', by)[-1]}")
+        print()
     by_lib = defaultdict(lambda: defaultdict(int))
     by_obj = defaultdict(lambda: defaultdict(int))
     ours = defaultdict(int)
