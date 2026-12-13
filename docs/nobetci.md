@@ -23,8 +23,15 @@ biri girdi mi?" sorusunu yanıtlar. Deneysel bir özelliktir: duvar, mobilya ve 
   aşağı daha çabuk iner: öğrenirken odada biri varsa duyarlılık dakikalarca düşük kalmaz.
 - **Yeni hareket.** Hareket sürerken puan en az 4 pencere (1 sn) 1'in altına inip yeniden çıkarsa
   bu ayrı bir olay sayılır: dur–yürü–dur–yürü iki hareket olarak yazılır.
-- **Yedek.** CSI gelmezse (5 sn) sinyal gücü (RSSI) kullanılır; daha kaba, ölçek ayrı öğrenilir.
-  CSI geri gelince kaynak geri döner ve oda yeniden öğrenilir (eski taban yanlış ölçekte kalmasın).
+- **Yedek.** CSI gelmezse sinyal gücü (RSSI) kullanılır; daha kaba, ölçek ayrı öğrenilir.
+- **Kaynak seçimi (fw-v146).** Kaynak artık her boş pencerede gidip gelmez: son 8 pencerenin en az 6'sında
+  CSI varsa CSI seçilir (iki değişim arası en az 10 sn); CSI 20 sn hiç gelmezse RSSI'ye düşülür.
+  Başta 6 sn CSI gelmezse RSSI ile başlanır. Değişince oda yeniden öğrenilir.
+- **Neden düşüyordu.** CSI yalnızca modemden karta gelen paketlerde çıkar. Radar dinledikten sonra CSI
+  ayarı kapanıyordu (artık her dinleme bitince yeniden kurulur); bazı modemler ping'e yavaş yanıt verir.
+  CSI saniyede 12'nin altına inerse kart modeme ek ARP sorusu da yollar (yanıtı yine CSI taşır).
+- **Tanı satırı.** Ekranın altında kaynak ve hız: "Wi-Fi CSI · 24/sn" ya da
+  "RSSI (yedek) · CSI 3/sn · ping 0/sn". Ping yanıtı 0 ise modem ping'e yanıt vermiyordur.
 - **Işık.** LDR yavaş ortalamasından en az %12 sapma 1 sn sürerse "ışık yandı/karardı" olayı.
   Kartın kendi LED'i yandığında ve ekran parlaklığı değiştiğinde 1,5 sn kör sayılır.
 
@@ -40,8 +47,21 @@ titreşimli uyarı): bkz. [gozcu.md](gozcu.md).
 
 Dönüşte uygulama açılınca "Sen yokken…" özeti çıkar.
 
+## Masa modu (arkamı kolla)
+Menünün ilk satırı. Masada otururken arkandan biri geliyor mu, ekrandan bir bakışta görmek için:
+tüm ekran yeşil (TEMİZ) ya da kırmızı (HAREKET), puan çubuğu, "Yaklaşan: …" satırı (Bluetooth ya da
+Wi-Fi'de güçlenen cihaz), kaynak satırı. Hareket olunca kartın ışığı kırmızı yanıp söner (hoparlör yok).
+Açınca kendi küçük hareketlerini (klavye, sandalye) birkaç saniye temel olarak öğrenir; olay yazmaz,
+nöbet kurmaz. Gözcü'den de açılıp kapanır, telefon titrer.
+
+En iyi yer: modemle kart arasındaki çizgi sandalyenin arkasından geçsin (kart masanın arka köşesinde,
+modem karşı duvarda 3–8 m uzakta), kart yerden 1–1,5 m yüksekte. Arkadaki geçiş bu çizgiyi keser; yan
+odadaki hareket daha az etkiler. Kaynak "RSSI (yedek)" ise yalnız iri hareketleri görür.
+
+Bu ayarlar ESPectre (ESP32 CSI hareket algılama) deneylerine dayanır: modem 3–8 m, kart 1–1,5 m yükseklik.
+
 ## LED
-- Nöbet kuruluyken hareket: hızlı kırmızı yanıp sönme.
+- Nöbet kuruluyken ya da masa modu ekrandayken hareket: hızlı kırmızı yanıp sönme.
 - Görülmemiş olay varken (uygulama kapalı): yavaş, sönük kırmızı.
 
 ## Kayıt ve ayar

@@ -2,8 +2,10 @@ package tr.daxen.gozcu;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -13,7 +15,10 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -37,8 +42,10 @@ import java.io.FileOutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * DAXEN Gözcü: Oda Nöbetçisi ve Ağ Radarı'nı canlı izler, ev haritasını çizer ve karta gönderir.
@@ -68,6 +75,23 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
     private float azimuth, head0, accF = 9.81f;
     private boolean below = true, haveAz;
     private long lastStep;
+    // masa modu, Bluetooth, yön bulma, düğümler
+    private Ble ble;
+    private final Handler tick = new Handler(Looper.getMainLooper());
+    private TextView deskState, deskInfo, huntText, bleHead, bleText;
+    private Button deskBtn, bleBtn;
+    private LinearLayout huntCard;
+    private HuntView huntView;
+    private Proto.Hunt hunt;
+    private long huntAt, lastBleSend, lastNearAlert, lastMotionBuzz;
+    private int lastMotion;
+    private String nearName = "";
+    private long nearAt;
+    private Proto.Nodes nodes;
+    private String ringKey;  // mesafe halkası gösterilen cihaz
+    private float pendingBearing = Float.NaN;  // haritaya eklenecek yön (pusula)
+    private int pendingNode = -1;  // yerleştirilecek düğüm
+    private static final int REQ_BLE = 7;
 
     // ---------------------------------------------------------------- yardımcılar
     private int dp(float v) {
@@ -149,6 +173,7 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
         approved = prefs.getBoolean("onayli", false);
         link = new Link(this, this);
         sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        ble = new Ble(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -186,6 +211,8 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
     protected void onResume() {
         super.onResume();
         link.start();
+        tick.post(ticker);
+        if (prefs.getBoolean("bt", false) && haveBlePerm()) bleStart(false);
         if (sm != null) {
             Sensor a = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             Sensor r = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
@@ -198,6 +225,8 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
     protected void onPause() {
         super.onPause();
         link.stop();
+        tick.removeCallbacks(ticker);
+        ble.stop();
         if (sm != null) sm.unregisterListener(this);
         if (mapView.walking) toggleWalk();
         saveMap();
@@ -215,6 +244,41 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(0, 0, 0, dp(24));
+
+        // Masa modu: masada otururken arkadan gelen var mı
+        LinearLayout dk = card();
+        dk.addView(tv("Masa modu · arkamı kolla", 13, TEXT2, false));
+        deskState = tv("Kapalı", 26, TEXT2, true);
+        dk.addView(deskState, lp(-1, -2, 4));
+        deskInfo = tv("Açınca kart arkandaki hareketi izler; telefon titrer, kartın ışığı kırmızı yanıp söner.", 13, TEXT2, false);
+        dk.addView(deskInfo, lp(-1, -2, 2));
+        LinearLayout dr = row();
+        deskBtn = btn("Masa modunu aç", v -> deskToggle());
+        addBtn(dr, deskBtn);
+        bleBtn = btn("Bluetooth taraması", v -> bleToggle());
+        addBtn(dr, bleBtn);
+        HorizontalScrollView dhs = new HorizontalScrollView(this);
+        dhs.addView(dr);
+        dk.addView(dhs, lp(-1, -2, 10));
+        l.addView(dk, lp(-1, -2, 0));
+
+        // Yön bul (yalnız sürerken görünür)
+        huntCard = card();
+        huntCard.addView(tv("Yön bul", 13, TEXT2, false));
+        huntView = new HuntView(this);
+        huntCard.addView(huntView, lp(-1, dp(220), 6));
+        huntText = tv("", 14, TEXT, false);
+        huntCard.addView(huntText, lp(-1, -2, 6));
+        LinearLayout hr0 = row();
+        addBtn(hr0, btn("Bitir", v -> {
+            if (hunt != null) link.hunt(Proto.HT_OFF, hunt.mac);
+            hunt = null;
+            updateHunt();
+        }));
+        addBtn(hr0, btn("Yönü haritaya ekle", v -> addBearing()));
+        huntCard.addView(hr0, lp(-1, -2, 8));
+        huntCard.setVisibility(View.GONE);
+        l.addView(huntCard, lp(-1, -2, 12));
 
         LinearLayout nb = card();
         nb.addView(tv("Oda Nöbetçisi", 13, TEXT2, false));
@@ -244,7 +308,7 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
         nb.addView(hs, lp(-1, -2, 10));
         nbEvents = tv("Olay yok", 14, TEXT2, false);
         nb.addView(nbEvents, lp(-1, -2, 10));
-        l.addView(nb, lp(-1, -2, 0));
+        l.addView(nb, lp(-1, -2, 12));
 
         LinearLayout dv = card();
         LinearLayout hr = row();
@@ -261,6 +325,15 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
         devList.setOrientation(LinearLayout.VERTICAL);
         dv.addView(devList, lp(-1, -2, 6));
         l.addView(dv, lp(-1, -2, 12));
+
+        LinearLayout bt = card();
+        bleHead = tv("Bluetooth · kapalı", 16, TEXT, true);
+        bt.addView(bleHead);
+        bt.addView(tv("Telefonun duyduğu saat, kulaklık, telefon gibi cihazlar. Uzaklık telefona göredir, yön vermez. "
+                + "Hızla güçlenen sinyal \"yaklaşıyor\" olur; masa modu açıkken telefon titrer.", 12, TEXT3, false), lp(-1, -2, 6));
+        bleText = tv("", 13, TEXT2, false);
+        bt.addView(bleText, lp(-1, -2, 6));
+        l.addView(bt, lp(-1, -2, 12));
         livePage.addView(l);
     }
 
@@ -321,6 +394,7 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
             toast("Nöbetçi: yeni olay");
         }
         lastEvN = s.evN;
+        updateDesk(s);
         if (mapView.motion != (s.motion == 1 && s.mode == Proto.SM_WATCH)) {
             mapView.motion = s.motion == 1 && s.mode == Proto.SM_WATCH;
             mapView.invalidate();
@@ -332,7 +406,7 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
         devs = list;
         devOnline = online;
         int total = 0;
-        for (Proto.Dev d : list) total += d.self() ? 0 : 1;
+        for (Proto.Dev d : list) total += d.self() || d.ble() ? 0 : 1;
         devHead.setText("Cihazlar · " + online + " açık" + (total > online ? " · " + (total - online) + " uykuda" : ""));
         List<Proto.Dev> sorted = new ArrayList<>(list);
         sorted.sort((a, b) -> {
@@ -342,7 +416,9 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
             return sb - sa;
         });
         devList.removeAllViews();
-        for (Proto.Dev d : sorted) devList.addView(devRow(d));
+        for (Proto.Dev d : sorted) if (!d.ble()) devList.addView(devRow(d));
+        updateRing();
+        checkNear();
         mapView.devs = list;
         mapView.invalidate();
     }
@@ -369,6 +445,11 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
         else {
             String room = roomText(d.room);
             if (!room.isEmpty()) sub.append(room).append(" · ");
+            else {
+                int z = Proto.htZone(d.rssi, cardRoomFp());
+                if (z > 0) sub.append(Proto.ZONE[z]).append(" · ");
+            }
+            if (d.near()) sub.append("YAKLAŞIYOR · ");
             if (d.rssi != 0) sub.append(d.rssi).append(" dBm · ").append(Proto.meters(d.rssi));
             else sub.append("sinyali henüz duyulmadı");
             String mv = Proto.moveText(d.trend, d.spread);
@@ -378,7 +459,7 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
         if (!d.self()) sub.append(ip.isEmpty() ? "" : " · " + ip);
         tx.addView(tv(sub.toString(), 12, TEXT2, false));
         r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        if (!d.self()) r.setOnClickListener(v -> renameDialog(d));
+        if (!d.self()) r.setOnClickListener(v -> devMenu(d));
         return r;
     }
 
@@ -478,6 +559,12 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
         setBtnColor(send, 0xFF2E5A44);
         addBtn(r3, send);
         addBtn(r3, btn("Oda öğret", v -> calibrateDialog()));
+        addBtn(r3, btn("Düğüm yerleştir", v -> nodeDialog()));
+        addBtn(r3, btn("Yön çizgilerini sil", v -> {
+            mapView.bearings.clear();
+            mapView.cross = null;
+            mapView.invalidate();
+        }));
         addBtn(r3, btn("Temizle", v -> new AlertDialog.Builder(this)
                 .setTitle("Harita silinsin mi?")
                 .setMessage("Telefondaki çizim silinir. Kartta kayıtlı harita yenisi gönderilene dek kalır.")
@@ -501,7 +588,10 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
                 + "3. Bitince \"Duvarları öner\": yürüdüğün yerin çevresi duvar olur.\n"
                 + "4. Kontrol et: duvar olmayan yerdeki duvarı Sil ile kaldır, eksik duvarı Duvar ile çiz. \"Kart yeri\" ile kartı koy.\n"
                 + "5. \"Onayla ve karta gönder\". Sonra her odada dururken \"Oda öğret\": kart, cihazların hangi odada olduğunu bununla tahmin eder.\n"
-                + "Parmakla da çizebilirsin: araç seçip haritaya sürükle. Bir kare 50 cm.", 12, TEXT3, false);
+                + "Parmakla da çizebilirsin: araç seçip haritaya sürükle. Bir kare 50 cm.\n\n"
+                + "Haritada ayrıca: Canlı'da bir cihaza dokunup \"Mesafe halkası\" seçersen kartın çevresinde o cihazın tahmini uzaklığı sarı halka olur. "
+                + "\"Yön bul (telefonla)\" sonucu \"Yönü haritaya ekle\" ile çizgi olur; iki ayrı yerden ölçülen iki çizginin kesiştiği yer cihazın tahmini yeridir. "
+                + "Ek ESP32 düğümün varsa \"Düğüm yerleştir\" ile yerini göster: iki düğüm ve kart, cihazları pembe elmas olarak haritaya koyar.", 12, TEXT3, false);
         l.addView(mapHelp, lp(-1, -2, 12));
         mapPage.addView(l);
         updateRoomBtn();
@@ -563,6 +653,7 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
                 mapView.wy = m.cardY >= 0 ? m.cardY + 0.5f : VaneMap.H / 2f;
             }
             head0 = azimuth;
+            if (haveAz) prefs.edit().putFloat("harita_kuzey", head0).putBoolean("kuzey_var", true).apply();
             mapView.pushUndo();
             mapView.walkMark();
             toast(haveAz ? "Yürü: adımların haritaya işleniyor" : "Pusula yok: yön hep yukarı sayılır");
@@ -705,6 +796,441 @@ public class MainActivity extends Activity implements Link.Listener, MapView.Lis
             calInfo.setText(mapView.map.roomName(room) + " öğrenildi: kart seni " + rssi + " dBm duyuyor. Sıradaki odaya geç.");
         } else
             calInfo.setText("Telefonun sinyali duyulamadı. Radar'da telefonun görünmesi için \"Tara\"ya bas, sonra tekrar dene.");
+    }
+
+    // ---------------------------------------------------------------- masa modu
+    private void deskToggle() {
+        if (!link.connected) {
+            toast("Önce karta bağlan (aynı Wi-Fi)");
+            return;
+        }
+        boolean on = st == null || st.desk == 0;
+        if (on && !prefs.getBoolean("masa_ipucu", false)) {
+            prefs.edit().putBoolean("masa_ipucu", true).apply();
+            new AlertDialog.Builder(this)
+                    .setTitle("Masa modu en iyi nasıl çalışır")
+                    .setMessage("Kart, modemle arasındaki Wi-Fi yolunu kesen hareketi görür.\n\n"
+                            + "• Kartı, modemle kart arasındaki çizgi sandalyenin arkasından geçecek yere koy (ör. masanın arka köşesi, modem karşı duvarda).\n"
+                            + "• Modem 3–8 m uzakta olsun, kart yerden 1–1,5 m yüksekte.\n"
+                            + "• Açınca birkaç saniye her zamanki gibi otur: kendi küçük hareketlerini (klavye, sandalye) temel olarak öğrenir.\n"
+                            + "• Kartta kaynak satırı \"Wi-Fi CSI\" demeli; \"RSSI (yedek)\" diyorsa daha kaba çalışır.\n"
+                            + "• Bluetooth taramasını da aç: telefonu ya da saati olan biri yaklaşınca ayrıca uyarır.")
+                    .setPositiveButton("Aç", (d, w) -> link.desk(true))
+                    .setNegativeButton("Vazgeç", null)
+                    .show();
+            return;
+        }
+        link.desk(on);
+        toast(on ? "Masa modu açılıyor: birkaç saniye her zamanki gibi otur" : "Masa modu kapandı");
+    }
+
+    private void updateDesk(Proto.State s) {
+        boolean on = s.desk == 1;
+        deskBtn.setText(on ? "Masa modunu kapat" : "Masa modunu aç");
+        setBtnColor(deskBtn, on ? 0xFF2E5A44 : 0xFF20262E);
+        long now = SystemClock.elapsedRealtime();
+        boolean moving = s.motion == 1 && s.mode == Proto.SM_WATCH;
+        String near = now - nearAt < 8000 ? nearName : "";
+        if (!on) {
+            deskState.setText("Kapalı");
+            deskState.setTextColor(TEXT2);
+            deskInfo.setText("Açınca kart arkandaki hareketi izler; telefon titrer, kartın ışığı kırmızı yanıp söner.");
+        } else if (s.mode == Proto.SM_LEARN || s.mode == Proto.SM_ARMING) {
+            deskState.setText("Öğreniyor %" + s.learnPct);
+            deskState.setTextColor(AMBER);
+            deskInfo.setText("Her zamanki gibi otur; arkandan kimse geçmesin.");
+        } else {
+            deskState.setText(moving ? "ARKANDA HAREKET" : near.isEmpty() ? "TEMİZ" : "YAKLAŞAN CİHAZ");
+            deskState.setTextColor(moving ? RED : near.isEmpty() ? GREEN : AMBER);
+            String src = s.src == Proto.SRC_CSI ? "Wi-Fi CSI (ince)" : s.src == Proto.SRC_RSSI ? "sinyal gücü (kaba)" : "kaynak yok";
+            deskInfo.setText((near.isEmpty() ? "" : "Yaklaşan: " + near + "\n") + "Kaynak: " + src
+                    + String.format(Locale.US, " · puan %.1f / 1", s.score100 / 100f));
+        }
+        if (on && moving && lastMotion == 0 && now - lastMotionBuzz > 3000) {
+            lastMotionBuzz = now;
+            buzz(new long[] {0, 300, 150, 300});
+        }
+        lastMotion = moving ? 1 : 0;
+    }
+
+    private void buzz(long[] w) {
+        Vibrator vb = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        if (vb != null) vb.vibrate(VibrationEffect.createWaveform(w, -1));
+    }
+
+    /** Yaklaşan cihaz: telefonun Bluetooth'u ya da kartın Wi-Fi'de gördüğü */
+    private void checkNear() {
+        String name = "";
+        for (Ble.Seen e : ble.running() ? ble.list() : new ArrayList<Ble.Seen>())
+            if (e.nearSince > 0 && SystemClock.elapsedRealtime() - e.nearSince > 800) {
+                name = (e.name.isEmpty() ? "Bluetooth cihazı" : e.name) + " (" + String.format(Locale.US, "~%.0f m", Proto.htMeters(e.ema)) + ")";
+                break;
+            }
+        if (name.isEmpty())
+            for (Proto.Dev d : devs)
+                if (d.near() && !d.self() && !d.ble()) {
+                    name = d.title;
+                    break;
+                }
+        if (name.isEmpty()) return;
+        long now = SystemClock.elapsedRealtime();
+        nearName = name;
+        nearAt = now;
+        if (st != null && st.desk == 1 && now - lastNearAlert > 20000) {
+            lastNearAlert = now;
+            buzz(new long[] {0, 120, 80, 120, 80, 120});
+            toast("Yaklaşıyor: " + name);
+        }
+    }
+
+    // ---------------------------------------------------------------- Bluetooth
+    private boolean haveBlePerm() {
+        if (Build.VERSION.SDK_INT >= 31)
+            return checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+                    && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void bleToggle() {
+        if (ble.running()) {
+            ble.stop();
+            prefs.edit().putBoolean("bt", false).apply();
+            updateBle();
+            return;
+        }
+        if (!haveBlePerm()) {
+            if (Build.VERSION.SDK_INT >= 31)
+                requestPermissions(new String[] {Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}, REQ_BLE);
+            else requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION}, REQ_BLE);
+            return;
+        }
+        bleStart(true);
+    }
+
+    private void bleStart(boolean say) {
+        if (ble.start()) {
+            prefs.edit().putBoolean("bt", true).apply();
+            if (say) toast("Bluetooth taranıyor");
+        } else if (say) toast("Bluetooth kapalı: ayarlardan aç, sonra tekrar dene");
+        updateBle();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code != REQ_BLE) return;
+        if (haveBlePerm()) bleStart(true);
+        else toast("İzin verilmedi: Bluetooth taraması kapalı kalır");
+    }
+
+    private void updateBle() {
+        bleBtn.setText(ble.running() ? "Bluetooth'u durdur" : "Bluetooth taraması");
+        setBtnColor(bleBtn, ble.running() ? 0xFF2E3E4C : 0xFF20262E);
+        if (!ble.running()) {
+            bleHead.setText("Bluetooth · kapalı");
+            bleText.setText("");
+            return;
+        }
+        List<Ble.Seen> l = ble.list();
+        bleHead.setText("Bluetooth · " + l.size() + " cihaz");
+        StringBuilder sb = new StringBuilder();
+        int k = 0;
+        for (Ble.Seen e : l) {
+            if (k++ >= 10) break;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(e.name.isEmpty() ? "Adsız (" + e.key.substring(Math.max(0, e.key.length() - 5)) + ")" : e.name)
+                    .append(" · ").append(e.rssi()).append(" dBm · ").append(String.format(Locale.US, "~%.1f m", Proto.htMeters(e.ema)));
+            if (e.approaching()) sb.append(" · YAKLAŞIYOR");
+        }
+        bleText.setText(sb.length() > 0 ? sb : "Henüz cihaz duyulmadı");
+    }
+
+    /** Saniyede 10: pusula (yön bulurken), saniyede 1: Bluetooth listesi */
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            long now = SystemClock.elapsedRealtime();
+            if (hunt != null && now - huntAt > 3000) {
+                hunt = null;
+                updateHunt();
+            }
+            if (hunt != null && hunt.op == Proto.HT_PHONE && haveAz && link.connected) link.compass(Math.round(azimuth));
+            if (now - lastBleSend >= 1000) {
+                lastBleSend = now;
+                if (ble.running()) {
+                    List<Ble.Seen> l = ble.list();
+                    if (link.connected && !l.isEmpty()) link.ble(l);
+                    updateBle();
+                    checkNear();
+                }
+                if (hunt != null) huntView.invalidate();
+            }
+            tick.postDelayed(this, 100);
+        }
+    };
+
+    // ---------------------------------------------------------------- cihaz menüsü, yön bul
+    private void devMenu(Proto.Dev d) {
+        List<String> items = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        items.add("Adlandır");
+        acts.add(() -> renameDialog(d));
+        if (!d.ble() && !d.away()) {
+            items.add("Yön bul (telefonla dönerek)");
+            acts.add(() -> startHunt(d, Proto.HT_PHONE));
+            items.add("Yön bul (sıcak-soğuk)");
+            acts.add(() -> startHunt(d, Proto.HT_HOT));
+        }
+        boolean shown = d.key().equals(ringKey);
+        items.add(shown ? "Mesafe halkasını kaldır" : "Haritada mesafe halkası");
+        acts.add(() -> {
+            ringKey = shown ? null : d.key();
+            updateRing();
+            if (!shown) toast("Harita sekmesinde sarı halka: kartın çevresinde tahmini uzaklık");
+        });
+        new AlertDialog.Builder(this)
+                .setTitle(d.title)
+                .setItems(items.toArray(new String[0]), (dl, w) -> acts.get(w).run())
+                .show();
+    }
+
+    private void startHunt(Proto.Dev d, int op) {
+        if (!link.connected) {
+            toast("Önce karta bağlan");
+            return;
+        }
+        if (op == Proto.HT_PHONE && !haveAz) {
+            toast("Bu telefonda pusula yok: sıcak-soğuk kullan");
+            return;
+        }
+        link.hunt(op, d.mac);
+        String msg = op == Proto.HT_PHONE
+                ? "Kartı göğsüne tut, telefonu kartın üstünde aynı yöne bakacak şekilde tut. Yavaşça kendi etrafında bir tur dön (~15 sn). Vücudun sinyali gölgeler; en güçlü yön hedefin yönüdür."
+                : "Kartı elinde tutup evde gez. Kartın ışığı hızlandıkça hedefe yaklaşıyorsun; kırmızı yakın, mavi uzak.";
+        new AlertDialog.Builder(this).setTitle("Yön bul: " + d.title).setMessage(msg).setPositiveButton("Tamam", null).show();
+    }
+
+    @Override
+    public void onHunt(Proto.Hunt h) {
+        hunt = h.op == Proto.HT_OFF ? null : h;
+        huntAt = SystemClock.elapsedRealtime();
+        updateHunt();
+    }
+
+    private String devTitle(byte[] mac) {
+        String k = Proto.macText(mac);
+        for (Proto.Dev d : devs) if (d.key().equals(k)) return d.title;
+        return k;
+    }
+
+    private void updateHunt() {
+        huntCard.setVisibility(hunt == null ? View.GONE : View.VISIBLE);
+        huntView.h = hunt;
+        huntView.invalidate();
+        if (hunt == null) return;
+        StringBuilder sb = new StringBuilder();
+        sb.append(devTitle(hunt.mac)).append('\n');
+        if (hunt.rssi != 0) sb.append(hunt.rssi).append(" dBm · ").append(String.format(Locale.US, "~%.1f m", Proto.htMeters(hunt.rssi)));
+        else sb.append("sinyal duyulmuyor");
+        if (hunt.trend > 0) sb.append(" · ısınıyor");
+        else if (hunt.trend < 0) sb.append(" · soğuyor");
+        sb.append('\n');
+        if (hunt.op == Proto.HT_PHONE || hunt.op == Proto.HT_TURN) {
+            int filled = 0;
+            for (int b : hunt.bins) if (b != 0) filled++;
+            if (hunt.bearing < 0) sb.append(filled).append("/8 yön dolu · yavaşça dönmeye devam et");
+            else {
+                int q = hunt.quality();
+                String rel = hunt.op == Proto.HT_PHONE && haveAz ? Proto.dirWord(Math.round(hunt.bearing - azimuth)) : "";
+                sb.append(q == 0 ? "Sonuç belirsiz: yansıma çok" : "Hedef " + (rel.isEmpty() ? hunt.bearing + "°" : rel))
+                        .append(q == 2 ? " · güven iyi" : q == 1 ? " · güven zayıf" : "")
+                        .append(" (fark ").append(hunt.depth).append(" dB)");
+            }
+        } else sb.append("Kartın ışığı hızlandıkça yaklaşıyorsun");
+        sb.append(" · ").append(hunt.pkts).append(" paket");
+        huntText.setText(sb);
+    }
+
+    /** Ölçülen yönü haritaya çizgi olarak ekle: önce bulunduğun yere dokun */
+    private void addBearing() {
+        if (hunt == null || hunt.op != Proto.HT_PHONE || hunt.bearing < 0) {
+            toast("Önce telefonla dönerek bir yön bul");
+            return;
+        }
+        if (mapView.map.empty()) {
+            toast("Önce haritayı çiz");
+            return;
+        }
+        if (!prefs.getBoolean("kuzey_var", false))
+            toast("Harita yönü bilinmiyor: yürüyerek çizimde baktığın yön yukarı sayılır. Şimdilik kuzey yukarı.");
+        pendingBearing = hunt.bearing;
+        pendingNode = -1;
+        mapView.tool = MapView.T_PICK;
+        showTab(1);
+        toast("Haritada şu an durduğun yere dokun");
+    }
+
+    @Override
+    public void onPointPicked(float x, float y) {
+        mapView.tool = MapView.T_NONE;
+        if (pendingNode >= 0 && nodes != null && pendingNode < nodes.macs.size()) {
+            prefs.edit().putString("dugum_" + nodes.macs.get(pendingNode), x + "," + y).apply();
+            toast(nodes.names.get(pendingNode) + " yerleştirildi");
+            pendingNode = -1;
+            onNodes(nodes);
+            return;
+        }
+        if (!Float.isNaN(pendingBearing)) {
+            float b = pendingBearing - prefs.getFloat("harita_kuzey", 0);
+            mapView.bearings.add(new float[] {x, y, ((b % 360) + 360) % 360});
+            while (mapView.bearings.size() > 2) mapView.bearings.remove(0);
+            mapView.cross = null;
+            if (mapView.bearings.size() == 2) {
+                float[] a = mapView.bearings.get(0), c = mapView.bearings.get(1);
+                mapView.cross = Proto.htCross(a[0], a[1], a[2], c[0], c[1], c[2]);
+                toast(mapView.cross != null ? "İki çizginin kesiştiği yer: tahmini konum" : "Çizgiler kesişmiyor: başka bir yerden tekrar ölç");
+            } else toast("İlk çizgi eklendi. Başka bir yere geçip tekrar ölç, kesişim konumu verir.");
+            pendingBearing = Float.NaN;
+        }
+        mapView.invalidate();
+    }
+
+    // ---------------------------------------------------------------- mesafe halkası, bölgeler
+    /** Kartın odasında öğretilen sinyal (0: yok) */
+    private int cardRoomFp() {
+        VaneMap m = mapView.map;
+        if (m.cardX < 0) return 0;
+        int r = m.room(m.cardX, m.cardY);
+        return r >= 1 && r <= VaneMap.ROOMS ? m.fp[r - 1] : 0;
+    }
+
+    private void updateRing() {
+        mapView.ringCells = 0;
+        if (ringKey != null)
+            for (Proto.Dev d : devs)
+                if (d.key().equals(ringKey) && d.rssi != 0 && !d.ble()) {
+                    float m = Proto.htMeters(d.rssi);
+                    mapView.ringCells = m * 2;
+                    int z = Proto.htZone(d.rssi, cardRoomFp());
+                    mapView.ringLabel = d.title + String.format(Locale.US, " ~%.1f m", m) + (z > 0 ? " · " + Proto.ZONE[z] : "");
+                }
+        mapView.invalidate();
+    }
+
+    // ---------------------------------------------------------------- düğümler
+    @Override
+    public void onNodes(Proto.Nodes n) {
+        nodes = n;
+        mapView.nodePos.clear();
+        mapView.nodeNames.clear();
+        float[] nx = new float[n.macs.size() + 1], ny = new float[n.macs.size() + 1];
+        for (int i = 0; i < n.macs.size(); i++) {
+            String v = prefs.getString("dugum_" + n.macs.get(i), null);
+            nx[i] = ny[i] = Float.NaN;
+            if (v == null) continue;
+            String[] xy = v.split(",");
+            try {
+                nx[i] = Float.parseFloat(xy[0]);
+                ny[i] = Float.parseFloat(xy[1]);
+                mapView.nodePos.add(new float[] {nx[i], ny[i]});
+                mapView.nodeNames.add(n.names.get(i));
+            } catch (Exception ignored) {
+            }
+        }
+        // kartın kendisi de bir ölçüm noktası
+        VaneMap m = mapView.map;
+        int k = n.macs.size();
+        nx[k] = m.cardX >= 0 ? m.cardX + 0.5f : Float.NaN;
+        ny[k] = m.cardY >= 0 ? m.cardY + 0.5f : Float.NaN;
+        mapView.located.clear();
+        mapView.locatedNames.clear();
+        Map<String, Proto.Dev> byKey = new HashMap<>();
+        for (Proto.Dev d : devs) byKey.put(d.key(), d);
+        for (Map.Entry<String, int[]> e : n.heard.entrySet()) {
+            Proto.Dev d = byKey.get(e.getKey());
+            int[] r = new int[k + 1];
+            System.arraycopy(e.getValue(), 0, r, 0, Math.min(k, e.getValue().length));
+            r[k] = d != null && !d.ble() ? d.rssi : 0;
+            float[] at = Proto.htCentroid(nx, ny, r);
+            if (at == null) continue;
+            mapView.located.add(at);
+            mapView.locatedNames.add(d != null ? d.title : e.getKey());
+        }
+        mapView.invalidate();
+    }
+
+    private void nodeDialog() {
+        if (nodes == null || nodes.macs.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Ek düğüm yok")
+                    .setMessage("Düğüm, kartın yanına koyduğun ikinci (ve üçüncü) bir ESP32'dir: çevresindeki Wi-Fi ve Bluetooth cihazlarını dinleyip karta yollar. "
+                            + "Kart ile en az iki düğüm, cihazları haritada yerine yakın gösterir. Kurulum: yazılım sürümünün notlarındaki dugum-esp32.bin dosyası.")
+                    .setPositiveButton("Tamam", null)
+                    .show();
+            return;
+        }
+        String[] names = new String[nodes.macs.size()];
+        for (int i = 0; i < names.length; i++) names[i] = nodes.names.get(i) + " · " + Proto.ago(nodes.ago.get(i));
+        new AlertDialog.Builder(this)
+                .setTitle("Hangi düğüm?")
+                .setItems(names, (d, w) -> {
+                    pendingNode = w;
+                    pendingBearing = Float.NaN;
+                    mapView.tool = MapView.T_PICK;
+                    toast("Haritada düğümün durduğu yere dokun");
+                })
+                .show();
+    }
+
+    /** Yön bulma kadranı: 8 dilim (güçlü dilim parlak), ok hedefi gösterir. Telefonla dönerken telefonun önü yukarıdadır. */
+    final class HuntView extends View {
+        Proto.Hunt h;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rf = new android.graphics.RectF();
+
+        HuntView(Context c) {
+            super(c);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            if (h == null) return;
+            float w = getWidth(), hh = getHeight(), cx = w / 2, cy = hh / 2, R = Math.min(w, hh) / 2 - dp(8);
+            boolean rel = h.op == Proto.HT_PHONE && haveAz;
+            float rot = rel ? -azimuth : 0;  // pusula dilimlerini telefonun önüne göre çevir
+            int hi = -127, mn = 0;
+            for (int b : h.bins)
+                if (b != 0) {
+                    hi = Math.max(hi, b);
+                    mn = mn == 0 ? b : Math.min(mn, b);
+                }
+            for (int i = 0; i < 8; i++) {
+                int b = h.bins[i];
+                float t = b == 0 || hi == mn ? 0 : (b - mn) / (float) (hi - mn);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(b == 0 ? 0xFF1C2229 : blend(0xFF20323C, 0xFF50C8A0, t));
+                rf.set(cx - R, cy - R, cx + R, cy + R);
+                c.drawArc(rf, i * 45 - 90 - 22.5f + rot, 44, true, p);
+            }
+            p.setColor(SURF);
+            c.drawCircle(cx, cy, R * 0.35f, p);
+            p.setColor(TEXT);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(dp(15));
+            c.drawText(h.rssi != 0 ? h.rssi + " dBm" : "—", cx, cy + dp(5), p);
+            if (h.bearing >= 0 && h.quality() > 0) {
+                double a = Math.toRadians(h.bearing + rot);
+                p.setColor(h.quality() == 2 ? 0xFFFFCE40 : AMBER);
+                p.setStrokeWidth(dp(5));
+                float x0 = cx + (float) Math.sin(a) * R * 0.38f, y0 = cy - (float) Math.cos(a) * R * 0.38f;
+                float x1 = cx + (float) Math.sin(a) * R * 0.98f, y1 = cy - (float) Math.cos(a) * R * 0.98f;
+                c.drawLine(x0, y0, x1, y1, p);
+                c.drawCircle(x1, y1, dp(7), p);
+            }
+            p.setColor(TEXT3);
+            p.setTextSize(dp(11));
+            c.drawText(rel ? "telefonun önü ↑" : "başladığın yön ↑", cx, dp(12), p);
+        }
     }
 
     // ---------------------------------------------------------------- kayıt

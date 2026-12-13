@@ -42,6 +42,27 @@ odalardaki cihazlar; odaya dokun → o odadaki cihazlar. Nöbetçi hareket gör�
 
 İlk taramada izin sorulur: yalnızca kendi ağında ya da izin aldığın ağlarda tara.
 
+## Yön bul (fw-v146)
+Ayrıntı ekranında **Yön bul**. Vücut 2,4 GHz sinyali 5–15 dB gölgeler: kartı göğsüne tutup kendi
+etrafında dönersen, hedef arkanda kaldığında sinyal düşer. Kart hedefe 100 ms'de bir ping atar ve
+yalnız onun paketlerini dinler; 8 yön diliminin ortalamasından (birinci harmonik) yön ve güven çıkar.
+- **Dönerek:** 8 adım, her 1,5 sn'de bir beyaz ışık: o an 45° dön. Sonuç ilk baktığın yöne göre.
+- **Telefon:** Gözcü bağlıyken telefonu kartın üstünde tut; telefonun pusulası her dilimi gerçek yöne koyar.
+- **Sıcak-soğuk:** kartla gez; ışık yaklaştıkça hızlanır (kırmızı yakın, mavi uzak), ekranda ısınıyor/soğuyor.
+Yansıma çok olan evlerde yön ±45° şaşabilir; güven "zayıf" ise başka bir yerden tekrar dene.
+Bluetooth cihazlarında yön yok.
+
+## Bluetooth
+Gözcü'de Bluetooth taraması açıkken telefonun duyduğu BLE cihazları (saat, kulaklık, telefon) karta
+gelir ve listede "Bluetooth cihazı" olarak görünür. Sinyal telefona göredir. 2 dk duyulmayan düşer.
+Hızla güçlenen cihaz "yaklaşıyor" sayılır; masa modunda "Yaklaşan: …" satırına çıkar.
+
+## Ek düğümler
+İkinci, üçüncü bir ESP32 (CYD olması gerekmez) `dugum-esp32.bin` ile düğüm olur: çevresindeki Wi-Fi ve
+Bluetooth cihazlarını dinler, 2 sn'de bir karta UDP 47811 ile yollar. Kart en çok 4 düğüm tutar;
+cihaz ayrıntısında "Düğümler" satırı her düğümün duyduğu sinyali gösterir. Gözcü haritasında düğümleri
+yerleştirince cihazlar, kartla düğümlerin ağırlıklı ortasında (1/uzaklık²) görünür. Kurulum: [dugum.md](dugum.md).
+
 ## Yeni cihaz bildirimi
 Açıksa her 10 dakikada bir arka planda yalnızca ARP taraması yapılır (uygulama kapalıyken). Bilinen
 listede olmayan cihaz gelirse LED mavi yanıp söner ve bildirim çıkar. Bilinen cihazlar

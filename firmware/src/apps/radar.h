@@ -13,6 +13,8 @@
 static uint8_t agTab = 0;     // 0 radar, 1 liste, 2 harita
 static int agSel = -1;        // seçili cihaz (agDevices sırası)
 static bool agDetail = false;
+static bool agHunt = false;   // yön bulma ekranı (seçili cihaz)
+static uint32_t agHuntAt = 0;
 static int agTop = 0;
 static int agSweep = 0;       // tarayan çizginin açısı
 static uint32_t agDrawAt = 0;
@@ -91,10 +93,23 @@ static String agAgo(uint32_t ms) {
 static String agSignalText(const RadDev& d) {
   if (d.self) return "bu kart";
   if (d.away) return "uykuda · " + agAgo(millis() - d.seenMs);
+  if (d.ble && !d.rssi) return "yalnızca düğümler duyuyor";
   if (!d.rssi) return "sinyali henüz duyulmadı";
-  return String(d.rssi) + " dBm · " + radMetersText(d.rssi);
+  return String(d.rssi) + " dBm · " + radMetersText(d.rssi) + (d.ble ? " (telefona)" : "");
+}
+// Ek düğümlerin duyduğu sinyal: "Salon -58 · Mutfak -71" (son 10 sn)
+static String agNodeText(const RadDev& d) {
+  String o;
+  uint32_t ms = millis();
+  for (int i = 0; i < 4; i++) {
+    const DnNode* n = dnNode(i);
+    if (!n || !d.nodeR[i] || ms - d.nodeMs[i] > 10000) continue;
+    o += String(o.length() ? " · " : "") + n->name + " " + String(d.nodeR[i]);
+  }
+  return o;
 }
 static String agRoomText(const RadDev& d) {
+  if (d.ble) return "";  // sinyal telefona göre: kartın oda öğrenmesiyle karşılaştırılamaz
   const VaneMap* m = vlMap();
   int r = vlRoomOf(d);
   if (!m || !r) return "";
@@ -363,7 +378,8 @@ static void agDrawDetail(bool full) {
   uint8_t k = radKind(x);
   drawIcon(x.self ? I_RADAR : rkIcon(k), 12, HDR_H + 8, 32, rkColor(k), C_BG);
   text(fit(radTitle(x, agOui()), F_MD, 256), 56, HDR_H + 8, F_MD, C_TEXT, C_BG);
-  text(String(rkName(k)) + (x.isNew ? " · yeni görüldü" : ""), 56, HDR_H + 30, F_XS, x.isNew ? C_ACC : C_TEXT2, C_BG);
+  text(String(x.ble ? "Bluetooth" : rkName(k)) + (x.isNew ? " · yeni görüldü" : ""), 56, HDR_H + 30, F_XS,
+       x.isNew ? C_ACC : C_TEXT2, C_BG);
   struct Row {
     const char* k;
     String v;
@@ -377,6 +393,11 @@ static void agDrawDetail(bool full) {
       {"MAC", macText(x.mac) + (macRandom(x.mac) ? " (gizli)" : "")},
   };
   if (rm.length()) rows.insert(rows.begin() + 1, {"Oda", rm});
+  String nt = agNodeText(x);
+  if (nt.length()) rows.insert(rows.begin() + 1, {"Düğümler", nt});
+  if (x.ble)  // Bluetooth'ta IP ve üretici tablosu yok
+    rows.erase(std::remove_if(rows.begin(), rows.end(), [](const Row& r) { return !strcmp(r.k, "IP") || !strcmp(r.k, "Üretici"); }),
+               rows.end());
   if (x.host.length()) rows.push_back({"Kendi adı", x.host + " (" + x.via + ")"});
   if (x.product.length()) rows.push_back({"Tanıttığı", x.product});
   if (x.first) rows.push_back({"İlk görülme", nbTime(x.first, true)});
@@ -405,13 +426,123 @@ static void agDrawDetail(bool full) {
     }
   }
   fillBg(0, RD_BY, SCR_W, SCR_H - RD_BY);
-  if (!x.self) {
-    button(8, RD_BY + 2, 148, 30, "Adlandır", B_NORMAL, I_PENCIL);
-    button(164, RD_BY + 2, 148, 30, "Ping", B_NORMAL, I_TERMINAL);
+  if (x.ble) text("Bluetooth cihazının yönünü telefon bulur (DAXEN Gözcü)", 12, RD_BY + 17, F_XS, C_TEXT3, C_BG, ML_DATUM);
+  else if (!x.self) {
+    button(8, RD_BY + 2, 98, 30, "Adlandır", B_NORMAL, I_PENCIL);
+    button(111, RD_BY + 2, 98, 30, "Yön bul", B_PRIMARY, I_TARGET);
+    button(214, RD_BY + 2, 98, 30, "Ping", B_NORMAL, I_TERMINAL);
   }
 }
 
+// --- Tilki avı: yön bulma ekranı ---
+static const char* agDirWord(int rel) {  // göreli açı (0 önünde, saat yönü)
+  static const char* const W[] = {"önünde", "sağ önünde", "sağında", "sağ arkanda", "arkanda", "sol arkanda", "solunda", "sol önünde"};
+  return W[FoxHunt::binOf(rel)];
+}
+static void agHuntDial() {
+  const FoxHunt& h = htGet();
+  const int CX = 92, CY = HDR_H + 92, R = 74;
+  uint8_t op = htOpGet();
+  int az = htAzimuth();
+  // telefonla: üst taraf telefonun baktığı yön; dönerek: üst taraf başladığın yön
+  float rot = op == HT_PHONE && az >= 0 ? -az : 0;
+  tft.fillCircle(CX, CY, R + 2, C_BG);
+  tft.drawCircle(CX, CY, R, C_LINE);
+  tft.drawCircle(CX, CY, R / 2, C_LINE);
+  int step = htStepGet();
+  float lo = 0, hi = -200;
+  for (int b = 0; b < HT_BINS; b++)
+    if (h.cnt[b]) lo = lo ? std::min(lo, h.mean(b)) : h.mean(b), hi = std::max(hi, h.mean(b));
+  for (int b = 0; b < HT_BINS; b++) {
+    float a0 = (b * 45 - 18 + rot) * 3.14159265f / 180.f, a1 = (b * 45 + 18 + rot) * 3.14159265f / 180.f;
+    bool cur = op == HT_TURN && step == b;
+    if (!h.cnt[b] && !cur) continue;
+    float t = h.cnt[b] && hi > lo ? (h.mean(b) - lo) / (hi - lo) : 0.3f;
+    int len = (int)(R * (0.35f + 0.6f * t));
+    uint16_t c = cur ? C_TEXT : mix565(C_SURF, C_ACC, 0.3f + 0.7f * t);
+    tft.fillTriangle(CX, CY, CX + (int)(len * sinf(a0)), CY - (int)(len * cosf(a0)), CX + (int)(len * sinf(a1)),
+                     CY - (int)(len * cosf(a1)), c);
+  }
+  float br, dp;
+  if (h.result(br, dp)) {  // ok: en güçlü yön
+    float a = (br + rot) * 3.14159265f / 180.f;
+    int tx = CX + (int)((R - 4) * sinf(a)), ty = CY - (int)((R - 4) * cosf(a));
+    uint16_t c = FoxHunt::quality(dp) == 2 ? RD_RED : FoxHunt::quality(dp) ? rgbn(0xC8, 0x96, 0x3C) : C_TEXT3;
+    for (int w = -1; w <= 1; w++) tft.drawLine(CX + w, CY, tx + w, ty, c);
+    float l = a + 2.6f, r2 = a - 2.6f;
+    tft.fillTriangle(tx, ty, tx + (int)(12 * sinf(l)), ty - (int)(12 * cosf(l)), tx + (int)(12 * sinf(r2)), ty - (int)(12 * cosf(r2)), c);
+  }
+  tft.fillCircle(CX, CY, 4, C_TEXT);
+  text(op == HT_PHONE ? "telefonun yönü" : "ilk baktığın yön", CX, CY - R - 4, F_XS, C_TEXT3, C_BG, BC_DATUM);
+}
+static void agHuntPanel() {
+  const FoxHunt& h = htGet();
+  const int X = 178, W = SCR_W - X - 8;
+  fillBg(X, HDR_H + 4, SCR_W - X, RD_BY - HDR_H - 4);
+  auto& d = agDevices();
+  if (agSel >= 0 && agSel < (int)d.size()) text(fit(radTitle(d[agSel], agOui()), F_SM, W), X, HDR_H + 8, F_SM, C_TEXT, C_BG);
+  int r = htRssiNow();
+  uint8_t op = htOpGet();
+  text(r ? String(r) + " dBm" : String("duyulmuyor"), X, HDR_H + 28, F_MD, r ? C_TEXT : C_TEXT3, C_BG);
+  if (r) {
+    int tr = h.trend();
+    text(radMetersText(r) + (tr > 0 ? " · ısınıyor" : tr < 0 ? " · soğuyor" : ""), X, HDR_H + 54, F_XS,
+         tr > 0 ? RD_RED : tr < 0 ? C_ACC : C_TEXT2, C_BG);
+  }
+  String l1, l2;
+  float br, dp;
+  bool res = h.result(br, dp);
+  if (op == HT_TURN) {
+    int st = htStepGet();
+    if (st < 0) l1 = "Hazır ol: " + String((htStepLeftMs() + 999) / 1000), l2 = "Kartı göğsüne tut, ekran dışa baksın";
+    else if (st < HT_BINS) l1 = "Işıkta 45° sağa dön", l2 = String(st + 1) + "/8 · yerinde dön";
+    else l1 = res ? String("Hedef ") + agDirWord((int)br) : String("Sonuç belirsiz"), l2 = "ilk baktığın yöne göre";
+  } else if (op == HT_PHONE) {
+    l1 = htAzimuth() < 0 ? "Telefon pusulası bekleniyor" : "Yavaşça bir tur dön";
+    l2 = String(h.filled()) + "/8 yön dolu";
+    if (res && htAzimuth() >= 0) l1 = String("Hedef ") + agDirWord((int)br - htAzimuth());
+  } else if (op == HT_HOT) {
+    l1 = "Yürü: ışık hızlanırsa yaklaşıyorsun";
+    l2 = "kırmızı yakın, mavi uzak";
+  }
+  text(fit(l1, F_SM, W), X, HDR_H + 76, F_SM, C_TEXT, C_BG);
+  text(fit(l2, F_XS, W), X, HDR_H + 96, F_XS, C_TEXT2, C_BG);
+  if (res && op != HT_HOT) {
+    int q = FoxHunt::quality(dp);
+    text(String(q == 2 ? "Güven iyi" : q ? "Güven zayıf" : "Belirsiz") + " · " + String((int)dp) + " dB fark", X, HDR_H + 116,
+         F_XS, q == 2 ? C_TEXT : C_TEXT3, C_BG);
+  }
+  text(String(htPackets()) + " paket", X, HDR_H + 134, F_XS, C_TEXT3, C_BG);
+}
+static void agHuntDraw(bool full) {
+  if (full) {
+    header("Yön bul");
+    fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+    fillBg(0, RD_BY, SCR_W, SCR_H - RD_BY);
+    uint8_t op = htOpGet();
+    button(8, RD_BY + 2, 88, 30, "Dönerek", op == HT_TURN ? B_ON : B_NORMAL);
+    button(100, RD_BY + 2, 124, 30, "Sıcak-soğuk", op == HT_HOT ? B_ON : B_NORMAL);
+    button(228, RD_BY + 2, 84, 30, "Telefon", !vlLinked() ? B_DISABLED : op == HT_PHONE ? B_ON : B_NORMAL);
+  }
+  agHuntDial();
+  agHuntPanel();
+}
+static void agHuntGo(uint8_t op) {
+  auto& d = agDevices();
+  if (agSel < 0 || agSel >= (int)d.size()) return;
+  if (!htStart(d[agSel].mac, op)) {
+    toast("Yön bulma başlamadı (Wi-Fi ya da cihaz yok)");
+    return;
+  }
+  agHunt = true;
+  agHuntDraw(true);
+}
+
 static void agDraw(bool full) {
+  if (agHunt) {
+    agHuntDraw(full);
+    return;
+  }
   if (agDetail) {
     agDrawDetail(full);
     return;
@@ -430,8 +561,17 @@ static void agDraw(bool full) {
 }
 
 static void agTick() {
-  if (agDetail || shellOverlayActive()) return;
   uint32_t ms = millis();
+  if (agHunt && !shellOverlayActive()) {
+    if (htOpGet() == HT_OFF) {  // telefondan bitirildi ya da Wi-Fi gitti
+      agHunt = false;
+      agDraw(true);
+      return;
+    }
+    if (ms - agHuntAt >= 200 && !(toastUntil && (int32_t)(toastUntil - ms) > 0)) agHuntAt = ms, agHuntDial(), agHuntPanel();
+    return;
+  }
+  if (agDetail || shellOverlayActive()) return;
   if (toastUntil && (int32_t)(toastUntil - ms) > 0) return;
   int p = agProgress();
   if (p < 0 && agLastProg < 0) {  // tarama yok: sinyaller 2 sn'de bir tazelenir
@@ -489,8 +629,16 @@ static void agStart() {
 
 static void agTapDetail(int x, int y) {
   auto& d = agDevices();
-  if (y < RD_BY || agSel < 0 || agSel >= (int)d.size() || d[agSel].self) return;
-  if (x < 160) {
+  if (y < RD_BY || agSel < 0 || agSel >= (int)d.size() || d[agSel].self || d[agSel].ble) return;
+  if (x >= 109 && x < 212) {
+    agHuntGo(HT_TURN);
+    alertBox("Yön bul",
+             "Kartı göğsüne tut, ekran dışa baksın. Vücudun sinyali söndürür: hedef arkanda kalınca sinyal düşer. "
+             "3 sn sonra her beyaz ışıkta 45° sağa dön (8 kez, tam tur). Ok hedefin yönünü gösterir. Başka bir "
+             "yerden bir daha bulursan DAXEN Gözcü iki yönü haritada kesiştirir.");
+    return;
+  }
+  if (x < 109) {
     int sel = agSel;
     textInput("Cihaza ad ver", d[sel].custom, [sel](const String& s) {
       agRename(sel, s);
@@ -504,6 +652,15 @@ static void agTapDetail(int x, int y) {
 }
 
 static void agTap(int x, int y) {
+  if (agHunt) {
+    if (y < RD_BY) return;
+    if (x >= 226 && !vlLinked()) {
+      toast("Önce telefonda DAXEN Gözcü'yü aç");
+      return;
+    }
+    agHuntGo(x < 98 ? HT_TURN : x < 226 ? HT_HOT : HT_PHONE);
+    return;
+  }
   if (agDetail) {
     agTapDetail(x, y);
     return;
@@ -575,6 +732,12 @@ static void agSwipe(int dir) {
 }
 
 static bool agBack() {
+  if (agHunt) {
+    agHunt = false;
+    htStop();
+    agDraw(true);
+    return true;
+  }
   if (!agDetail) return false;
   agDetail = false;
   agDraw(true);
@@ -583,11 +746,16 @@ static bool agBack() {
 
 static void agOpenApp() {
   agDetail = false;
+  agHunt = false;
   agSel = -1;
   agTop = 0;
   agLastProg = -2;
   agOpen(true);
 }
-static void agCloseApp() { agOpen(false); }
+static void agCloseApp() {
+  if (agHunt) htStop();
+  agHunt = false;
+  agOpen(false);
+}
 
 static const App APP_RADAR = {"Ağ Radarı", "Radar", I_RADAR, agOpenApp, agDraw, agTap, nullptr, agSwipe, nullptr, agTick, agBack, agCloseApp};

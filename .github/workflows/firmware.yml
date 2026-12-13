@@ -81,7 +81,7 @@ jobs:
         working-directory: firmware
         env:
           PLATFORMIO_BUILD_FLAGS: -DFW_BUILD=${{ github.run_number }}
-        run: pio run -e cyd -e cyd_st7789 -e muzik_cyd -e muzik_cyd_st7789
+        run: pio run -e cyd -e cyd_st7789 -e muzik_cyd -e muzik_cyd_st7789 -e dugum
 
       - name: Flaş payı (kaynağa göre)
         working-directory: firmware
@@ -127,6 +127,12 @@ jobs:
             grep -aq "DXMU:$env:${{ github.run_number }};" "$M" || { echo "müzik oturumunda sürüm işareti yok"; exit 1; }
             cp "$M" "../dist/oturum-muzik-$env.bin"
           done
+          # Ek düğüm (sıradan ESP32): tek dosya, 0x0'a yazılır (docs/dugum.md)
+          D=.pio/build/dugum
+          esptool.py --chip esp32 merge_bin -o "../dist/dugum-esp32.bin" \
+            --flash_mode dio --flash_freq 40m --flash_size 4MB \
+            0x1000 "$D/bootloader.bin" 0x8000 "$D/partitions.bin" \
+            0xe000 "$BOOT_APP0" 0x10000 "$D/firmware.bin"
           # Yazı tipleri, logo ve Lua dosyaları: kart SD'ye bu sürümün sayfasından indirir (sys/assets.h)
           python3 tools/make_assets.py --check
           python3 tools/make_assets.py --out ../dist/varlik.bin
@@ -160,6 +166,9 @@ jobs:
 
             `oturum-muzik-*.bin`: Müzik oturumu (Bluetooth kulaklıkla SD'den müzik). Açılışta "Müzik"
             seçilince kart bunu kendisi indirir ve SD karta da saklar; elle yüklemene gerek yok.
+
+            `dugum-esp32.bin`: isteğe bağlı ek düğüm (sıradan bir ESP32 geliştirme kartı, ekransız).
+            ESPFlash ile 0x0'a yaz; kurulum docs/dugum.md.
 
             `varlik.bin`: yazı tipleri, logo ve Lua dosyaları. Kart bunu SD karta (`/daxen/sys/`) kendisi
             indirir; SD kart takılı olmalı.

@@ -126,6 +126,8 @@ static String nbSourceText();
 static uint8_t nbLedMode();  // durum ışığı (sys/power.h): 1 hareket, 2 görülmemiş olay
 static bool nbLogGet();         // ölçüm kaydı (SD) açık mı
 static void nbLogSet(bool on);
+static bool nbDeskGet();       // masa modu: arkandan gelen hareket için tam ekran uyarı
+static void nbDeskSet(bool on);
 // --- Ağ Radarı (sys/radar.h; hesaplar core/radarcalc.h) ---
 #include "radarcalc.h"
 static bool agScan();  // false: sürüyor ya da bellek / ağ yok (agError)
@@ -143,6 +145,29 @@ static void agLink(bool on);  // DAXEN Gözcü bağlı: liste ve dinleme açık 
 static int agOnline();  // uykuda olmayan cihaz sayısı (bu kart hariç)
 static void agRename(int i, const String& name);
 static void agForgetAll();
+static bool agApproaching(String& who);  // yaklaşan cihaz (BLE ya da Wi-Fi sinyali hızla yükselen)
+// --- Ek ESP32 düğümleri (sys/nodes.h; paket biçimi core/nodecalc.h) ---
+#include "nodecalc.h"
+struct DnNode {
+  uint8_t mac[6];
+  uint8_t ip[4];
+  char name[21];
+  uint32_t ms;  // son rapor (kart saati)
+};
+static int dnCount();  // son 30 sn'de rapor veren düğüm
+static const DnNode* dnNode(int i);  // i < 4; hiç görülmediyse nullptr
+// --- Tilki avı: yön bulma (sys/hunt.h; hesaplar core/huntcalc.h) ---
+#include "huntcalc.h"
+enum HtOp : uint8_t { HT_OFF, HT_TURN, HT_PHONE, HT_HOT };
+static bool htStart(const uint8_t* mac, uint8_t op, bool fromPhone = false);
+static void htStop();
+static uint8_t htOpGet();
+static const FoxHunt& htGet();
+static int htStepGet();      // dönerek: -1 hazırlık (3 sn), 0..7 dilim, 8 bitti
+static int htStepLeftMs();   // bu adımın kalan süresi
+static int htRssiNow();      // son 2 sn'de duyulan sinyal (0: yok)
+static int htAzimuth();      // telefon pusulası (-1: yok ya da eski)
+static uint32_t htPackets();
 // --- Ev haritası ve DAXEN Gözcü bağlantısı (sys/vanelink.h; hesaplar core/mapcalc.h, core/linkcalc.h) ---
 #include "mapcalc.h"
 #include "linkcalc.h"

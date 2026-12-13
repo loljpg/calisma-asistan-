@@ -16,7 +16,7 @@ static int vlSock = -1;
 static uint8_t* vlBuf = nullptr;  // alım ve gönderim (1,5 KB)
 static struct sockaddr_in vlPeer;
 static bool vlOn = false;
-static uint32_t vlHelloAt = 0, vlStateAt = 0, vlDevAt = 0;
+static uint32_t vlHelloAt = 0, vlStateAt = 0, vlDevAt = 0, vlNodeAt = 0;
 static VaneMap* vlMapP = nullptr;
 static bool vlMapTried = false;
 static VlAsm vlAsm;
@@ -94,6 +94,7 @@ static void vlLinkSet(bool on) {
   nbLink(on);
   vlCalRoom = 0;
   if (!on) vlAsm.clear();
+  if (!on && htPhone) htStop();  // telefonla başlayan yön bulma telefonla biter
   sysLog("gözcü", on ? "telefon bağlandı" : "telefon bağlantısı düştü");
 }
 static void vlCloseSock() {
@@ -217,6 +218,32 @@ static void vlHandle(int n) {
       if (!vlCalMacOk && !agJobBusy) agPost(agNetCb);  // ARP tablosunu tazele
       break;
     }
+    case 'Y': {
+      int deg = r.u16();
+      if (vlOn && !r.bad) htCompass(deg);
+      break;
+    }
+    case 'U': {
+      int op = r.u8();
+      uint8_t mac[6];
+      if (!vlOn || r.bad || !r.take(mac, 6)) break;
+      if (op == HT_OFF) htStop();
+      else if (!htStart(mac, (uint8_t)op, true)) uiToast("Yön bulma başlamadı: cihaz listede yok");
+      break;
+    }
+    case 'B': {
+      if (!vlOn || !agHeld()) break;
+      VlBle e[16];
+      int k = vlBleList(r.b + r.p, r.n - r.p, e, 16);
+      uint32_t ms = millis();
+      for (int i = 0; i < k; i++) agBleSeen(e[i].addr, e[i].rssi, e[i].name, e[i].flags, -1, ms);
+      break;
+    }
+    case 'D': {
+      int on = r.u8();
+      if (vlOn && !r.bad) nbDeskSet(on != 0);
+      break;
+    }
     case 'N': {
       uint8_t mac[6];
       int l;
@@ -269,6 +296,33 @@ static void vlSendDevices(uint32_t ms) {
   }
 }
 
+// Düğümler ve her cihazın düğümlerden duyulan sinyali ('e')
+static void vlSendNodes(uint32_t ms) {
+  VlW w(vlBuf, 1536);
+  w.head('e');
+  w.u8(dnUsed);
+  for (int i = 0; i < dnUsed; i++) {
+    const DnNode& n = dnNodes[i];
+    uint32_t ago = (ms - n.ms) / 1000;
+    w.bytes(n.mac, 6), w.u8(ago > 255 ? 255 : ago);
+    int l = vlUtf8Cut(n.name, strlen(n.name), 20);
+    w.u8(l), w.bytes(n.name, l);
+  }
+  int at = w.n, m = 0;
+  w.u8(0);
+  for (auto& d : agList) {
+    bool any = false;
+    for (int i = 0; i < dnUsed; i++) any |= d.nodeR[i] && ms - d.nodeMs[i] < 10000;
+    if (!any || d.self || m >= 60) continue;
+    w.bytes(d.mac, 6);
+    for (int i = 0; i < dnUsed; i++) w.u8(d.nodeR[i] && ms - d.nodeMs[i] < 10000 ? (uint8_t)d.nodeR[i] : 0);
+    m++;
+  }
+  if (w.bad) return;
+  vlBuf[at] = m;
+  vlSend(w.len());
+}
+
 static void vlSvc() {
   uint32_t ms = millis();
   if (WiFi.status() != WL_CONNECTED) {
@@ -293,7 +347,12 @@ static void vlSvc() {
   vlCalTickFn(ms);
   if (ms - vlStateAt >= 500) {
     vlStateAt = ms;
-    vlSend(vlState(nbGet(), nbSensGet(), ms, vlBuf, 1536));
+    vlSend(vlState(nbGet(), nbSensGet(), ms, vlBuf, 1536, nbDeskGet()));
+    if (htOpGet() != HT_OFF) vlSend(htPack(vlBuf, 1536));
+  }
+  if (dnUsed && ms - vlNodeAt >= 2000) {
+    vlNodeAt = ms;
+    vlSendNodes(ms);
   }
   if (ms - vlDevAt >= 1000) {
     vlDevAt = ms;

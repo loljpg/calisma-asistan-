@@ -665,6 +665,17 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 25; i++, g_ms += 250) g_st.window(0.02f, SRC_CSI, g_ms, 0);
     nbDraw(true);
     shot("nb4-nobetci-ogreniyor");
+    // Masa modu: öğrenmiş, temiz; sonra arkadan hareket ve yaklaşan telefon
+    g_stDesk = true;
+    for (int i = 0; i < ST_LEARN_N; i++, g_ms += 250) g_st.window(0.02f + (i % 3) * 0.001f, SRC_CSI, g_ms, 0);
+    nbDraw(true);
+    shot("nb5-masa-temiz");
+    for (int i = 0; i < 6; i++, g_ms += 250) g_st.window(0.2f, SRC_CSI, g_ms, 0);
+    g_rdNear = "Ali'nin telefonu";
+    nbDraw(true);
+    shot("nb6-masa-hareket");
+    g_rdNear = "";
+    g_stDesk = false;
     appExit();
     g_st = Sentry();
   }
@@ -696,6 +707,17 @@ int main(int argc, char** argv) {
     agDetail = true;
     agDraw(true);
     shot("r6-radar-ayrinti");
+    // Yön bul: dönerek, 8 dilim dolu, hedef sağ önde
+    htStart(g_rd[4].mac, HT_TURN, false);
+    for (int a = 0; a < 360; a += 5)
+      for (int k = 0; k < 3; k++) g_ht.add(a, (int)std::lround(-62 + 6 * std::cos((a - 50) * 3.14159265f / 180.f) + (k - 1)));
+    for (int i = 0; i < 20; i++) g_ht.feed(-58);
+    g_htStep = 8, g_htRssi = -58, g_htPk = 214;
+    agHunt = true;
+    agDraw(true);
+    shot("r6b-yon-bul");
+    agHunt = false;
+    htStop();
     agDetail = false;
     agTab = 2;
     agDraw(true);

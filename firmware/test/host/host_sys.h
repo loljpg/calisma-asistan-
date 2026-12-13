@@ -285,6 +285,9 @@ static bool g_stLog = false;
 static bool nbLogGet() { return g_stLog; }
 static void nbLogSet(bool on) { g_stLog = on; }
 static uint8_t nbLedMode() { return g_st.armed && g_st.motionNow() ? 1 : g_st.unseen > 0 && !g_stOpen ? 2 : 0; }
+static bool g_stDesk = false;
+static bool nbDeskGet() { return g_stDesk; }
+static void nbDeskSet(bool on) { g_stDesk = on; }
 
 static std::vector<RadDev> g_rd;
 static OuiIndex g_oui;
@@ -430,6 +433,36 @@ static void agRename(int i, const String& n) {
 static void agForgetAll() {
   for (auto& d : g_rd) d.custom = "", d.isNew = false;
 }
+static String g_rdNear;
+static bool agApproaching(String& who) {
+  who = g_rdNear;
+  return g_rdNear.length() > 0;
+}
+// Ek düğümler
+static DnNode g_dn[4];
+static int g_dnN = 0;
+static int dnCount() { return g_dnN; }
+static const DnNode* dnNode(int i) { return i >= 0 && i < g_dnN ? &g_dn[i] : nullptr; }
+// Tilki avı: hesaplar gerçek (core/huntcalc.h), sinyal testten
+static FoxHunt g_ht;
+static uint8_t g_htOp = HT_OFF, g_htMac[6];
+static int g_htStep = -1, g_htRssi = 0, g_htAz = -1;
+static uint32_t g_htPk = 0;
+static bool htStart(const uint8_t* mac, uint8_t op, bool) {
+  memcpy(g_htMac, mac, 6);
+  g_htOp = op;
+  g_ht.reset();
+  g_htStep = op == HT_TURN ? -1 : 0;
+  return true;
+}
+static void htStop() { g_htOp = HT_OFF; }
+static uint8_t htOpGet() { return g_htOp; }
+static const FoxHunt& htGet() { return g_ht; }
+static int htStepGet() { return g_htStep; }
+static int htStepLeftMs() { return 800; }
+static int htRssiNow() { return g_htRssi; }
+static int htAzimuth() { return g_htAz; }
+static uint32_t htPackets() { return g_htPk; }
 #endif
 
 #include "core/touch.h"

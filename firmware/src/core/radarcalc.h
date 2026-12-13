@@ -298,6 +298,12 @@ struct RadDev {
   bool away = false;         // bir süredir ses yok (uykuda ya da ağdan çıktı): soluk gösterilir
   int8_t hist[RD_HIST] = {0};  // 2 sn'de bir sinyal (0: o an duyulmadı), sonuncusu en yeni
   uint8_t histN = 0;
+  // Bluetooth (BLE) cihazı: Wi-Fi'de değil; sinyali telefonun (DAXEN Gözcü) ya da düğümlerin duyduğu
+  bool ble = false;
+  uint8_t bleFlags = 0;  // 1 yaklaşıyor (telefonun hesabı)
+  // Ek ESP32 düğümlerinin duyduğu sinyal (sys/nodes.h); 0: duyulmadı
+  int8_t nodeR[4] = {0};
+  uint32_t nodeMs[4] = {0};
 };
 static uint8_t radKind(const RadDev& d) {
   if (d.gateway) return RK_NET;
@@ -319,6 +325,7 @@ static String radTitle(const RadDev& d, const OuiIndex& oui) {
   if (d.self) return "DAXEN VANE (bu kart)";
   if (d.custom.length()) return d.custom;
   if (d.host.length()) return d.host;
+  if (d.ble) return "Bluetooth cihazı";
   if (d.product.length()) return d.product;
   String v = d.vendor >= 0 ? oui.name(d.vendor) : "";
   uint8_t k = radKind(d);
@@ -393,6 +400,15 @@ static String radMoveText(const RadDev& d) {
   if (tr <= -5) return "uzaklaşıyor";
   if (sp >= 4) return "hareket ediyor";
   return "";
+}
+
+// Masa modu için "yaklaşan cihaz": Bluetooth'ta telefonun hesabı, Wi-Fi'de son 8 sn'de sinyal
+// en az 6 dB yükselmiş ve şimdi güçlü (yakın) bir cihaz
+static bool radApproach(const RadDev& d, uint32_t ms) {
+  if (d.self || d.gateway || !d.heardMs || ms - d.heardMs > 4000) return false;
+  if (d.ble) return (d.bleFlags & 1) && d.rssi > -75;
+  float sp, tr;
+  return radMotion(d, sp, tr) && tr >= 6 && d.rssi > -68;
 }
 
 // Bilinen cihazlar dosyası: "MAC|ilk|son|ad" (ad isteğe bağlı; | ve satır sonu atılır)
