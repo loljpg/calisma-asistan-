@@ -3891,6 +3891,30 @@ static void testSentry() {
     for (int i = 0; i < 64; i++) buf[2 * i] = (int8_t)(i < 2 ? 100 : 3), buf[2 * i + 1] = 4;
     float a[64];
     CHECK(csiAmps(buf, 128, a) == 51 && std::fabs(a[0] - 5) < 1e-4);  // bozuk ilk kelime kullanılmaz
+    // kaynak seçimi: seyrek CSI'de CSI ↔ RSSI arasında gidip gelmez
+    SrcPick sp;
+    uint32_t t = 0;
+    CHECK(sp.pick(false, true, true, t) == SRC_NONE);
+    for (t = 250; t < 6000; t += 250) sp.pick(false, true, true, t);
+    CHECK(sp.pick(false, true, true, 6000) == SRC_RSSI);  // 6 sn CSI yok: yedek
+    int flips = 0;
+    uint8_t last = SRC_RSSI;
+    for (t = 6250; t < 60000; t += 250) {  // pencerelerin yarısında paket: kaynak değişmez
+      uint8_t c = sp.pick((t / 250) % 2 == 0, true, true, t);
+      if (c != last) flips++, last = c;
+    }
+    CHECK(flips == 0 && last == SRC_RSSI);
+    for (; t < 70000; t += 250) last = sp.pick(true, true, true, t);  // düzenli CSI: geçer
+    CHECK(last == SRC_CSI);
+    uint32_t sw = t;
+    for (; t < sw + 15000; t += 250) last = sp.pick(t % 3000 == 0, true, true, t);  // seyrekleşse de kalır
+    CHECK(last == SRC_CSI);
+    for (sw = t; t < sw + 21000; t += 250) last = sp.pick(false, true, true, t);  // 20 sn hiç yok: bırakır
+    CHECK(last == SRC_RSSI);
+    CHECK(sp.pick(true, false, true, t) == SRC_RSSI);  // CSI kapalı
+    sp.reset();
+    for (t = 0; t < 2000; t += 250) last = sp.pick(true, true, true, t);
+    CHECK(last == SRC_CSI);  // açılışta CSI hemen seçilir
   }
   group("Nöbetçi: hareket algılayıcı");
   {

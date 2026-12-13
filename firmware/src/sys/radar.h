@@ -204,8 +204,8 @@ static void agSniff(bool on) {
   } else {
     esp_wifi_set_promiscuous(false);
     esp_wifi_set_promiscuous_rx_cb(nullptr);
-    nbResetPrev = true;  // dinleme sırasında kaçan paketler: kanal resmi baştan
     nbPromisc = false;
+    nbCsiReapply();  // dinleme kipinden çıkınca CSI ayarı yeniden; kanal resmi baştan
   }
   agSnOn = on;
 }

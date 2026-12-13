@@ -107,6 +107,43 @@ struct CsiPick {
   }
 };
 
+// Kaynak seçimi (CSI / RSSI). CSI seyrek ya da kesik gelirse eskiden her gelişte CSI'ya, her kesintide
+// RSSI'ye geçilip oda yeniden öğreniliyordu; o sırada hareket kaçıyordu. Artık:
+//  - CSI'ya geçmek için son 8 pencerenin en az 6'sında CSI paketi olmalı (2 sn düzenli akış),
+//  - CSI'dan düşmek için 20 sn hiç paket gelmemeli (açılışta, hiç görülmemişse 6 sn).
+// Geçişler seyrek olsun diye RSSI'ye düştükten sonra en az 10 sn orada kalınır.
+struct SrcPick {
+  uint8_t cur = 0;  // StSrc: 0 yok, 1 CSI, 2 RSSI (enum aşağıda; sayı olarak tutulur)
+  uint8_t hist = 0;
+  uint32_t lastCsi = 0, since = 0;
+  bool seen = false, started = false;
+  uint32_t startMs = 0;
+  void reset() { cur = 0, hist = 0, seen = false, started = false; }
+  int recent() const {
+    int c = 0;
+    for (int i = 0; i < 8; i++) c += (hist >> i) & 1;
+    return c;
+  }
+  // csiPkts: bu pencerede CSI paketi var; csiOn: CSI açık; rssiOk: RSSI okunabiliyor
+  uint8_t pick(bool csiPkts, bool csiOn, bool rssiOk, uint32_t ms) {
+    if (!started) started = true, startMs = ms, lastCsi = ms, since = ms;
+    hist = (uint8_t)((hist << 1) | (csiPkts ? 1 : 0));
+    if (csiPkts) lastCsi = ms, seen = true;
+    uint8_t want = cur;
+    if (cur == 1) {
+      if (!csiOn || ms - lastCsi > (seen ? 20000u : 6000u)) want = rssiOk ? 2 : 0;
+    } else if (csiOn && recent() >= 6 && (cur == 0 || ms - since >= 10000)) {
+      want = 1;
+    } else if (cur == 0 && (!csiOn || ms - startMs >= 6000)) {
+      want = rssiOk ? 2 : 0;
+    } else if (cur == 2 && !rssiOk) {
+      want = 0;
+    }
+    if (want != cur) cur = want, since = ms;
+    return cur;
+  }
+};
+
 // --- Hareket algılayıcı ---------------------------------------------------------
 // Pencere değerleri (titreme) gelir. Öğrenirken tabanı (ortanca) ve oynamayı (MAD × 1.4826) çıkarır.
 // Puan = (son üç değerin ortancası, yumuşatılmış − taban) / (k · oynama); k hassasiyete göre. 2 pencere puan ≥ 1 ise
