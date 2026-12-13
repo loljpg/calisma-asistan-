@@ -5,15 +5,22 @@ biri girdi mi?" sorusunu yanıtlar. Deneysel bir özelliktir: duvar, mobilya ve 
 
 ## Nasıl çalışır
 - **Wi-Fi CSI.** Kart, modeme saniyede ~25 kez küçük bir ping atar. Gelen her yanıtta ESP32'nin
-  verdiği kanal bilgisinden (CSI, 52 alt taşıyıcının genliği) bir "titreme" değeri çıkar: iki paket arası
-  genlik deseninin ne kadar değiştiği. Kazanç değişimi titreme sayılmaz (genlikler ortalamaya bölünür).
-  Odada biri yürüdüğünde yansımalar değişir ve titreme artar.
+  verdiği kanal bilgisinden (CSI, 51 alt taşıyıcının genliği) bir "sapma" değeri çıkar: paketin kanal
+  resmi, son ~0,4 sn'nin yumuşatılmış resminden ne kadar farklı. Kazanç değişimi sayılmaz (genlikler
+  ortalamaya bölünür). Odada biri hareket edince yansımalar değişir, resim kayar ve sapma artar.
+  (fw-v142'ye kadar ardışık iki paketin farkı kullanılıyordu; o, yavaş ya da uzak hareketi paket
+  gürültüsünden pek ayıramıyordu.)
+- **Paket türü.** Modemden 802.11n paketleri (ping yanıtları) ve eski tür paketler (yayınlar) gelir;
+  kanal resimleri farklıdır. İkisi ayrı izlenir, pencerede en çok gelen tür kullanılır.
+- **Radar ile birlikte.** Radar dinlerken (promiscuous) modemin başka cihazlara giden paketlerinin CSI'ı
+  da gelir ve ölçüyü bozar. Bu sırada CSI sayılmaz; nöbetçi izlerken Radar 12 sn'de yalnızca 2 sn dinler.
 - **Öğrenme.** Nöbet kurulunca 15 sn sayılır (odadan çık), sonra 15 sn boyunca sakin oda ölçülür:
   taban (ortanca) ve oynama (MAD × 1,4826).
 - **Karar.** Her 250 ms'lik pencere: son üç değerin ortancası (tek paketlik sıçrama alarm saymaz),
-  yumuşatılır; puan = (değer − taban) / (k · oynama). Hassasiyet k: Yüksek 3, Orta 5, Düşük 8.
+  yumuşatılır; puan = (değer − taban) / (k · oynama). Hassasiyet k: Yüksek 2,5, Orta 5, Düşük 8.
   2 pencere puan ≥ 1 → hareket başlar; 6 pencere puan < 0,6 → biter. Sakinken taban yavaşça uyar:
-  aşağı hızlı, yukarı çok yavaş (taban hareketi "öğrenip" ikinci hareketi kaçırmasın).
+  aşağı hızlı, yukarı çok yavaş (taban hareketi "öğrenip" ikinci hareketi kaçırmasın). Oynama da
+  aşağı daha çabuk iner: öğrenirken odada biri varsa duyarlılık dakikalarca düşük kalmaz.
 - **Yeni hareket.** Hareket sürerken puan en az 4 pencere (1 sn) 1'in altına inip yeniden çıkarsa
   bu ayrı bir olay sayılır: dur–yürü–dur–yürü iki hareket olarak yazılır.
 - **Yedek.** CSI gelmezse (5 sn) sinyal gücü (RSSI) kullanılır; daha kaba, ölçek ayrı öğrenilir.
