@@ -71,7 +71,7 @@ static UINT phJpgOut(JDEC* jd, void* bmp, JRECT* r) {
   }
   return 1;
 }
-static bool phDrawJpg(File& f) {
+static bool phDrawJpg(File& f, int bx = 0, int by = 0, int bw = SCR_W, int bh = SCR_H) {
   // Çözücünün çalışma alanı yalnızca çözerken tutulur (sürekli 3 KB yer kaplamasın)
   const size_t WORK = 3100;
   std::unique_ptr<uint8_t, void (*)(void*)> work((uint8_t*)malloc(WORK), free);
@@ -87,11 +87,13 @@ static bool phDrawJpg(File& f) {
     return false;
   }
   uint8_t scale = 0;
-  while (scale < 3 && ((jd.width >> scale) > SCR_W || (jd.height >> scale) > SCR_H)) scale++;
+  while (scale < 3 && ((jd.width >> scale) > bw || (jd.height >> scale) > bh)) scale++;
   int w = jd.width >> scale, h = jd.height >> scale;
-  j.ox = (SCR_W - w) / 2;
-  j.oy = (SCR_H - h) / 2;
+  j.ox = bx + (bw - w) / 2;
+  j.oy = by + (bh - h) / 2;
+  tft.setViewport(bx, by, bw, bh, false);  // büyük resim kutudan taşmasın (ortadan kırpılır)
   rc = jd_decomp(&jd, phJpgOut, scale);
+  tft.resetViewport();
   if (rc != JDR_OK) {
     phErr = "Resim çözülemedi (" + String((int)rc) + ")";
     return false;
@@ -99,14 +101,15 @@ static bool phDrawJpg(File& f) {
   return true;
 }
 #else
-static bool phDrawJpg(File&) {
-  for (int y = 20; y < 220; y++) tft.drawFastHLine(30, y, 260, rgbn(40 + y / 3, 60 + y / 4, 90 + y / 5));
+static bool phDrawJpg(File&, int bx = 0, int by = 0, int bw = SCR_W, int bh = SCR_H) {
+  int w = bw * 13 / 16, h = bh * 5 / 6;
+  for (int y = 0; y < h; y++) tft.drawFastHLine(bx + (bw - w) / 2, by + (bh - h) / 2 + y, w, rgbn(40 + y / 3, 60 + y / 4, 90 + y / 5));
   return true;
 }
 #endif
 
 // --- BMP (24/32 bit ve 16 bit 565, sıkıştırmasız; rd32: ui/font.h) ---
-static bool phDrawBmp(File& f) {
+static bool phDrawBmp(File& f, int bx = 0, int by = 0, int bw = SCR_W, int bh = SCR_H) {
   uint8_t h[54];
   if (f.read(h, 54) != 54 || h[0] != 'B' || h[1] != 'M') {
     phErr = "BMP okunamadı";
@@ -122,8 +125,8 @@ static bool phDrawBmp(File& f) {
     return false;
   }
   int step = 1;
-  while (w / step > SCR_W || hh / step > SCR_H) step++;
-  int ow = w / step, oh = hh / step, ox = (SCR_W - ow) / 2, oy = (SCR_H - oh) / 2;
+  while (w / step > bw || hh / step > bh) step++;
+  int ow = w / step, oh = hh / step, ox = bx + (bw - ow) / 2, oy = by + (bh - oh) / 2;
   uint32_t rowBytes = ((w * bpp / 8) + 3) & ~3;
   std::unique_ptr<uint8_t[]> row(new (std::nothrow) uint8_t[rowBytes]);
   if (!row) return false;

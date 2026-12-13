@@ -2,6 +2,9 @@
 // Ana ekran, başlatıcı (uygulama ızgarası), dokunma dağıtımı ve sistemin çağırdığı arayüz kancaları.
 #include "shell.h"
 #include "cat.h"
+#include "fx.h"      // geçişler, dokunma geri bildirimi
+#include "notify.h"  // bildirim çekmecesi
+#include "faces.h"   // saat yüzleri, kutucuk, bekleme ekranı
 
 static int luaAppCount();             // SD karttaki Lua uygulamaları (apps/lua.h)
 static String luaAppLabel(int i);
@@ -11,6 +14,9 @@ static void closeStack();
 static void deskNoteOpen(const App* a);  // os/desk.h
 static int deskDrawActs(int x);
 static void sysMenuOpen();
+static void homeEnter(int dir);
+static void homeState();
+static void launcherEnter(int dir);
 
 // ============================================================================
 // Ana ekran
@@ -23,6 +29,7 @@ static const uint8_t DOCK[] = {AID_PLAYER, AID_YKS, AID_GAMES};  // Müzik oturu
 #endif
 static const int DOCK_N = sizeof(DOCK), DOCK_SW = 240 / DOCK_N;  // uygulama yuvaları 0–240, sağda Uygulamalar
 
+static int homeBellX = -1;
 static void homeDrawStatus() {
   fillBg(0, 0, SCR_W, 24);
   struct tm t;
@@ -38,6 +45,15 @@ static void homeDrawStatus() {
   drawIcon(I_HEADPHONES, x, 4, 16, plBtConnected() ? C_ACC : C_TEXT3, C_BG);
 #endif
   x = deskDrawActs(x);  // arka planda süren işler (sistem alanı)
+  homeBellX = -1;
+  if (noticeUnread) {  // okunmamış bildirim: zil ve sayı (dokun: çekmece)
+    String n = String(noticeUnread);
+    int w = textW(n, F_XS);
+    x -= w + 22;
+    homeBellX = x;
+    drawIcon(I_BELL, x, 5, 15, C_ACC, C_BG);
+    text(n, x + 17, 13, F_XS, C_ACC, C_BG, ML_DATUM);
+  }
 #ifndef DX_MUSIC
   uint32_t kb = klBestScore();  // Gölge Kılıcı rekoru: kılıç ve sayı
   if (kb) {
@@ -51,13 +67,11 @@ static void homeDrawStatus() {
 #endif
 }
 
-static void homeDrawClock() {
-  bigText(clockStr(), 8, 28, 206, 50, timeOk() ? C_TEXT : C_TEXT3, C_BG, TL_DATUM);  // saat yoksa soluk (dokun: ayarla)
-}
+static void homeDrawClock() { faceDraw(); }  // os/faces.h: dijital, analog ya da ince
 
 #ifdef DX_MUSIC
 // Müzik oturumu: hava yerine çalan şarkı (dokununca Müzik)
-static void homeDrawWeather() {
+static void homeDrawWeather(bool = true) {
   fillBg(214, 26, 106, 70);
   bool c = plBtConnected();
   if (syMode == SY_NOISE) {  // odak sesi çalıyor: şarkının yerine sesin adı
@@ -78,7 +92,8 @@ static void homeDrawWeather() {
   if (!c) text("Kulaklık yok", 310, 79, F_XS, C_TEXT3, C_BG, TR_DATUM);
 }
 #else
-static void homeDrawWeather() {
+static void homeDrawWeather(bool full = true) {
+  if (tileDraw(full)) return;  // Görünüm → Kutucuk (os/faces.h)
   fillBg(214, 26, 106, 70);
   Weather w;
   {
@@ -128,8 +143,10 @@ static void homeDrawDock() {
     int cx = all ? 280 : DOCK_SW / 2 + i * DOCK_SW;
     uint8_t icon = all ? I_APPS : tbl[DOCK[i]]->icon;
     const char* lb = all ? "Uygulamalar" : tbl[DOCK[i]]->label;
-    drawIcon(icon, cx - 11, DOCK_Y + 6, 22, all ? C_ACC : C_TEXT, C_BG);
+    drawIcon(icon, cx - 11, DOCK_Y + 6, 22, all ? C_ACC : cfg.iconColor ? iconTint(icon) : C_TEXT, C_BG);
     text(lb, cx, DOCK_Y + 36, F_XS, C_TEXT2, C_BG, MC_DATUM);
+    int sw = all ? 80 : DOCK_SW, sx = all ? 240 : i * DOCK_SW;
+    btnReg(sx + 3, DOCK_Y + 3, sw - 6, SCR_H - DOCK_Y - 5, C_BG, C_BG);  // basılınca kenar vurgu rengi
   }
 }
 
@@ -137,7 +154,7 @@ static void homeDraw(bool full) {
   if (full) fillBg(0, 0, SCR_W, SCR_H);
   homeDrawStatus();
   homeDrawClock();
-  homeDrawWeather();
+  homeDrawWeather(full);
   homeDrawInfo();
   homeDrawNow();
   if (full) {
@@ -147,8 +164,9 @@ static void homeDraw(bool full) {
 }
 
 static void homeTap(int x, int y) {
-  if (y < 24) {  // durum çubuğu: sistem menüsü; saat yoksa soldaki yazı elle ayarı açar
-    if (!timeOk() && x < 190) clkAskSet();
+  if (y < 24) {  // durum çubuğu: sistem menüsü; zil: bildirimler; saat yoksa soldaki yazı elle ayarı açar
+    if (homeBellX >= 0 && x >= homeBellX - 8 && x < homeBellX + 36) noticeOpen();
+    else if (!timeOk() && x < 190) clkAskSet();
     else sysMenuOpen();
     return;
   }
@@ -156,7 +174,7 @@ static void homeTap(int x, int y) {
 #ifdef DX_MUSIC
     if (x >= 214) openApp(syMode == SY_NOISE ? AID_FOCUS : syMode == SY_STYLO ? AID_STYLO : AID_PLAYER);
 #else
-    if (x >= 214) openApp(AID_WEATHER);
+    if (x >= 214 && !tileTap()) openApp(AID_WEATHER);
 #endif
     else if (x < 210 && !timeOk()) clkAskSet();  // soluk "--:--": saati ayarla
     else if (x < 210) openApp(AID_CLOCK);
@@ -165,7 +183,10 @@ static void homeTap(int x, int y) {
   if (y < NOW_Y - 2) {
     struct tm t;
     if (localNow(t) && t.tm_hour == 3) gizliAc("bilinmeyen.lua");  // The Unknown: gece 3'te kedi
-    else catPet(x);
+    else {
+      catPet(x);
+      catPetXp();
+    }
     return;
   }
   if (y < DOCK_Y) {
@@ -175,49 +196,128 @@ static void homeTap(int x, int y) {
   int i = x >= 240 ? DOCK_N : constrain(x / DOCK_SW, 0, DOCK_N - 1);
   if (i < DOCK_N) {
     appFromHome = true;
+    fxZoom(DOCK_SW / 2 + i * DOCK_SW - 18, DOCK_Y + 2, 36, 44);
     appOpen(appTable()[DOCK[i]], true);
   } else {
-    launcherShow();
+    launcherEnter(1);
   }
 }
 
 // ============================================================================
-// Başlatıcı: 4×3 ızgara, sayfalar (kaydır ya da başlıktaki oklar)
+// Başlatıcı: 4×3 ızgara, sayfalar (kaydır: parmağı izler), üstte kategoriler. Sık kullanılanlar başta;
+// uzun bas: sık kullanılan yap, sola / sağa taşı (Lua uygulamalarında bilgi ve kaldır da). Sıra ve sık
+// kullanılanlar uygulama adlarıyla saklanır (cfg.lnOrder, cfg.lnFav; Görünüm → Başlatıcı sırasını sıfırla).
 // ============================================================================
-static int lnPage = 0;
-static const int LN_COLS = 4, LN_ROWS = 3, LN_PER = LN_COLS * LN_ROWS, LN_CW = 80, LN_CH = 69;
+static int lnPage = 0, lnTab = 0;
+#ifndef DX_MUSIC
+static const int LN_TABS = 5, LN_TAB_H = 22;
+#else
+static const int LN_TABS = 0, LN_TAB_H = 0;  // müzik oturumunda uygulama az: kategori yok
+#endif
+static const char* const LN_TAB_NAMES[] = {"Tümü", "Çalışma", "Ağ", "Eğlence", "Sistem"};
+static const int LN_COLS = 4, LN_ROWS = 3, LN_PER = LN_COLS * LN_ROWS, LN_CW = 80, LN_Y0 = HDR_H + LN_TAB_H,
+                 LN_CH = (SCR_H - LN_Y0) / LN_ROWS;
 
 #ifndef DX_MUSIC
-static int lnAppN() { return AID_PLAYER; }  // tablonun sırası; AID_PLAYER Araçlar'da Müzik ekranının eşi
+static int lnAppN() { return AID_SESSION; }  // tablonun sırası; Oturum ve sonrası başlatıcıda yok (Oturum sistem menüsünde)
 static const App* lnApp(int i) { return appTable()[i]; }
 #else
 // Müzik oturumunun başlatıcısı: yalnızca bu oturumda çalışanlar (yerlerine "Araçlar" konanlar bir kez)
-static const uint8_t LN_IDS[] = {AID_PLAYER, AID_FOCUS, AID_STYLO,    AID_YKS,     AID_GAMES,
-                                 AID_NOTES,  AID_TODO,  AID_CLOCK,    AID_SETTINGS, AID_SESSION};
+static const uint8_t LN_IDS[] = {AID_PLAYER, AID_FOCUS, AID_STYLO,    AID_YKS,  AID_GAMES,  AID_NOTES,
+                                 AID_TODO,   AID_CLOCK, AID_SETTINGS, AID_LOOK, AID_SESSION};
 static int lnAppN() { return sizeof LN_IDS; }
 static const App* lnApp(int i) { return appTable()[LN_IDS[i]]; }
 #endif
 static int lnCount() { return lnAppN() + luaAppCount(); }
-static int lnPages() { return std::max(1, (lnCount() + LN_PER - 1) / LN_PER); }
+
+static String lnKey(int i) { return i < lnAppN() ? String(lnApp(i)->label) : luaAppLabel(i - lnAppN()); }
+static uint8_t lnIcon(int i) { return i < lnAppN() ? lnApp(i)->icon : luaAppIcon(i - lnAppN()); }
+
+// Kategori: 1 çalışma, 2 ağ, 3 eğlence, 4 sistem (Lua uygulamaları yalnızca "Tümü"nde)
+static uint8_t lnCat(int i) {
+  if (i >= lnAppN()) return 0;
+  const App* a = lnApp(i);
+  const App* const* t = appTable();
+  auto is = [&](std::initializer_list<uint8_t> ids) {
+    for (uint8_t id : ids)
+      if (id < appTableCount() && t[id] == a) return true;
+    return false;
+  };
+  if (is({AID_YKS, AID_NOTES, AID_TODO, AID_CARDS, AID_READER, AID_CALC, AID_CLOCK, AID_FOCUS})) return 1;
+  if (is({AID_NETWORK, AID_TRANSFER, AID_WEATHER, AID_STORE, AID_MARKET, AID_SENTRY, AID_RADAR})) return 2;
+  if (is({AID_GAMES, AID_DRAW, AID_PHOTOS, AID_PLAYER, AID_STYLO, AID_LIGHT})) return 3;
+  return 4;
+}
+
+static bool lnIsFav(const String& k) { return ("|" + cfg.lnFav + "|").indexOf("|" + k + "|") >= 0; }
+static std::vector<String> lnSplit(const String& s) {
+  std::vector<String> v;
+  int a = 0;
+  while (a < (int)s.length()) {
+    int b = s.indexOf('|', a);
+    if (b < 0) b = s.length();
+    if (b > a) v.push_back(s.substring(a, b));
+    a = b + 1;
+  }
+  return v;
+}
+static String lnJoin(const std::vector<String>& v) {
+  String s;
+  for (auto& k : v) s += (s.length() ? "|" : "") + k;
+  return s;
+}
+
+// Bütün uygulamalar sırayla (kayıtlı sıra, sonra tablodaki), sık kullanılanlar ayrı sıralanmaz
+static std::vector<int> lnOrdered() {
+  int n = lnCount();
+  auto ord = lnSplit(cfg.lnOrder);
+  std::vector<std::pair<int, int>> r;
+  for (int i = 0; i < n; i++) {
+    String k = lnKey(i);
+    int rank = 1000 + i;
+    for (size_t j = 0; j < ord.size(); j++)
+      if (ord[j] == k) {
+        rank = j;
+        break;
+      }
+    r.push_back({rank, i});
+  }
+  std::stable_sort(r.begin(), r.end());
+  std::vector<int> v;
+  for (auto& p : r) v.push_back(p.second);
+  return v;
+}
+
+// Görünen liste: seçili kategori, sık kullanılanlar başta
+static std::vector<int> lnView;
+static void lnBuild() {
+  auto all = lnOrdered();
+  lnView.clear();
+  for (int pass = 0; pass < 2; pass++)
+    for (int i : all) {
+      if (lnTab && lnCat(i) != lnTab) continue;
+      if (lnIsFav(lnKey(i)) == (pass == 0)) lnView.push_back(i);
+    }
+}
+static int lnPages() { return std::max(1, ((int)lnView.size() + LN_PER - 1) / LN_PER); }
 
 static void lnDrawCell(int k, bool pressed = false) {
   int idx = lnPage * LN_PER + k;
-  int cx = (k % LN_COLS) * LN_CW, cy = HDR_H + (k / LN_COLS) * LN_CH;
+  int cx = (k % LN_COLS) * LN_CW, cy = LN_Y0 + (k / LN_COLS) * LN_CH;
+  if (!fxVisible(cx, LN_CW)) return;  // kayarak geçişte yalnızca çizilen şerit
   uint16_t bg = pressed ? C_PRESS : C_BG;
   tft.fillRect(cx + 2, cy + 2, LN_CW - 4, LN_CH - 4, bg);
-  if (idx >= lnCount()) return;
-  uint8_t icon;
-  String label;
-  if (idx < lnAppN()) {
-    icon = lnApp(idx)->icon;
-    label = lnApp(idx)->label;
-  } else {
-    icon = luaAppIcon(idx - lnAppN());
-    label = luaAppLabel(idx - lnAppN());
-  }
-  panel(cx + 22, cy + 6, 36, 36, pressed ? C_ACCBG : C_SURF, pressed ? C_ACC : C_LINE);
-  drawIcon(icon, cx + 28, cy + 12, 24, C_TEXT, pressed ? C_ACCBG : C_SURF);
-  text(fit(label, F_XS, LN_CW - 6), cx + LN_CW / 2, cy + 54, F_XS, C_TEXT2, bg, MC_DATUM);
+  if (idx >= (int)lnView.size()) return;
+  int i = lnView[idx];
+  uint8_t icon = lnIcon(i);
+  String label = lnKey(i);
+  int py = cy + (LN_CH - 62) / 2 + 3;
+  uint16_t pb = pressed ? C_ACCBG : C_SURF;
+  panel(cx + 22, py, 36, 36, pb, pressed ? C_ACC : C_LINE);
+  drawIcon(icon, cx + 28, py + 6, 24, cfg.iconColor ? iconTint(icon) : C_TEXT, pb);
+  if (lnIsFav(label)) tft.fillCircle(cx + 57, py + 1, 3, C_ACC);  // sık kullanılan
+  text(fit(label, F_XS, LN_CW - 6), cx + LN_CW / 2, py + 47, F_XS, C_TEXT2, bg, MC_DATUM);
+  btnReg(cx + 2, cy + 2, LN_CW - 4, LN_CH - 4, bg, bg);  // basılınca kenar vurgu rengi
 }
 
 static void lnDrawHeaderPager() {
@@ -227,70 +327,255 @@ static void lnDrawHeaderPager() {
   for (int i = 0; i < n; i++) tft.fillRect(258 - (n - 1 - i) * 12, 12, 6, 6, i == lnPage ? C_ACC : C_TEXT3);
 }
 
+static void lnDrawTabs() {
+  if (!LN_TABS) return;
+  fillBg(0, HDR_H, SCR_W, LN_TAB_H);
+  int w = SCR_W / std::max(1, LN_TABS);
+  for (int t = 0; t < LN_TABS; t++) {
+    bool on = t == lnTab;
+    text(LN_TAB_NAMES[t], t * w + w / 2, HDR_H + LN_TAB_H / 2 - 1, F_XS, on ? C_ACC : C_TEXT3, C_BG, MC_DATUM);
+    if (on) tft.fillRect(t * w + 14, HDR_H + LN_TAB_H - 3, w - 28, 2, C_ACC);
+  }
+  hline(0, HDR_H + LN_TAB_H - 1, SCR_W);
+}
+
 static void launcherDraw(bool full) {
+  lnBuild();
+  lnPage = constrain(lnPage, 0, lnPages() - 1);
   if (full) {
     header("Uygulamalar");
     lnDrawHeaderPager();
+    lnDrawTabs();
   }
-  fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+  fillBg(0, LN_Y0, SCR_W, SCR_H - LN_Y0);
   for (int k = 0; k < LN_PER; k++) lnDrawCell(k);
+  if (lnView.empty()) text("Bu kategoride uygulama yok", SCR_W / 2, LN_Y0 + 80, F_SM, C_TEXT3, C_BG, MC_DATUM);
 }
 
-static void launcherShow() {
+// Kayarak geçişlerin çizicileri (os/fx.h)
+static int lnPaintPage = 0;
+static void fxpLauncher() { launcherDraw(true); }
+static void fxpLnPage() {
+  int p = lnPage;
+  lnPage = lnPaintPage;
+  launcherDraw(true);
+  lnPage = p;
+}
+static void fxpHome() {
+  tilePlaceholder = true;  // resim kutucuğu kaydırma bitince çizilir
+  homeDraw(true);
+  tilePlaceholder = false;
+}
+
+static void launcherState() {
   if (curApp && curApp->close) curApp->close();
   closeStack();
+  saverStop();
+  tileStop();
   luaScanned = false;  // SD'ye yeni .lua eklenmiş olabilir
   shScreen = SH_LAUNCHER;
   curApp = nullptr;
+  btnClear();
+}
+// dir: 0 hemen, 1 sağdan kayarak (ana ekrandan), -1 soldan (uygulamadan dönüş)
+static void launcherEnter(int dir) {
+  launcherState();
+  lnBuild();
   lnPage = constrain(lnPage, 0, lnPages() - 1);
-  launcherDraw(true);
+  if (dir) fxSlide(dir, fxpLauncher);
+  else launcherDraw(true);
+}
+static void launcherShow() { launcherEnter(0); }
+
+static void lnGoPage(int p) {
+  if (p == lnPage || p < 0 || p >= lnPages()) return;
+  int dir = p > lnPage ? 1 : -1;
+  lnPage = p;
+  btnClear();
+  fxSlide(dir, fxpLauncher);
 }
 
 static void launcherTap(int x, int y) {
   if (y < HDR_H) {
-    if (x < 40) homeShow();
-    else if (x >= 200 && x < 272 && lnPages() > 1) {
-      lnPage = (lnPage + 1) % lnPages();
-      lnDrawHeaderPager();
-      launcherDraw(false);
+    if (x < 40) homeEnter(-1);
+    else if (x >= 200 && x < 272 && lnPages() > 1) lnGoPage((lnPage + 1) % lnPages());
+    return;
+  }
+  if (y < LN_Y0) {  // kategori
+    int t = constrain(x / (SCR_W / std::max(1, LN_TABS)), 0, LN_TABS - 1);
+    if (t != lnTab) {
+      lnTab = t;
+      lnPage = 0;
+      launcherDraw(true);
     }
     return;
   }
-  int k = constrain(x / LN_CW, 0, LN_COLS - 1) + constrain((y - HDR_H) / LN_CH, 0, LN_ROWS - 1) * LN_COLS;
+  int k = constrain(x / LN_CW, 0, LN_COLS - 1) + constrain((y - LN_Y0) / LN_CH, 0, LN_ROWS - 1) * LN_COLS;
   int idx = lnPage * LN_PER + k;
-  if (idx >= lnCount()) return;
+  if (idx >= (int)lnView.size()) return;
+  int i = lnView[idx];
   lnDrawCell(k, true);
-  if (idx < lnAppN()) appOpen(lnApp(idx));
-  else luaAppOpen(idx - lnAppN());
+  fxZoom((k % LN_COLS) * LN_CW + 22, LN_Y0 + (k / LN_COLS) * LN_CH + 4, 36, 36);
+  if (i < lnAppN()) appOpen(lnApp(i));
+  else luaAppOpen(i - lnAppN());
 }
 
-// Lua uygulamasına uzun basış: aç, bilgi ve günlük (Terminal'de), kaldır
+// Sırada bir yana taşır (aynı kümede: sık kullanılanlar ya da ötekiler)
+static void lnMove(int i, int step) {
+  int at = -1;
+  for (size_t j = 0; j < lnView.size(); j++)
+    if (lnView[j] == i) at = j;
+  int to = at + step;
+  if (at < 0 || to < 0 || to >= (int)lnView.size() || lnIsFav(lnKey(lnView[to])) != lnIsFav(lnKey(i))) return;
+  int other = lnView[to];
+  auto all = lnOrdered();
+  std::vector<String> keys;
+  for (int a : all) keys.push_back(lnKey(a));
+  int pa = -1, pb = -1;
+  for (size_t j = 0; j < all.size(); j++) {
+    if (all[j] == i) pa = j;
+    if (all[j] == other) pb = j;
+  }
+  if (pa < 0 || pb < 0) return;
+  std::swap(keys[pa], keys[pb]);
+  cfg.lnOrder = lnJoin(keys);
+  saveConfig();
+  if (to / LN_PER != lnPage) lnPage = to / LN_PER;
+}
+static void lnToggleFav(const String& k) {
+  auto v = lnSplit(cfg.lnFav);
+  bool had = false;
+  for (size_t j = 0; j < v.size(); j++)
+    if (v[j] == k) {
+      v.erase(v.begin() + j);
+      had = true;
+      break;
+    }
+  if (!had) v.push_back(k);
+  cfg.lnFav = lnJoin(v);
+  saveConfig();
+  toast(had ? k + " sık kullanılanlardan çıktı" : k + " sık kullanılanlarda (başta)");
+}
+
+// Uzun basış: sık kullanılan, taşı; Lua uygulamasında bilgi ve günlük (Terminal'de), kaldır
 static bool launcherHold(int x, int y) {
-  if (y < HDR_H) return false;
-  int k = constrain(x / LN_CW, 0, LN_COLS - 1) + constrain((y - HDR_H) / LN_CH, 0, LN_ROWS - 1) * LN_COLS;
-  int i = lnPage * LN_PER + k - lnAppN();
-  if (i < 0 || i >= luaAppCount()) return false;
-  String name = luaAppLabel(i);
-  menu(name, {"Aç", "Bilgi ve günlük", "Kaldır"}, [i, name](int c) {
-    if (c == 0) luaAppOpen(i);
-    else if (c == 1) {
+  if (y < LN_Y0) return false;
+  int k = constrain(x / LN_CW, 0, LN_COLS - 1) + constrain((y - LN_Y0) / LN_CH, 0, LN_ROWS - 1) * LN_COLS;
+  int idx = lnPage * LN_PER + k;
+  if (idx >= (int)lnView.size()) return false;
+  int i = lnView[idx];
+  String name = lnKey(i);
+  bool lua = i >= lnAppN();
+  std::vector<String> opts = {lnIsFav(name) ? "Sık kullanılanlardan çıkar" : "Sık kullanılanlara ekle", "Sola taşı", "Sağa taşı"};
+  if (lua) {
+    opts.push_back("Bilgi ve günlük");
+    opts.push_back("Kaldır");
+  }
+  menu(name, opts, [i, name, lua](int c) {
+    if (c == 0) lnToggleFav(name);
+    else if (c == 1 || c == 2) {
+      lnMove(i, c == 1 ? -1 : 1);
+      launcherDraw(true);
+    } else if (lua && c == 3) {
       appOpen(&APP_TERMINAL);
       tlRun("lua info \"" + name + "\"");
-    } else if (c == 2) luaRemoveAsk(i);
+    } else if (lua && c == 4) {
+      luaRemoveAsk(i - lnAppN());
+    }
+    if (c == 0 && shScreen == SH_LAUNCHER) launcherDraw(true);
   });
   return true;
 }
 
 static void launcherSwipe(int dir) {
   int n = lnPages();
-  if (dir == SW_LEFT && lnPage < n - 1) lnPage++;
-  else if (dir == SW_RIGHT && lnPage > 0) lnPage--;
-  else if (dir == SW_RIGHT) {
-    homeShow();
-    return;
-  } else return;
-  lnDrawHeaderPager();
-  launcherDraw(false);
+  if (dir == SW_LEFT && lnPage < n - 1) lnGoPage(lnPage + 1);
+  else if (dir == SW_RIGHT && lnPage > 0) lnGoPage(lnPage - 1);
+  else if (dir == SW_RIGHT) homeEnter(-1);
+  else if (LN_TABS && (dir == SW_UP || dir == SW_DOWN)) {  // yukarı / aşağı: kategori değiştir
+    lnTab = (lnTab + (dir == SW_UP ? 1 : LN_TABS - 1)) % std::max(1, LN_TABS);
+    lnPage = 0;
+    launcherDraw(true);
+  }
+}
+
+// --- Parmağı izleyen sayfa geçişi (başlatıcı) ---
+struct LnDrag {
+  bool on = false, tried = false;
+  int dir = 0, drawn = 0, target = 0;  // target: sayfa, -1: ana ekran
+};
+static LnDrag lnDrag;
+static void lnDragPaint(bool target, int a, int b) {  // [a, b): bellekteki sütunlar
+  if (b <= a) return;
+  if (!target) fxPaint(fxpLauncher, a, b);
+  else if (lnDrag.target < 0) fxPaint(fxpHome, a, b);
+  else {
+    lnPaintPage = lnDrag.target;
+    fxPaint(fxpLnPage, a, b);
+  }
+}
+// drawn sütun yeni ekranı göstersin (16'nın katı); eksilirse eski ekran geri çizilir
+static void lnDragTo(int want) {
+  want = constrain(want / 16 * 16, 0, SCR_W);
+  int d = lnDrag.drawn, dir = lnDrag.dir;
+  if (want == d) return;
+  bool tgt = want > d;
+  int lo = std::min(want, d), hi = std::max(want, d);
+  if (dir > 0) lnDragPaint(tgt, lo, hi);
+  else lnDragPaint(tgt, SCR_W - hi, SCR_W - lo);
+  lnDrag.drawn = want;
+  fxShow(dir, want);
+}
+// Sürüklerken (kabuk dokunma döngüsünden); true: sürükleme bunun
+static bool lnDragMove(int dx, int dy) {
+  if (!lnDrag.on) {
+    if (lnDrag.tried || !cfg.fx || abs(dx) < 16 || abs(dx) < abs(dy) * 3 / 2) return false;
+    lnDrag.tried = true;
+    int dir = dx < 0 ? 1 : -1;
+    int target;
+    if (dir > 0) {
+      if (lnPage >= lnPages() - 1) return false;
+      target = lnPage + 1;
+    } else {
+      target = lnPage > 0 ? lnPage - 1 : -1;
+    }
+    lnDrag.on = true;
+    lnDrag.dir = dir;
+    lnDrag.target = target;
+    lnDrag.drawn = 0;
+    fxPressUp();
+  }
+  lnDragTo(dx * -lnDrag.dir > 0 ? abs(dx) : 0);
+  return true;
+}
+// Bırakınca: yarıdan çoksa ya da 70 pikselden uzunsa geçer, değilse geri döner
+static void lnDragEnd(int dx) {
+  LnDrag d = lnDrag;
+  lnDrag = LnDrag();
+  if (!d.on) return;
+  int moved = dx * -d.dir;
+  if (moved > 70 || d.drawn >= SCR_W / 2) {
+    lnDrag = d;
+    void (*paint)() = d.target < 0 ? fxpHome : fxpLnPage;
+    lnPaintPage = d.target;
+    fxSlide(d.dir, paint, d.drawn);
+    lnDrag = LnDrag();
+    if (d.target < 0) {
+      homeState();
+      if (cfg.tile == 4) tileImage();  // resim kutucuğu kaydırırken çizilmedi
+    } else {
+      lnPage = d.target;  // ekran zaten çizili
+      btnClear();
+    }
+  } else {
+    lnDrag = d;
+    for (int w = d.drawn; w > 0;) {
+      w = std::max(0, w - 32);
+      lnDragTo(w);
+    }
+    lnDrag = LnDrag();
+    fxScroll(0);
+  }
 }
 
 // ============================================================================
@@ -302,13 +587,25 @@ static void closeStack() {
   appStack.clear();
 }
 
-static void homeShow() {
+static void homeState() {
   if (curApp && curApp->close) curApp->close();
   closeStack();
   curApp = nullptr;
   shScreen = SH_HOME;
-  homeDraw(true);
+  btnClear();
 }
+// dir: 0 hemen, -1 soldan kayarak (başlatıcıdan, uygulamadan dönüş)
+static void homeEnter(int dir) {
+  saverStop();
+  homeState();
+  if (dir && cfg.fx) {
+    fxSlide(dir, fxpHome);
+    if (cfg.tile == 4) tileImage();
+  } else {
+    homeDraw(true);
+  }
+}
+static void homeShow() { homeEnter(0); }
 
 static void appOpen(const App* a, bool fromHome) {
   if (focusOn && a == &APP_GAMES) {  // odak modu (apps/yks.h)
@@ -316,6 +613,9 @@ static void appOpen(const App* a, bool fromHome) {
     return;
   }
   deskNoteOpen(a);
+  saverStop();
+  tileStop();
+  btnClear();
   if (curApp && curApp != a && curApp->close) curApp->close();
   closeStack();
   appFromHome = fromHome || shScreen == SH_HOME;
@@ -338,12 +638,14 @@ static void appOpenChild(const App* a) {
   appStack.push_back(curApp);
   curApp = a;
   toastUntil = 0;
+  btnClear();
   if (a->open) a->open();
   if (curApp == a && shScreen == SH_APP) a->draw(true);
 }
 
 static void appExit() {
   if (curApp && curApp->close) curApp->close();
+  btnClear();
   if (!appStack.empty()) {
     curApp = appStack.back();
     appStack.pop_back();
@@ -351,8 +653,8 @@ static void appExit() {
     return;
   }
   curApp = nullptr;
-  if (appFromHome) homeShow();
-  else launcherShow();
+  if (appFromHome) homeEnter(-1);
+  else launcherEnter(-1);
 }
 
 static void appBack() {
@@ -372,6 +674,11 @@ static void shellRedraw(bool full) {
     if (full) kbmDraw();
     return;
   }
+  if (saverOn) {
+    if (full) saverDraw();
+    return;
+  }
+  if (full) btnClear();
   switch (shScreen) {
     case SH_HOME: homeDraw(full); break;
     case SH_LAUNCHER: launcherDraw(full); break;
@@ -426,8 +733,9 @@ static void gestureUp() {
     return;
   }
   if (ov.kind || dir < 0) return;
-  if (dir == SW_DOWN && gs.sy < HDR_H) {  // üst kenardan aşağı: sistem menüsü
-    sysMenuOpen();
+  if (dir == SW_DOWN && gs.sy < HDR_H) {  // üst kenardan aşağı: solda bildirimler, sağda sistem menüsü
+    if (gs.sx < 100) noticeOpen();
+    else sysMenuOpen();
     return;
   }
   if (shScreen == SH_APP && dir == SW_RIGHT && gs.sx < 24) {  // soldan kaydırma: geri
@@ -496,14 +804,25 @@ static void shellTouch(bool t, int x, int y) {
     gs.sx = gs.lx = x;
     gs.sy = gs.ly = y;
     gs.at = gs.lastSeen = ms;
+    lnDrag = LnDrag();
     gs.swallow = sysWake();
     if (gs.swallow) return;
+    if (saverOn) {  // bekleme ekranı: dokunuş yalnızca ana ekranı geri getirir
+      saverStop();
+      homeDraw(true);
+      gs.swallow = true;
+      return;
+    }
     if (kbm.active) {
       gs.kb = true;
       kbmTouch(TE_DOWN, x, y);
       return;
     }
     if (!ov.kind && shScreen == SH_APP && curApp && curApp->raw && (curApp->full || !(y < HDR_H && x < 36))) gs.raw = curApp->raw(TE_DOWN, x, y);
+    if (!gs.raw && !(shScreen == SH_APP && curApp && curApp->full)) {  // dokunma geri bildirimi (os/fx.h)
+      fxLedTap();
+      fxPressDown(x, y);
+    }
     return;
   }
   if (!gs.down) return;
@@ -516,12 +835,21 @@ static void shellTouch(bool t, int x, int y) {
       gs.ly = ny;
       if (gs.kb) kbmTouch(TE_MOVE, nx, ny);
       else if (gs.raw && curApp && curApp->raw) curApp->raw(TE_MOVE, nx, ny);
+      else {
+        if (abs(nx - gs.sx) > 14 || abs(ny - gs.sy) > 14) fxPressUp();
+        if (shScreen == SH_LAUNCHER && !ov.kind && !gs.held && lnDragMove(nx - gs.sx, ny - gs.sy)) gs.held = true;
+      }
     }
     if (!gs.kb && !gs.raw && !gs.holdTried && !ov.kind && ms - gs.at > LONG_PRESS_MS && abs(gs.lx - gs.sx) < 14 &&
         abs(gs.ly - gs.sy) < 14) {
       gs.holdTried = true;  // uzun basış kullanılırsa bırakınca ayrıca dokunuş sayılmaz
       if (shScreen == SH_APP && curApp && curApp->hold && (curApp->full || !(gs.sy < HDR_H && gs.sx < 36))) gs.held = curApp->hold(gs.sx, gs.sy);
       else if (shScreen == SH_LAUNCHER) gs.held = launcherHold(gs.sx, gs.sy);
+      else if (shScreen == SH_HOME && gs.sy >= 100 && gs.sy < NOW_Y - 2) {  // kediye basılı tut: kimlik kartı
+        catCardOpen();
+        gs.held = true;
+      }
+      if (gs.held) fxPressUp();
     }
     return;
   }
@@ -534,6 +862,11 @@ static void shellTouch(bool t, int x, int y) {
   }
   if (gs.raw) {
     if (curApp && curApp->raw) curApp->raw(TE_UP, gs.lx, gs.ly);
+    return;
+  }
+  fxPressUp();
+  if (lnDrag.on) {
+    lnDragEnd(gs.lx - gs.sx);
     return;
   }
   gestureUp();
@@ -585,6 +918,20 @@ static void shellTick() {
     toast("Yazı tipleri ve dosyalar indi");
   }
   if (cfg.lockOn && !lockActive && !ringOn && ms - lastInteract > 300000UL) lockNow();  // 5 dk dokunulmadı
+  noticeTick();
+#ifndef DX_MUSIC
+  catTick(nbGet().armed);
+  if (lookPend && !ov.kind && !kbm.active) lookApplyPending();
+#endif
+  if (saverOn) {
+    if (ringOn || lockActive || ov.kind || kbm.active || shScreen != SH_HOME) {
+      saverStop();
+      if (!ringOn) shellRedraw(true);
+    } else {
+      saverTick();
+      return;
+    }
+  }
   if (ringOn) return;
   if (kbm.active) {
     kbmTick();
@@ -602,6 +949,25 @@ static void shellTick() {
   bool minuteChanged = minute != lastMinute;
   lastMinute = minute;
   if (shScreen == SH_HOME) {
+    if (cfg.saver && !lockActive && !toastUntil && ms - lastInteract > cfg.saverMin * 60000UL) {  // bekleme ekranı
+      saverStart();
+      return;
+    }
+    if (clLevelUp && !toastUntil) {
+      toast("Kedin " + String(clLevelUp) + ". seviyeye çıktı!");
+      clLevelUp = 0;
+      catPet((int)cat.x);
+    }
+    if (luaTileFresh) {
+      luaTileFresh = false;
+      if (cfg.tile == 5 && !toastUntil) homeDrawWeather(false);
+    }
+    tileTick();
+    static uint16_t lastUnread = 0xFFFF;
+    if (noticeUnread != lastUnread && !toastUntil) {
+      lastUnread = noticeUnread;
+      homeDrawStatus();
+    }
     if (minuteChanged && !toastUntil) {
       homeDrawStatus();
       homeDrawClock();
@@ -633,17 +999,17 @@ static void shellTick() {
 // Sistemin çağırdığı kancalar
 // ============================================================================
 static void uiToast(const String& msg) {
-  if (kbm.active || ringOn) return;
+  if (kbm.active || ringOn || saverOn) return;
   toast(msg);
 }
 static bool shellOverlayActive() { return ov.kind || kbm.active || ringOn || otaProgress >= 0; }
 static void uiTimerChanged() {
-  if (kbm.active || ov.kind) return;
+  if (kbm.active || ov.kind || saverOn) return;
   if (shScreen == SH_HOME) homeDrawNow();
   else if (shScreen == SH_APP && curApp == appTable()[AID_YKS]) curApp->draw(true);
 }
 static void uiDataChanged() {
-  if (kbm.active || ov.kind || toastUntil) return;
+  if (kbm.active || ov.kind || toastUntil || saverOn) return;
   if (shScreen == SH_HOME) homeDraw(false);
   else if (shScreen == SH_APP && curApp && !curApp->raw && curApp->draw) {
     if (curApp == appTable()[AID_YKS] || curApp == appTable()[AID_SETTINGS] || curApp == appTable()[AID_WEATHER]) curApp->draw(false);
@@ -651,3 +1017,5 @@ static void uiDataChanged() {
 }
 
 #include "desk.h"
+#include "look.h"  // Görünüm uygulaması
+#include "tour.h"  // ilk açılış turu, çökme ekranı

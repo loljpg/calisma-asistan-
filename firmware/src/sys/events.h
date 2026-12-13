@@ -151,6 +151,7 @@ static void finishTimer() {
     return;
   }
   enqueueEvent("session", swItemId, sec, swDers.length() ? swDers : String("Diğer"), swKonu, swDk);
+  catAddXp(std::min<uint32_t>(120, sec / 60), "çalışma");  // dakika başına 1 (oturumda en çok 120)
   resetTimer();
   publishTimer();
   uiTimerChanged();

@@ -37,10 +37,25 @@ static uint16_t mix565(uint16_t a, uint16_t b, float t) {  // t=0 a, t=1 b
   return (uint16_t)(((int)(ar + (br - ar) * t + .5f) << 11) | ((int)(ag + (bg - ag) * t + .5f) << 5) | (int)(ab + (bb - ab) * t + .5f));
 }
 
-static void themeApply() {
-  C_ACC = C_ACC0;
+// Temalar (Görünüm → Tema): vurgu rengi. Zemin ve yazı renkleri hepsinde aynı (Obsidian Silver).
+struct ThemeDef {
+  const char* name;
+  uint16_t acc;
+};
+static const ThemeDef THEMES[] = {
+    {"Obsidyen", C_ACC0},                     {"Kor", rgbn(0xE0, 0x7A, 0x3C)},   {"Zümrüt", rgbn(0x4C, 0xB0, 0x86)},
+    {"Ametist", rgbn(0x9C, 0x86, 0xD8)},      {"Buz", rgbn(0x7A, 0xC6, 0xE0)},   {"Altın", rgbn(0xD0, 0xAC, 0x58)},
+    {"Gül", rgbn(0xD8, 0x7A, 0x98)},          {"Gümüş", rgbn(0xB4, 0xBA, 0xC0)},
+};
+static const int THEME_N = sizeof THEMES / sizeof THEMES[0];
+
+static void themeApply(uint8_t t = 0) {
+  C_ACC = THEMES[t < THEME_N ? t : 0].acc;
   C_ACCBG = mix565(C_SURF, C_ACC, 0.20f);
 }
+
+// Uygulama simgelerinin rengi (Görünüm → Renkli simgeler): her simgeye kısık bir ton
+static uint16_t iconTint(uint8_t id);  // ui/icons.h
 
 // Ders renkleri (telefondaki uygulamayla aynı tonlar, gümüşe doğru kısılmış)
 static uint16_t dersCol(const String& d) {

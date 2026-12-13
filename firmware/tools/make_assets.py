@@ -8,7 +8,7 @@ Yalnızca Python'un kendi kitaplığını kullanır (CI'da ek kurulum yok).
 
 Kaynaklar: assets/fonts/*.vlw (tools/make_fonts.py), assets/logo/*.bin (tools/make_logo.py),
 assets/oui/oui.bin (tools/make_oui.py, Ağ Radarı'nın üretici tablosu), assets/chess/pieces.bin
-(tools/chess_pieces.py, satranç taşları), lua/ (örnek uygulamalar, rehber, gizli özellikler).
+(tools/chess_pieces.py, satranç taşları), assets/web/panel.html (web paneli), lua/ (örnek uygulamalar, rehber, gizli özellikler).
 
 Paket: "DXV1" | u32 sürüm (= CRC32, 8. bayttan sona) | u32 öğe sayısı |
        öğeler: ad[24] (NUL ile dolu) u32 başlangıç u32 uzunluk | veriler. Hepsi küçük uçlu.
@@ -92,6 +92,8 @@ def entries():
     ents.append(("oui", open(os.path.join(ROOT, "assets", "oui", "oui.bin"), "rb").read()))
     # Satranç taşları (tools/chess_pieces.py): 12 × (16 renk + 29×29 bayt), apps/games/chess.h okur
     ents.append(("satranc/tas", open(os.path.join(ROOT, "assets", "chess", "pieces.bin"), "rb").read()))
+    # Web paneli (sys/web.h → /gorunum): görünüm ayarları ve Wi-Fi ağları, tarayıcıdan
+    ents.append(("web/panel", open(os.path.join(ROOT, "assets", "web", "panel.html"), "rb").read()))
     for name, rel in LUA:
         ents.append((name, open(os.path.join(ROOT, "lua", rel), "rb").read()))
     # Mağaza (apps/store.h): lua/magaza/ içindeki bütün uygulamalar, ada göre sıralı

@@ -25,13 +25,28 @@ gün ve seri (alev), topuyla oynayan kedi, şimdiki ya da sıradaki oturum kart�
 YKS, Notlar, Ayarlar, Uygulamalar.
 
 Dokunma: dokun, **basılı tut** (bağlam menüsü), kaydır. Ekranın **sol kenarından sağa kaydırmak**
-ve başlıktaki sol ok her uygulamada geri gider.
+ve başlıktaki sol ok her uygulamada geri gider. Dokunulan düğme vurgu rengiyle çerçevelenir; Görünüm'de
+açılırsa LED de kısa yanar. Ekranlar arası kayarak geçilir (başlatıcıda sayfa parmağı izler).
+
+**Görünüm** (Uygulamalar → Görünüm ya da web panelinde `/gorunum`): 8 vurgu rengi (Obsidyen, Kor,
+Zümrüt, Ametist, Buz, Altın, Gül, Gümüş), saat yüzü (dijital, analog, yazıyla: "Saat üçü çeyrek
+geçiyor"), sağ üst kutucuk (Hava, Piyasa, Oda Nöbetçisi, Ağ Radarı, SD'den resim ya da GIF, bir Lua
+uygulamasının `sistem.kutucuk()` ile yazdığı), bekleme ekranı (büyük saat, analog, kayan yazı, resim/GIF;
+1-30 dk dokunulmazsa), renkli simgeler, geçiş efektleri, dokununca ışık. Ayar yedeğine girer.
+
+**Bildirimler:** üst kenarın solundan aşağı kaydır ya da durum çubuğundaki zile dokun. Nöbetçi, Radar,
+alarm, yeni sürüm, kedinin seviyesi ve Lua'nın `sistem.bildir()`'i buraya düşer; son 40'ı
+`/daxen/sys/bildirim.txt`'de kalır.
+
+**Kedi:** çalıştıkça (YKS kronometresi, dakikada 1 XP), Nöbetçi kuruluyken (saatte 5), Gölge Kılıcı'nda
+ve sevildikçe (günde ilk 5 dokunuş) büyür; seviye atlayınca sevinir. Basılı tut: kimlik kartı (seviye,
+ruh hali, yaş, ad değiştirme).
 
 **Güvenlik:** Ayarlar → Güvenlik'te PIN, ekran kilidi, geliştirici seviyesi (Terminal'in
 yönetim komutları, 10 dk) ve ayar yedeği. Bulut girişi Google'ın kökleriyle doğrulanır, şifre
 saklanmaz. Ayrıntılar ve sınırlar: [docs/guvenlik.md](../docs/guvenlik.md).
 
-**Sistem menüsü:** her ekranda üst kenardan aşağı kaydır ya da ana ekranın durum çubuğuna dokun.
+**Sistem menüsü:** her ekranda üst kenarın ortasından ya da sağından aşağı kaydır ya da ana ekranın durum çubuğuna dokun.
 Saat ve boş bellek; Wi-Fi, oturum, SD kart ve bulut kutucukları (dokununca ilgili ayar sayfası ya da
 öteki oturumun ekranı); parlaklık; son kullanılan dört uygulama (hızlı geçiş) ve arka planda süren işler;
 kronometre (dokununca YKS) ve yanında ekran görüntüsü (`/daxen/foto/ekran-*.bmp`); Terminal, Görevler
@@ -45,6 +60,7 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **YKS** | Plan (dokun: tamamlandı, basılı tut: başlat / ertele), Sayaç (Pomodoro ve odak modu dahil, telefondaki sayaçla ortak), Soru (günlük çözülen soru, derse göre, hedef, son 14 gün), Özet (Çalışma serisi → son 12 haftanın ısı haritası; Denemeler → TYT, AYT SAY/EA/SÖZ ve YDT deneme netleri: testlere göre doğru/yanlış, son 10 denemenin gidişi, ortalamaya göre fark; SD'de `/daxen/yks/denemeler.txt`, Mağaza'daki Deneme uygulamasının kayıtları bir kez aktarılır) |
 | **Notlar** | Klavyeyle metin notu ve parmakla el yazısı notu (`/daxen/notlar`) |
 | **Dosyalar** | SD kart: aç, yeniden adlandır, kopyala, kes, yapıştır, sil, klasör oluştur |
+| **Görünüm** | Tema, saat yüzü, kutucuk, resim seçici (`.jpg`, `.bmp`, `.gif`), bekleme ekranı, başlatıcı sırasını sıfırlama, web paneli adresi, tanıtım turu, kedinin kimlik kartı |
 | **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı, hoparlör), Bulut hesabı, Depolama, Güncelleme, Sistem |
 | **Müzik** | Araçlar'da müzik oturumuna geçiş ekranı; müzik oturumunda SD'den Bluetooth kulaklığa çalar ([docs/oturumlar.md](../docs/oturumlar.md)) |
 | **Odak** | Müzik oturumunda: kulaklıktan beyaz/pembe/kahverengi gürültü, yağmur, dalga; 25/50/90 dk sonra azalarak durur |
@@ -61,13 +77,17 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Kartlar** | Aralıklı tekrarlı bilgi kartları: TYT matematik, geometri, fizik, kimya, edebiyat; kendi destelerin `/daxen/kartlar/*.txt` (`ön|arka` satırları) |
 | **Işık ölçer** | Ortam ışığı ve 1 dakikalık grafik |
 | **Mağaza** | Yazılımla gelen isteğe bağlı Lua uygulamaları (Deneme: net hesabı ve gelişim grafiği; Nefes: yönlendirmeli nefes; Mayın Tarlası; Pong). Varlık paketinde durur, flash'ta yer tutmaz; Kur / Güncelle, basılı tut: kaldır |
-| **Aktarım** | Tarayıcıdan SD karta dosya yükleme ve indirme (aynı Wi-Fi ağında, ekrandaki adresi aç ve ekrandaki 6 haneli kodla gir); sayfada ilerleme çubuğu, yükleme sürerken saat donmaz. Tarayıcıda metin dosyalarını düzenleme (`.txt`, `.md`, `.lua`, `.csv`, `.json`, `.ini`; 64 KB'a kadar, sistem klasörleri hariç), yeni metin dosyası, Yapılacaklar listesi (ekle, işaretle, sil) |
+| **Aktarım** | Tarayıcıdan SD karta dosya yükleme ve indirme (aynı Wi-Fi ağında, ekrandaki adresi aç ve ekrandaki 6 haneli kodla gir); sayfada ilerleme çubuğu, yükleme sürerken saat donmaz. Görünüm ve Wi-Fi paneli (`/gorunum`: tema, saat yüzü, kutucuk, bekleme ekranı, başlatıcı sırası, kayıtlı ağları ekle/sil); tarayıcıda metin dosyalarını düzenleme (`.txt`, `.md`, `.lua`, `.csv`, `.json`, `.ini`; 64 KB'a kadar, sistem klasörleri hariç), yeni metin dosyası, Yapılacaklar listesi (ekle, işaretle, sil) |
 | **Sistem** | Sürüm, çip, saat ve kaynağı (dokun: elle ayarla), pilli saat (DS3231), çalışma süresi, son açılış sebebi ve açılış süresi (önceki çökme kaydı varsa belirtilir), bellek (boş, en az, en büyük blok), Wi-Fi adresi ve sinyali |
 | **Görevler** | Çekirdeğin süreçleri: servisler ve görevler, işlemci payı, yığın, bellek; görevleri sonlandırma. Wi-Fi ve TCP/IP sistem görevleri de görünür (yığın ve durum; işlemci payı ölçülemez, "—") |
 | **Ağ** | Bağlı Wi-Fi'nin ayrıntıları (sinyal, BSSID, kanal, adres, ağ geçidi, DNS) ve bağlantı testi (ağ geçidi, DNS, internet); çevredeki erişim noktalarının taranması (her BSSID ayrı, kanal, güvenlik) |
 | **Ağ Radarı** | Aynı Wi-Fi'deki cihazlar radar ekranında: ad (mDNS, NetBIOS, SSDP), üretici (MAC tablosu SD'de), tür, IP, ping süresi; cihaza ad verme, ping. İsteğe bağlı: 10 dakikada bir arka planda tarar, yeni cihazda LED ve bildirim. Ayrıntılar: [docs/radar.md](../docs/radar.md) |
 | **Oda Nöbetçisi** | Kamerasız hareket algılama (deneysel): Wi-Fi CSI ve ışık sensörüyle odayı izler; nöbet kuruluyken hareket ve ışık değişimlerini zamanıyla yazar, LED kırmızı yanar, dönüşte "Sen yokken…" özeti. Ayrıntılar: [docs/nobetci.md](../docs/nobetci.md) |
 | **Terminal** | Kendi komut yorumlayıcısı (Linux değil): `help`, `sysinfo`, `memory`, `tasks`, `logs`, `storage`, `apps`, `app launch`, `wifi status/ip/saved/scan/ping/dns/tcp/traceroute/test`, `stop`, `lua list/info/log/remove/stop`, `dev`, `backup`, `restore`, `logs clear`, `version`, `uptime`, `history`, `clear`, `reboot`. USB seri porttan da (115200) çalışır. Ayrıntılar: [docs/terminal.md](../docs/terminal.md) |
+
+**Başlatıcı:** üstte Tümü, Çalışma, Ağ, Eğlence, Sistem sekmeleri (yukarı/aşağı kaydırarak da geçilir).
+Simgeye basılı tut: sık kullanılanlara ekle (başa gelir, yeşil nokta), sola / sağa taşı. Sıra ve sık
+kullanılanlar web panelinden de düzenlenir.
 
 **Kendi uygulamaların:** SD karttaki `/daxen/uygulamalar/*.lua` dosyaları Uygulamalar ekranında
 görünür. Her biri ayrı bir süreç olarak çalışır; `-- arkaplan: evet` diyen uygulama çıkınca da sürer.
@@ -148,13 +168,18 @@ USB-C → USB-A OTG çevirici takıp normal kablo bağla. Powerbank'te de USB-A 
    BOOT ile atlanabilir; sonradan Ayarlar → Ekran → *Dokunmatiği ayarla*.
 2. **Wi-Fi:** kayıtlı ağ yoksa Ayarlar → Wi-Fi kendiliğinden açılır. Ağı seç, şifreyi ekrandaki
    klavyeyle yaz. Eski yazılımda kaydedilmiş ağ otomatik alınır.
-3. **Bulut hesabı:** Ayarlar → Bulut hesabı. Alanları ekran klavyesiyle doldurabilir ya da
+3. **Tanıtım turu:** ilk kurulumda bir kez (dokunmatik, Wi-Fi, şehir, vurgu rengi, ipuçları); sonradan
+   Görünüm → Tanıtım turu.
+4. **Bulut hesabı:** Ayarlar → Bulut hesabı. Alanları ekran klavyesiyle doldurabilir ya da
    *Tarayıcıdan gir*'e basıp telefonda ekrandaki adresi açabilirsin.
 
 **BOOT tuşu:** kısa bas → ekranı kapat / aç (yalnızca görüntü: kulaklık, müzik, odak sesi, sayaç ve
 alarm sürer; ekrana çift dokunmak da açar (tek dokunuş açmaz, istemeden uyanmasın), açan dokunuşlar hiçbir şeye
 basmaz; alarm çalınca kendiliğinden açılır),
 2 saniye → Ayarlar, 6 saniye → Wi-Fi ayarları. Ana ekrana sol üstteki ‹ ya da soldan kaydırarak dönülür.
+
+**Çökme ekranı:** kart bir hatayla yeniden başladıysa bir sonraki açılışta özet ve QR kod çıkar;
+telefonla okutup çıkan yazıyı geliştiriciye (Claude'a) gönder.
 
 **Açılışta BOOT** (logo ekranındaki 2 saniye): kısa bas → dokunmatik ayarı, 3 saniye basılı tut →
 **kurtarma kipi**. Art arda 3 çökmeden sonra kurtarma kipi kendiliğinden açılır. Seçenekler: normal

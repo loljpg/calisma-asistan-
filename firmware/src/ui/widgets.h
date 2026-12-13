@@ -19,9 +19,36 @@ static String clockStr() {
   return fmtHM(t.tm_hour, t.tm_min);
 }
 
+// Çizilen düğmelerin yerleri (basılınca kenarı vurgulanır: os/fx.h). Ekran baştan çizilince silinir.
+struct BtnRect {
+  int16_t x, y, w, h;
+  uint16_t border, fill;
+};
+static const int BTN_MAX = 24;
+static BtnRect btnRects[BTN_MAX];
+static int btnN = 0;
+static void btnClear() { btnN = 0; }
+static void btnReg(int x, int y, int w, int h, uint16_t border, uint16_t fill) {
+  for (int i = 0; i < btnN; i++)
+    if (btnRects[i].x == x && btnRects[i].y == y && btnRects[i].w == w && btnRects[i].h == h) {
+      btnRects[i].border = border, btnRects[i].fill = fill;
+      return;
+    }
+  if (btnN == BTN_MAX) memmove(btnRects, btnRects + 1, sizeof(BtnRect) * --btnN);
+  btnRects[btnN++] = {(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, border, fill};
+}
+static int btnFind(int x, int y) {
+  for (int i = btnN - 1; i >= 0; i--) {
+    const BtnRect& b = btnRects[i];
+    if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return i;
+  }
+  return -1;
+}
+
 // Başlık çubuğu: geri oku, başlık, sağda saat. Sağdaki eylem simgeleri headerAction ile eklenir.
 static int hdrActions = 0;
 static void header(const String& title, bool back = true, bool showClock = true) {
+  btnClear();
   fillBg(0, 0, SCR_W, HDR_H - 1);
   hline(0, HDR_H - 1, SCR_W);
   int tx = 12;
@@ -63,6 +90,7 @@ static void button(int x, int y, int w, int h, const String& label, BtnStyle st 
     default: break;
   }
   panel(x, y, w, h, fill, border);
+  if (st != B_DISABLED && st != B_GHOST) btnReg(x, y, w, h, border, fill);
   int iw = icon ? (h >= 34 ? 20 : 16) : 0;
   int lw = label.length() ? textW(label, h >= 34 ? F_MD : F_SM) : 0;
   Font f = h >= 34 ? F_MD : F_SM;
@@ -80,6 +108,7 @@ static void button(int x, int y, int w, int h, const String& label, BtnStyle st 
 static void iconButton(int x, int y, int s, uint8_t icon, BtnStyle st = B_NORMAL) {
   uint16_t fill = st == B_ON ? C_ACCBG : (st == B_DISABLED ? C_SURF2 : C_SURF);
   panel(x, y, s, s, fill, st == B_ON || st == B_PRIMARY ? C_ACC : C_LINE);
+  if (st != B_DISABLED) btnReg(x, y, s, s, st == B_ON || st == B_PRIMARY ? C_ACC : C_LINE, fill);
   int is = s >= 40 ? 24 : (s >= 30 ? 20 : 16);
   drawIcon(icon, x + (s - is) / 2, y + (s - is) / 2, is, st == B_DISABLED ? C_TEXT3 : (st == B_ON ? C_ACC : C_TEXT), fill);
 }

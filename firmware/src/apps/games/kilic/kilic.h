@@ -1259,7 +1259,10 @@ static void gkTick() {
                : g.phase == KP_OVER ? KO_OVER : KO_NONE;
         if (g.cinematic()) want = KO_NONE;  // şövalye girişi: sahne canlı, yazı şeritlerde
       }
-      if (g.phase == KP_OVER && ph0 != KP_OVER && g.newBest) klSaveBest(g.score);
+      if (g.phase == KP_OVER && ph0 != KP_OVER) {
+        if (g.newBest) klSaveBest(g.score);
+        catAddXp(std::min<int>(40, 5 + g.score / 200), "Gölge Kılıcı");  // kedi de savaştan pay alır
+      }
       if (want != KC->ov) {
         if (want == KO_NONE || KC->ov != KO_NONE) KG->full = true;  // yazı kalktı ya da değişti: sahne baştan
         KC->ov = want;

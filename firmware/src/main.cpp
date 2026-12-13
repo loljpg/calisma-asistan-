@@ -209,7 +209,7 @@ void setup() {
     storeMigrate(prefs);  // bir kerelik ayar geçişleri (core/migrate.h)
   }
   wifiKnownLoad();
-  themeApply();
+  themeApply(cfg.theme);
 
   tft.init();
   tft.setRotation(1);
@@ -325,10 +325,13 @@ void setup() {
                        " KB boş, en büyük blok " + String(ESP.getMaxAllocHeap() / 1024) + " KB");
   netGo = true;  // ağ görevi asıl döngüsüne geçer
   lastInteract = millis();
+  noticeBootCheck();  // yeni sürüm kurulduysa bildirim (os/notify.h)
   homeShow();
   if (cfg.lockOn && authHasPin()) lockActive = true;  // ekran kilidi: açılışta kilitli
   if (ssErr.length()) alertBox("Müzik oturumu açılamadı", ssErr + ". Araçlar oturumu açıldı.");
-  else if (!haveWifi && !wifiOff) settingsOpenPage(SP_WIFI);  // ilk kurulum: önce Wi-Fi
+  else if (diagLastCrash.length()) crashShow();  // önceki açılış çöktü: özet ve QR kod (os/tour.h)
+  else if (!cfg.tourDone) tourStart();            // ilk kurulum: tanıtım turu (Wi-Fi adımı içinde)
+  else if (!haveWifi && !wifiOff) settingsOpenPage(SP_WIFI);
 
   // Çekirdek: zamanlayıcı kesmesi ve servisler (kayıt sırası öncelik sırasıdır)
   kernelBegin();

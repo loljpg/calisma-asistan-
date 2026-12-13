@@ -141,6 +141,8 @@ static void sysLed(uint8_t, uint8_t, uint8_t) {}
 static uint8_t g_led[3];
 static int g_ledPulses = 0;
 static void sysLedPulse(uint8_t r, uint8_t g, uint8_t b, uint16_t) { g_led[0] = r, g_led[1] = g, g_led[2] = b, g_ledPulses++; }
+static bool sysLedBusy() { return false; }
+static void lookApplyPending() {}
 static bool g_ledQuiet = false;
 static void sysLedQuiet(bool on) { g_ledQuiet = on; }
 static int g_beeps = 0, g_tone = 0;  // hoparlör: istenen bip sayısı, çalan ses
@@ -424,6 +426,7 @@ static uint32_t agLastScan() { return g_rdLast; }
 static bool agNotify() { return g_rdNotify; }
 static void agSetNotify(bool on) { g_rdNotify = on; }
 static int agNewSeen() { return g_rdNew; }
+static int agDevCount() { return g_rd.size(); }
 static void agOpen(bool on) {
   if (on) g_rdNew = 0, hostOuiLoad();
 }

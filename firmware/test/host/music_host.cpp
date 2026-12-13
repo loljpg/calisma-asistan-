@@ -31,14 +31,14 @@ static void testLauncher() {
     CHECK(at[id] == &APP_SESSION);  // Wi-Fi'liler ve dinlerken gerekmeyenler: yerlerinde "Araçlar"
   for (uint8_t id : {AID_YKS, AID_GAMES, AID_NOTES, AID_TODO, AID_CLOCK, AID_SETTINGS, AID_STYLO, AID_FOCUS}) CHECK(at[id] && at[id] != &APP_SESSION);
   // Başlatıcı: her uygulama bir kez, "Araçlar" en sonda
-  CHECK(lnAppN() == 10 && lnApp(0) == &APP_PLAYER && lnApp(1) == &APP_FOCUS && lnApp(2) == &APP_STYLO && lnApp(lnAppN() - 1) == &APP_SESSION);
+  CHECK(lnAppN() == 11 && lnApp(0) == &APP_PLAYER && lnApp(1) == &APP_FOCUS && lnApp(2) == &APP_STYLO && lnApp(lnAppN() - 1) == &APP_SESSION);
   int sessions = 0;
   for (int i = 0; i < lnAppN(); i++) {
     CHECK(lnApp(i) != nullptr);
     if (lnApp(i) == &APP_SESSION) sessions++;
     for (int j = 0; j < i; j++) CHECK(lnApp(i) != lnApp(j));
   }
-  CHECK(sessions == 1 && lnCount() == 10 && lnPages() == 1);
+  CHECK(sessions == 1 && lnCount() == 11 && lnPages() == 1);
   homeShow();
   shot("m10-ana");
   launcherShow();

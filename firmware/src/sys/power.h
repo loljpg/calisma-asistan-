@@ -62,6 +62,7 @@ static void sysLedPulse(uint8_t r, uint8_t g, uint8_t b, uint16_t ms) {
   ledOverrideUntil = millis() + ms;
   setLed(r, g, b);
 }
+static bool sysLedBusy() { return ledQuiet || (int32_t)(ledOverrideUntil - millis()) > 0; }
 
 // ============================================================================
 // Hoparlör: SPEAK soketi (IO26 → kart üzerindeki ses yükselteci). Kartla hoparlör gelmez; takılırsa

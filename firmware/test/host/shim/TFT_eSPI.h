@@ -34,6 +34,7 @@ class TFT_eSPI {
   }
   void invertDisplay(bool) {}
   void writecommand(uint8_t c) { lastCmd = c; }
+  void writedata(uint8_t) {}
   uint8_t lastCmd = 0;
   int16_t width() const { return _w; }
   int16_t height() const { return _h; }
@@ -385,6 +386,7 @@ class TFT_eSprite : public TFT_eSPI {
   }
   void deleteSprite() { _buf.clear(); _w = _h = 0; }
   bool created() { return !_buf.empty(); }
+  uint16_t readPixelValue(int32_t x, int32_t y) { return readPixel(x, y); }  // 4 bit: palet sırası
   void fillSprite(uint32_t c) { fillRect(0, 0, _w, _h, c); }
   void drawPixel(int32_t x, int32_t y, uint32_t c) override { TFT_eSPI::drawPixel(x, y, _depth == 4 ? (c & 15) : c); }
   void pushSprite(int32_t x, int32_t y) {

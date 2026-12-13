@@ -351,13 +351,19 @@ static void nbSvc() {
     nbBlindUntil = ms + 1500;
   }
   nbS.light(sysLightPct(), ms, ut, (int32_t)(nbBlindUntil - ms) > 0);
-  if (nbS.motionNow() && !wasMotion && nbS.armed) sysLog("nöbetçi", "hareket algılandı");
+  if (nbS.motionNow() && !wasMotion && nbS.armed) {
+    sysLog("nöbetçi", "hareket algılandı");
+    notify(I_SENTRY, "Nöbetçi: odada hareket algılandı");
+  }
   if (nbS.retrigN != nbRetrigSeen) {
     nbRetrigSeen = nbS.retrigN;
     if (nbS.armed) sysLog("nöbetçi", "yeni hareket (öncekinin ardından)");
   }
   if (nbLogOn) nbLogWrite(ms, v, src);
-  if (nbS.evN != evBefore && nbS.armed && nbS.ev[nbS.evN - 1].kind == SE_LIGHT) sysLog("nöbetçi", "ışık değişti");
+  if (nbS.evN != evBefore && nbS.armed && nbS.ev[nbS.evN - 1].kind == SE_LIGHT) {
+    sysLog("nöbetçi", "ışık değişti");
+    notify(I_SENTRY, "Nöbetçi: odanın ışığı değişti");
+  }
   if (nbS.dirty) {
     nbS.dirty = false;
     nbSave();

@@ -1,0 +1,48 @@
+<style>
+.sw{display:inline-block;width:34px;height:34px;border-radius:50%;margin:4px;border:3px solid transparent;cursor:pointer}
+.sw.on{border-color:#C5C9CE}select{font:inherit;background:#101010;color:#C5C9CE;border:1px solid #30353A;border-radius:3px;padding:7px}
+label.f{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #30353A;gap:10px}
+.ap{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #202428}.ap span{flex:1}
+.ap button{padding:3px 9px}.st{color:#555B60;font-size:20px;background:none;border:none}.st.on{color:#D0AC58}
+#ok{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#151515;border:1px solid #7892A5;padding:8px 16px;border-radius:4px;display:none}
+</style>
+<h2>Görünüm</h2><p class=mut>Değişiklikler Kaydet'e basınca karta gider.</p>
+<div class=box><b>Vurgu rengi</b><div id=tm></div></div>
+<div class=box>
+<label class=f>Saat yüzü<select id=saat></select></label>
+<label class=f>Ana ekran kutucuğu<select id=kutucuk></select></label>
+<label class=f>Bekleme ekranı<select id=bekleme></select></label>
+<label class=f>Bekleme süresi (dk)<input id=bekleme_dk type=number min=1 max=60 style="width:70px"></label>
+<label class=f>Kayan yazı<input id=bekleme_yazi type=text maxlength=60 style="width:55%;margin:0"></label>
+<label class=f>Resim (SD yolu)<input id=resim type=text maxlength=96 placeholder="/resim/kedi.gif" style="width:55%;margin:0"></label>
+<label class=f>Geçiş efektleri<input id=gecis type=checkbox></label>
+<label class=f>Renkli simgeler<input id=renkli type=checkbox></label>
+<label class=f>Dokununca ışık<input id=led type=checkbox></label>
+</div>
+<div class=box><b>Başlatıcı sırası</b> <span class=mut>(★ sık kullanılan)</span><div id=ap></div></div>
+<p><button onclick=kaydet() style="width:100%;padding:12px">Kaydet</button></p>
+<h2>Wi-Fi ağları</h2><div class=box id=wf></div>
+<div class=box><b>Ağ ekle</b><p class=mut>Kart bu ağı bir sonraki bağlanışta da dener.</p>
+<input id=ws type=text placeholder="Ağ adı" maxlength=32><input id=wp type=password placeholder="Şifre" maxlength=64>
+<button onclick="wifi('e',ws.value,wp.value)">Ekle</button></div>
+<p class=mut><a href='/'>&#8592; Dosyalar</a></p><div id=ok></div>
+<script>
+let D;const $=i=>document.getElementById(i);
+function msg(t){ok.textContent=t;ok.style.display='block';setTimeout(()=>ok.style.display='none',2500)}
+function opts(id,a,v){$(id).innerHTML=a.map((n,i)=>`<option value=${i}${i==v?' selected':''}>${n}</option>`).join('')}
+function esc(s){return s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}
+function tema(){tm.innerHTML=D.temalar.map((t,i)=>`<span class="sw${i==D.gorunum.tema?' on':''}" title="${t.ad}" style="background:${t.renk}" onclick="D.gorunum.tema=${i};tema()"></span>`).join('')}
+function apps(){ap.innerHTML=D.uygulamalar.map((a,i)=>`<div class=ap><button class="st${a.sik?' on':''}" onclick="D.uygulamalar[${i}].sik^=1;apps()">★</button><span>${esc(a.ad)}</span><button onclick=mv(${i},-1)>↑</button><button onclick=mv(${i},1)>↓</button></div>`).join('')}
+function mv(i,d){const u=D.uygulamalar,j=i+d;if(j<0||j>=u.length)return;[u[i],u[j]]=[u[j],u[i]];apps()}
+function wfl(){wf.innerHTML=D.wifi.length?D.wifi.map(s=>`<div class=row><span>${esc(s)}</span>${s==D.bagli?'<span class=mut style="flex:none">bağlı</span>':`<button class=del onclick="wifi('s',this.dataset.s)" data-s="${esc(s)}">Sil</button>`}</div>`).join(''):'<p class=mut>Kayıtlı ağ yok.</p>'}
+async function yukle(){const r=await fetch('/gorunum.json');if(r.status==401){location='/giris';return}D=await r.json();const g=D.gorunum;
+tema();opts('saat',D.saatler,g.saat);opts('kutucuk',D.kutucuklar,g.kutucuk);opts('bekleme',D.beklemeler,g.bekleme);
+bekleme_dk.value=g.bekleme_dk;bekleme_yazi.value=g.bekleme_yazi;resim.value=g.resim;gecis.checked=g.gecis;renkli.checked=g.renkli;led.checked=g.led;apps();wfl()}
+async function kaydet(){const g=D.gorunum;g.saat=+saat.value;g.kutucuk=+kutucuk.value;g.bekleme=+bekleme.value;g.bekleme_dk=+bekleme_dk.value||3;
+g.bekleme_yazi=bekleme_yazi.value;g.resim=resim.value;g.gecis=gecis.checked?1:0;g.renkli=renkli.checked;g.led=led.checked;
+g.sira=D.uygulamalar.map(a=>a.ad).join('|');g.sik=D.uygulamalar.filter(a=>a.sik).map(a=>a.ad).join('|');
+const r=await fetch('/gorunum',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(g)});msg(r.ok?'Kaydedildi':'Kaydedilemedi')}
+async function wifi(a,s,p){if(!s)return;const b=new URLSearchParams({a:a,s:s,p:p||''});const r=await fetch('/wifi',{method:'POST',body:b});
+msg(await r.text());if(r.ok){ws.value='';wp.value='';yukle()}}
+yukle();
+</script></main></body></html>

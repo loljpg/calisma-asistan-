@@ -62,6 +62,20 @@ struct Config {
   bool lockOn = false;      // ekran kilidi (PIN gerekir)
   String rtok;              // bulut oturumunun yenileme anahtarı (şifre saklanmaz)
   uint16_t worldMask = 0x0141;  // Londra, Tokyo, New York  // Dünya saatleri: seçili şehirler (bit)
+  // Görünüm (os/look.h)
+  uint8_t theme = 0;        // vurgu rengi (ui/theme.h THEMES)
+  uint8_t face = 0;         // ana ekran saati: 0 dijital, 1 analog, 2 ince
+  uint8_t saver = 0;        // bekleme ekranı: 0 kapalı, 1 büyük saat, 2 analog, 3 kayan yazı, 4 resim/GIF
+  uint8_t saverMin = 3;     // dokunulmadan kaç dakika sonra
+  uint8_t tile = 0;         // ana ekranın sağ üstü: 0 hava, 1 Piyasa, 2 Nöbetçi, 3 Radar, 4 resim/GIF, 5 Lua
+  uint8_t fx = 1;           // geçişler: 0 kapalı, 1 kayarak
+  bool iconColor = true;    // renkli uygulama simgeleri
+  bool touchLed = true;     // dokununca LED kısa yanar
+  bool tourDone = true;     // ilk açılış turu görüldü (yeni kartta false: sys/store.h)
+  String saverText = "DAXEN VANE";
+  String homeImg;           // SD'deki resim ya da GIF (kutucuk ve bekleme ekranı)
+  String lnOrder;           // başlatıcıdaki sıra (uygulama adları, "|" ile)
+  String lnFav;             // sık kullanılanlar (uygulama adları, "|" ile)
 };
 
 struct WifiNet {

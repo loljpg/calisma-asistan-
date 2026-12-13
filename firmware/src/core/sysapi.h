@@ -48,6 +48,9 @@ static int sysLight();
 static int sysLightPct();  // ortam ışığı %0 (karanlık) - %100 (aydınlık)
 static void sysLed(uint8_t r, uint8_t g, uint8_t b);
 static void sysLedPulse(uint8_t r, uint8_t g, uint8_t b, uint16_t ms);  // hemen yanar, ms sonra söner
+static bool sysLedBusy();  // bir ışık (alarm, Radar…) şu an yanıyor
+static void notify(uint8_t icon, const String& msg);  // bildirim çekmecesine ekler (os/notify.h; her görevden)
+static void catAddXp(int xp, const char* why);       // kedinin deneyimi (os/cat.h; her görevden)
 static void sysLedQuiet(bool on);  // oyun: durum ışığı susar
 static void sysBeep(uint8_t n);     // hoparlör açıksa n kısa bip (sys/power.h); bekletmez
 static void spkTone(uint16_t hz);   // sürekli ses (0: sus); alarm çalarken
@@ -139,6 +142,10 @@ static String agError();
 static uint32_t agLastScan();  // unix
 static bool agNotify();
 static void agSetNotify(bool on);
+static int agDevCount();  // Ağ Radarı listesindeki cihaz sayısı
+#ifndef DX_MUSIC
+static void lookApplyPending();  // sys/web.h: web panelinden gelen görünümü uygular
+#endif
 static int agNewSeen();  // arka planda görülen yeni cihaz sayısı (uygulama açılınca sıfırlanır)
 static void agOpen(bool on);
 static void agLink(bool on);  // DAXEN Gözcü bağlı: liste ve dinleme açık kalır

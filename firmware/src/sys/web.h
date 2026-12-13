@@ -252,7 +252,7 @@ static void webPage() {
                      "<button>Oluştur</button></form></div>");
   web->sendContent("<div class=box><form method=post action='/mkdir?d=" + webUrlEnc(dir) +
                    "'><b>Yeni klasör</b><input type=text name=n placeholder='Klasör adı'><button>Oluştur</button></form></div>"
-                   "<p class=mut><a href='/yapilacak'>Yapılacaklar &#8594;</a> &nbsp; <a href='/hesap'>Bulut hesabı bilgileri &#8594;</a></p>"
+                   "<p class=mut><a href='/gorunum'>Görünüm ve Wi-Fi &#8594;</a> &nbsp; <a href='/yapilacak'>Yapılacaklar &#8594;</a> &nbsp; <a href='/hesap'>Bulut hesabı bilgileri &#8594;</a></p>"
                    "</main></body></html>");
   web->sendContent("");
 }
@@ -327,6 +327,136 @@ static void webTodoPost() {
   }
   dataDirty = true;  // açıksa Yapılacaklar ekranı yeniden çizilir
   webRedirect("/yapilacak");
+}
+
+// Web panelinden gelen görünüm (sys/web.h): web görevi yalnızca bırakır, ana döngü uygular
+static String lookPending;  // Lock ile
+static void lookApplyPending() {
+  if (!lookPend) return;
+  String js;
+  {
+    Lock l;
+    js = lookPending;
+    lookPending = "";
+    lookPend = false;
+  }
+  JsonDocument d;
+  if (deserializeJson(d, js)) return;
+  lookFromJson(d.as<JsonObjectConst>());
+  themeApply(cfg.theme);
+  saveConfig();
+  shellRedraw(true);
+  toast("Görünüm web panelinden değişti");
+}
+
+// Görünüm paneli (os/look.h ile aynı ayarlar). Sayfa varlık paketinden (assets/web/panel.html).
+static void webLookPage() {
+  if (!webGatePage()) return;
+  uint32_t off, len;
+  if (!packFind("web/panel", off, len)) {
+    web->send(503, "text/html; charset=utf-8",
+              String(FPSTR(WEB_HEAD)) + "<p>Panel sayfası varlık paketinde yok. Kart yeni paketi indirince açılır.</p></main></body></html>");
+    return;
+  }
+  web->setContentLength(CONTENT_LENGTH_UNKNOWN);
+  web->send(200, "text/html; charset=utf-8", String(FPSTR(WEB_HEAD)));
+  char b[513];
+  for (uint32_t p = 0; p < len; p += 512) {
+    size_t k = std::min<uint32_t>(512, len - p);
+    if (!packRead(off + p, b, k)) break;
+    b[k] = 0;
+    web->sendContent(b, k);
+  }
+  web->sendContent("");
+}
+
+static String hex565(uint16_t c) {
+  char b[8];
+  snprintf(b, sizeof b, "#%02X%02X%02X", ((c >> 11) & 31) * 255 / 31, ((c >> 5) & 63) * 255 / 63, (c & 31) * 255 / 31);
+  return b;
+}
+
+static void webLookJson() {
+  if (!webGate()) return;
+  JsonDocument d;
+  {
+    Gfx g;  // başlatıcı listesi ve ayarlar arayüzle aynı anda okunmasın
+    lookToJson(d["gorunum"].to<JsonObject>());
+    JsonArray t = d["temalar"].to<JsonArray>();
+    for (int i = 0; i < THEME_N; i++) {
+      JsonObject o = t.add<JsonObject>();
+      o["ad"] = THEMES[i].name;
+      o["renk"] = hex565(THEMES[i].acc);
+    }
+    JsonArray a = d["saatler"].to<JsonArray>();
+    for (auto n : FACE_NAMES) a.add(n);
+    a = d["beklemeler"].to<JsonArray>();
+    for (auto n : SAVER_NAMES) a.add(n);
+    a = d["kutucuklar"].to<JsonArray>();
+    for (auto n : TILE_NAMES) a.add(n);
+    a = d["uygulamalar"].to<JsonArray>();
+    for (int i : lnOrdered()) {
+      JsonObject o = a.add<JsonObject>();
+      String k = lnKey(i);
+      o["ad"] = k;
+      o["sik"] = lnIsFav(k);
+    }
+  }
+  JsonArray w = d["wifi"].to<JsonArray>();
+  {
+    Lock l;
+    for (auto& c : wifiKnown) w.add(c.ssid);  // yalnızca adlar
+  }
+  d["bagli"] = wifiConnected() ? wifiSsid() : String();
+  String out;
+  serializeJson(d, out);
+  web->send(200, "application/json; charset=utf-8", out);
+}
+
+static void webLookPost() {
+  if (!webGate()) return;
+  String body = web->arg("plain");
+  JsonDocument d;
+  if (body.length() > 1500 || deserializeJson(d, body) || !d.is<JsonObject>()) {
+    web->send(400, "text/plain; charset=utf-8", "Geçersiz istek");
+    return;
+  }
+  {
+    Lock l;
+    lookPending = body;
+    lookPend = true;
+  }
+  sysLog("web", "görünüm tarayıcıdan değiştirildi");
+  web->send(200, "text/plain; charset=utf-8", "Kaydedildi");
+}
+
+// Wi-Fi ağı ekle (a=e) ya da sil (a=s). Bağlı olunan ağ silinmez (panel kopardı).
+static void webWifiPost() {
+  if (!webGate()) return;
+  String a = web->arg("a"), ssid = web->arg("s"), pass = web->arg("p");
+  if (!ssid.length() || ssid.length() > 32 || pass.length() > 64) {
+    web->send(400, "text/plain; charset=utf-8", "Ağ adı geçersiz");
+    return;
+  }
+  if (a == "e") {
+    if (pass.length() && pass.length() < 8) {
+      web->send(400, "text/plain; charset=utf-8", "Şifre en az 8 karakter olmalı");
+      return;
+    }
+    wifiRemember(ssid, pass);
+    sysLog("web", "Wi-Fi ağı eklendi: " + ssid);
+    web->send(200, "text/plain; charset=utf-8", "Eklendi: " + ssid);
+  } else if (a == "s") {
+    if (wifiConnected() && wifiSsid() == ssid) {
+      web->send(409, "text/plain; charset=utf-8", "Şu an bu ağa bağlısın, kartın Ayarlar'ından sil");
+      return;
+    }
+    wifiForget(ssid);
+    sysLog("web", "Wi-Fi ağı silindi: " + ssid);
+    web->send(200, "text/plain; charset=utf-8", "Silindi: " + ssid);
+  } else {
+    web->send(400, "text/plain; charset=utf-8", "Geçersiz istek");
+  }
 }
 
 static void webSetMsg(const String& m) {
@@ -548,6 +678,10 @@ static bool webStart() {
     dataDirty = true;
     web->send(200, "text/html; charset=utf-8", String(FPSTR(WEB_HEAD)) + "<p>Kaydedildi. Kart buluta bağlanmayı deniyor.</p><p><a href='/'>Dosyalar</a></p></main></body></html>");
   });
+  web->on("/gorunum", HTTP_GET, webLookPage);
+  web->on("/gorunum.json", HTTP_GET, webLookJson);
+  web->on("/gorunum", HTTP_POST, webLookPost);
+  web->on("/wifi", HTTP_POST, webWifiPost);
   web->onNotFound([]() { web->send(404, "text/plain", "yok"); });
   web->begin();
   webSetMsg("");

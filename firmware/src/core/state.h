@@ -86,3 +86,10 @@ static volatile uint32_t wifiScanAt = 0;  // son taramanın bittiği an
 static String wifiConnSsid, wifiConnPass;
 static volatile uint32_t wifiConnStart = 0;  // kullanıcının istediği bağlantı denemesi başladı
 static String wifiLastError;
+
+// Lua uygulamasının ana ekran kutucuğu (apps/lua.h sistem.kutucuk; ana ekran os/faces.h çizer)
+struct LuaTile {
+  String app, title, l1, l2;
+};
+static volatile bool luaTileFresh = false;
+static volatile bool lookPend = false;  // web panelinden görünüm geldi (sys/web.h bırakır, kabuk uygular)

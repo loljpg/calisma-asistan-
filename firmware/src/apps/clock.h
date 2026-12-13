@@ -135,6 +135,7 @@ static int cityOffsetMin(const City& c, time_t now) {
 // Arka plan: alarm ve sayaç (her döngüde, hangi ekran açık olursa olsun)
 // ============================================================================
 static void ringStartNow(const String& title) {
+  notify(I_ALARM, title.length() ? "Çaldı: " + title : String("Alarm çaldı"));
   ringOn = true;
   ringTitle = title;
   ringStart = millis();

@@ -148,7 +148,8 @@ Her uygulamanın kendi klasörü vardır: `/daxen/uygulamalar/veri/<dosya adı>/
 
 | İşlev | Açıklama |
 | --- | --- |
-| `sistem.bildir(metin)` | Alttaki kısa balon |
+| `sistem.bildir(metin)` | Alttaki kısa balon; bildirim çekmecesine de düşer |
+| `sistem.kutucuk(baslik, satir1, satir2)` | Ana ekranın sağ üst kutucuğuna yazar (Görünüm → Ana ekran kutucuğu: Lua uygulaması). İzin: `bildirim` |
 | `sistem.cikis()` | Uygulamayı kapatır |
 | `sistem.isik()` | Ortam ışığı, yüzde |
 | `sistem.led(k, y, m)` | Kartın RGB ışığı (kısa süre) |

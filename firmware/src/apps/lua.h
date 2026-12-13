@@ -477,6 +477,42 @@ static int l_bildir(lua_State* L) {
   String m = luaL_checkstring(L, 1);
   Lock l;
   luaToastMsg = m;  // balonu arayüz çizer
+  notify(I_CODE, (luaRunName.length() ? luaRunName + ": " : String("")) + m);  // bildirim çekmecesine de
+  return 0;
+}
+// Ana ekran kutucuğu (Görünüm → Kutucuk → Lua): sistem.kutucuk(baslik, satir1, satir2). Kartta saklanır.
+static LuaTile luaTile;
+static bool luaTileLoaded = false;
+static void luaTileLoad() {
+  if (luaTileLoaded) return;
+  luaTileLoaded = true;
+  prefs.begin("kutucuk", true);
+  luaTile.app = prefs.getString("app", "");
+  luaTile.title = prefs.getString("t", "");
+  luaTile.l1 = prefs.getString("a", "");
+  luaTile.l2 = prefs.getString("b", "");
+  prefs.end();
+}
+static int l_kutucuk(lua_State* L) {
+  LuaTile t;
+  t.app = luaRunName;
+  t.title = String(luaL_optstring(L, 1, "")).substring(0, 24);
+  t.l1 = String(luaL_optstring(L, 2, "")).substring(0, 24);
+  t.l2 = String(luaL_optstring(L, 3, "")).substring(0, 24);
+  Lock l;
+  if (luaTileLoaded && luaTile.app == t.app && luaTile.title == t.title && luaTile.l1 == t.l1 && luaTile.l2 == t.l2) return 0;
+  luaTileLoaded = true;
+  luaTile = t;
+  luaTileFresh = true;
+  static uint32_t lastSave = 0;  // her karede çağrılsa da NVS en çok dakikada bir yazılır
+  if (lastSave && millis() - lastSave < 60000) return 0;
+  lastSave = millis() | 1;
+  prefs.begin("kutucuk", false);
+  prefs.putString("app", t.app);
+  prefs.putString("t", t.title);
+  prefs.putString("a", t.l1);
+  prefs.putString("b", t.l2);
+  prefs.end();
   return 0;
 }
 static int l_cikis(lua_State*) {
@@ -662,7 +698,7 @@ static void luaOpenApi(lua_State* L) {
   LUA_LIB(L, dosya, "dosya");
   static const LuaFn ayar[] = {{"al", l_ayar_al, LP_DOSYA}, {"kaydet", l_ayar_kaydet, LP_DOSYA}};
   LUA_LIB(L, ayar, "ayar");
-  static const LuaFn sistem[] = {{"bildir", l_bildir, LP_BILDIRIM}, {"cikis", l_cikis, 0}, {"isik", l_isik, 0},
+  static const LuaFn sistem[] = {{"bildir", l_bildir, LP_BILDIRIM}, {"kutucuk", l_kutucuk, LP_BILDIRIM}, {"cikis", l_cikis, 0}, {"isik", l_isik, 0},
                                  {"led", l_led, LP_LED},            {"bellek", l_bellek, 0}, {"gunluk", l_gunluk, 0},
                                  {"bilgi", l_bilgi, 0}};
   LUA_LIB(L, sistem, "sistem");

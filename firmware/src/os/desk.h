@@ -63,6 +63,7 @@ static void smTile(int i, uint8_t icon, const char* name, const String& val, boo
 }
 
 static void sysMenuDraw() {
+  btnClear();
   fillBg(0, 0, SCR_W, SCR_H);
   struct tm t;
   char b[48];

@@ -4,6 +4,39 @@
 // (Wi-Fi şifreleri, Web API anahtarı, bulut oturum anahtarı) yalnızca açık onayla girer. PIN,
 // dokunmatik ayarı ve oyun kayıtları yedeğe girmez. Geri yüklemede yalnızca yedekte olanlar değişir.
 
+
+// Görünüm ayarları JSON olarak (yedek ve web paneli: sys/web.h)
+static void lookToJson(JsonObject g) {
+  g["tema"] = cfg.theme;
+  g["saat"] = cfg.face;
+  g["bekleme"] = cfg.saver;
+  g["bekleme_dk"] = cfg.saverMin;
+  g["bekleme_yazi"] = cfg.saverText;
+  g["kutucuk"] = cfg.tile;
+  g["gecis"] = cfg.fx;
+  g["renkli"] = cfg.iconColor;
+  g["led"] = cfg.touchLed;
+  g["resim"] = cfg.homeImg;
+  g["sira"] = cfg.lnOrder;
+  g["sik"] = cfg.lnFav;
+}
+// Bilinmeyen ya da eksik alanlar olduğu gibi kalır; değerler sınırlanır
+static void lookFromJson(JsonObjectConst g) {
+  if (g.isNull()) return;
+  cfg.theme = std::min<int>(g["tema"] | cfg.theme, THEME_N - 1);
+  cfg.face = std::min<int>(g["saat"] | cfg.face, 2);
+  cfg.saver = std::min<int>(g["bekleme"] | cfg.saver, 4);
+  cfg.saverMin = constrain((int)(g["bekleme_dk"] | cfg.saverMin), 1, 60);
+  if (g["bekleme_yazi"].is<const char*>()) cfg.saverText = String((const char*)g["bekleme_yazi"]).substring(0, 60);
+  cfg.tile = std::min<int>(g["kutucuk"] | cfg.tile, 5);
+  cfg.fx = std::min<int>(g["gecis"] | cfg.fx, 1);
+  cfg.iconColor = g["renkli"] | cfg.iconColor;
+  cfg.touchLed = g["led"] | cfg.touchLed;
+  if (g["resim"].is<const char*>()) cfg.homeImg = String((const char*)g["resim"]).substring(0, 96);
+  if (g["sira"].is<const char*>()) cfg.lnOrder = String((const char*)g["sira"]).substring(0, 400);
+  if (g["sik"].is<const char*>()) cfg.lnFav = String((const char*)g["sik"]).substring(0, 160);
+}
+
 __attribute__((noinline)) static String backupJson(bool secrets) {
   JsonDocument d;
   d["tur"] = "DAXEN VANE ayar yedeği";
@@ -24,6 +57,7 @@ __attribute__((noinline)) static String backupJson(bool secrets) {
   h["enlem"] = cfg.wLat;
   h["boylam"] = cfg.wLon;
   d["dunya"] = cfg.worldMask;
+  lookToJson(d["gorunum"].to<JsonObject>());
   JsonObject b = d["bulut"].to<JsonObject>();
   b["adres"] = cfg.dbUrl;
   b["eposta"] = cfg.email;
@@ -67,6 +101,8 @@ __attribute__((noinline)) static bool backupApply(const String& json, String& er
     cfg.wLon = h["boylam"] | cfg.wLon;
   }
   cfg.worldMask = d["dunya"] | cfg.worldMask;
+  lookFromJson(d["gorunum"]);
+  themeApply(cfg.theme);
   JsonObjectConst b = d["bulut"];
   if (!b.isNull() && b["adres"].is<const char*>()) {
     String db = b["adres"], mail = b["eposta"] | "";

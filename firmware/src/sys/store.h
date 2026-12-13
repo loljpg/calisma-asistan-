@@ -34,6 +34,19 @@ static void loadConfig() {
   cfg.wLat = prefs.getFloat("wlat", atof(WEATHER_LAT));
   cfg.wLon = prefs.getFloat("wlon", atof(WEATHER_LON));
   cfg.worldMask = prefs.getUShort("wmask", cfg.worldMask);
+  cfg.theme = prefs.getUChar("theme", 0);
+  cfg.face = prefs.getUChar("face", 0);
+  cfg.saver = prefs.getUChar("saver", 0);
+  cfg.saverMin = constrain(prefs.getUChar("savmin", 3), 1, 60);
+  cfg.tile = prefs.getUChar("tile", 0);
+  cfg.fx = prefs.getUChar("fx", 1);
+  cfg.iconColor = prefs.getBool("icol", true);
+  cfg.touchLed = prefs.getBool("tled", true);
+  cfg.tourDone = prefs.getBool("tour", cfg.calibrated);  // eski kartlar (ayarlı) turu görmez
+  cfg.saverText = prefs.getString("savtxt", "DAXEN VANE");
+  cfg.homeImg = prefs.getString("himg", "");
+  cfg.lnOrder = prefs.getString("lnord", "");
+  cfg.lnFav = prefs.getString("lnfav", "");
   // Kuyruk: fw-4 metin olarak ("outbox"), fw-5 bayt dizisi olarak ("ob2") saklar.
   String ob = prefs.getString("outbox", "");
   size_t n = prefs.getBytesLength("ob2");
@@ -85,6 +98,19 @@ static void saveConfig() {
   prefs.putFloat("wlat", cfg.wLat);
   prefs.putFloat("wlon", cfg.wLon);
   prefs.putUShort("wmask", cfg.worldMask);
+  prefs.putUChar("theme", cfg.theme);
+  prefs.putUChar("face", cfg.face);
+  prefs.putUChar("saver", cfg.saver);
+  prefs.putUChar("savmin", cfg.saverMin);
+  prefs.putUChar("tile", cfg.tile);
+  prefs.putUChar("fx", cfg.fx);
+  prefs.putBool("icol", cfg.iconColor);
+  prefs.putBool("tled", cfg.touchLed);
+  prefs.putBool("tour", cfg.tourDone);
+  prefs.putString("savtxt", cfg.saverText);
+  prefs.putString("himg", cfg.homeImg);
+  prefs.putString("lnord", cfg.lnOrder);
+  prefs.putString("lnfav", cfg.lnFav);
   prefs.end();
 }
 

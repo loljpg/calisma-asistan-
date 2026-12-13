@@ -149,7 +149,7 @@ void setup() {
   setLed(0, 0, 0);
 
   loadConfig();  // Araçlar'la ortak ayarlar (tema, parlaklık, dokunmatik ayarı, PIN)
-  themeApply();
+  themeApply(cfg.theme);
   setenv("TZ", "<+03>-3", 1);  // saat Araçlar'dan sürer (yeniden başlatmada korunur)
   tzset();
 
@@ -200,6 +200,7 @@ void setup() {
   plRestore();  // kaldığın şarkı: yalnızca bilgisi
 
   lastInteract = millis();
+  noticeBootCheck();
   homeShow();
   bootDoneMs = millis();
   sysLog("bellek", "açılış bitti (" + String(bootDoneMs / 100 / 10.0f, 1) + " sn): " + String(sysHeapFree() / 1024) + " KB boş");

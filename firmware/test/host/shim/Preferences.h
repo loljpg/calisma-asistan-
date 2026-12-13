@@ -30,6 +30,8 @@ class Preferences {
   uint64_t getULong64(const char* k, uint64_t d = 0) { auto it = db().find(key(k)); return it == db().end() ? d : strtoull(it->second.c_str(), 0, 10); }
   size_t putShort(const char* k, int16_t v) { return putInt(k, v); }
   int16_t getShort(const char* k, int16_t d = 0) { return getInt(k, d); }
+  size_t putUShort(const char* k, uint16_t v) { return putUInt(k, v); }
+  uint16_t getUShort(const char* k, uint16_t d = 0) { return getUInt(k, d); }
   size_t putFloat(const char* k, float v) { db()[key(k)] = std::to_string(v); return 4; }
   float getFloat(const char* k, float d = 0) { auto it = db().find(key(k)); return it == db().end() ? d : atof(it->second.c_str()); }
   size_t putBytes(const char* k, const void* v, size_t n) { db()[key(k)] = std::string((const char*)v, n); return n; }

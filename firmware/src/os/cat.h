@@ -303,3 +303,178 @@ static void catPet(int x) {
   cat.happyAt = millis();
   cat.until = millis() + 1600;
 }
+
+// ============================================================================
+// Kedinin gelişimi: deneyim (XP), seviye, ruh hali, kimlik kartı (ana ekranda kediye uzun bas)
+// XP: YKS kronometresi (dakika başına 1), Oda Nöbetçisi (nöbetteki her saat 5), Gölge Kılıcı (oyun sonu),
+// sevmek (günde ilk 5 dokunuş 1'er). Seviye L için gereken toplam: 25·L·(L−1) (2: 50, 5: 500, 10: 2250).
+// ============================================================================
+struct CatLife {
+  uint32_t xp = 0, born = 0, lastXp = 0, lastPet = 0;  // Unix saati (bilinmiyorsa 0)
+  uint16_t pets = 0, petsToday = 0;
+  int16_t petDay = -1;
+  String name = "Duman", why;  // son XP nereden geldi
+};
+static CatLife cl;
+static bool clLoaded = false;
+static int clLevelUp = 0;  // gösterilecek yeni seviye (ana ekran kutlar)
+
+static uint32_t catNeed(int lvl) { return 25UL * lvl * (lvl - 1); }
+static int catLevel(uint32_t xp) {
+  int l = 1;
+  while (l < 99 && xp >= catNeed(l + 1)) l++;
+  return l;
+}
+
+static void catLifeLoad() {  // Lock tutularak çağrılır
+  if (clLoaded) return;
+  clLoaded = true;
+  prefs.begin("kedi", true);
+  cl.xp = prefs.getUInt("xp", 0);
+  cl.born = prefs.getUInt("born", 0);
+  cl.lastXp = prefs.getUInt("lastxp", 0);
+  cl.pets = prefs.getUShort("pets", 0);
+  cl.name = prefs.getString("ad", "Duman");
+  prefs.end();
+}
+static void catLifeSave() {
+  prefs.begin("kedi", false);
+  prefs.putUInt("xp", cl.xp);
+  prefs.putUInt("born", cl.born);
+  prefs.putUInt("lastxp", cl.lastXp);
+  prefs.putUShort("pets", cl.pets);
+  prefs.putString("ad", cl.name);
+  prefs.end();
+}
+
+static void catAddXp(int xp, const char* why) {
+  if (xp <= 0) return;
+  Lock l;
+  catLifeLoad();
+  uint32_t now = timeOk() ? (uint32_t)time(nullptr) : 0;
+  if (!cl.born && now) cl.born = now;
+  int before = catLevel(cl.xp);
+  cl.xp += xp;
+  if (now) cl.lastXp = now;
+  cl.why = why;
+  catLifeSave();
+  int after = catLevel(cl.xp);
+  if (after > before) {
+    clLevelUp = after;
+    notify(I_HEART, cl.name + " " + String(after) + ". seviyeye çıktı (" + why + ")");
+  }
+}
+
+// Ruh hali: uyku, son sevilme, son çalışma
+static const char* catMood(bool night) {
+  if (cat.st == CAT_SLEEP || night) return "Uykulu";
+  uint32_t now = timeOk() ? (uint32_t)time(nullptr) : 0;
+  if (cat.st == CAT_HAPPY || (cl.lastPet && now - cl.lastPet < 600)) return "Mutlu";
+  if (!now || !cl.lastXp) return "Meraklı";
+  uint32_t h = (now - cl.lastXp) / 3600;
+  if (h < 6) return "Keyifli";
+  if (h < 48) return "Sakin";
+  return "Seni özledi";
+}
+
+// Sevmek: günde ilk 5 dokunuş 1'er XP
+static void catPetXp() {
+  struct tm t;
+  bool tk = localNow(t);
+  {
+    Lock l;
+    catLifeLoad();
+    if (tk && t.tm_yday != cl.petDay) cl.petDay = t.tm_yday, cl.petsToday = 0;
+    if (cl.pets < 65535) cl.pets++;
+    cl.lastPet = tk ? (uint32_t)time(nullptr) : 0;
+  }
+  if (cl.petsToday < 5) {
+    cl.petsToday++;
+    catAddXp(1, "sevgi");
+  }
+}
+
+// Nöbetçi açıkken: her saat 5 XP (kabuk döngüsünden)
+static void catTick(bool sentryArmed) {
+  static uint32_t armedMs = 0, last = 0;
+  uint32_t ms = millis();
+  if (sentryArmed && last) armedMs += ms - last;
+  last = ms;
+  if (armedMs >= 3600000UL) {
+    armedMs -= 3600000UL;
+    catAddXp(5, "Oda Nöbetçisi");
+  }
+}
+
+// --- Kimlik kartı (tam ekran pencere) ---
+static void catCardDraw() {
+  btnClear();
+  CatLife c;
+  {
+    Lock l;
+    catLifeLoad();
+    c = cl;
+  }
+  fillBg(0, 0, SCR_W, SCR_H);
+  int lvl = catLevel(c.xp);
+  uint32_t a = catNeed(lvl), b = catNeed(lvl + 1);
+  panel(10, 10, 300, 182, C_SURF, C_LINE);
+  tft.fillRect(10, 10, 300, 3, C_ACC);
+  text("KEDİ KİMLİĞİ", 22, 28, F_XS, C_TEXT3, C_SURF, ML_DATUM);
+  text(fit(c.name, F_MD, 170), 22, 52, F_MD, C_TEXT, C_SURF, ML_DATUM);  // F_LG yalnızca rakam
+  // portre: oturan kedi 3 kat büyük
+  const char* const* rows = CAT_FRAMES[CF_SIT];
+  for (int r = 0; r < CAT_H; r++)
+    for (int k = 0; k < CAT_W; k++) {
+      uint16_t col = catColor(rows[r][k]);
+      if (col) tft.fillRect(222 + k * 4, 30 + r * 4, 4, 4, col);
+    }
+  struct tm now;
+  bool night = localNow(now) && (now.tm_hour >= NIGHT_FROM || now.tm_hour < NIGHT_TO);
+  auto row = [](int y, const char* k, const String& v) {
+    text(k, 22, y, F_SM, C_TEXT2, C_SURF, ML_DATUM);
+    text(v, 120, y, F_SM, C_TEXT, C_SURF, ML_DATUM);
+  };
+  row(86, "Seviye", String(lvl));
+  row(108, "Ruh hali", catMood(night));
+  String age = "–";
+  if (c.born && timeOk()) age = String(std::max<long>(1, ((long)time(nullptr) - (long)c.born) / 86400 + 1)) + " gün";
+  row(130, "Yaşı", age);
+  row(152, "Sevilme", String(c.pets) + " kez");
+  // deneyim çubuğu
+  int w = 276, f = b > a ? (int)((uint64_t)(c.xp - a) * w / (b - a)) : w;
+  tft.fillRect(22, 172, w, 8, C_BG);
+  tft.fillRect(22, 172, f, 8, C_ACC);
+  text(String(c.xp - a) + " / " + String(b - a) + " XP", 298, 160, F_XS, C_TEXT3, C_SURF, MR_DATUM);
+  text("Çalışma, Nöbetçi, Gölge Kılıcı ve sevgiyle büyür", 160, 206, F_XS, C_TEXT3, C_BG, MC_DATUM);
+  button(16, 216, 110, 22, "Adını değiştir", B_NORMAL);
+  button(194, 216, 110, 22, "Kapat", B_PRIMARY);
+}
+static void catCardTap(int x, int y) {
+  if (y >= 212 && x < 130) {
+    String cur;
+    {
+      Lock l;
+      cur = cl.name;
+    }
+    ov = Overlay();
+    textInput("Kedinin adı", cur, [](const String& v) {
+      String n = v;
+      n.trim();
+      if (!n.length()) return;
+      Lock l;
+      cl.name = n.substring(0, 20);
+      catLifeSave();
+    }, false, 20);
+    return;
+  }
+  ov = Overlay();
+  shellRedraw(true);
+}
+static void catCardOpen() {
+  ov = Overlay();
+  ov.kind = OV_PANEL;
+  ov.pdraw = catCardDraw;
+  ov.ptap = catCardTap;
+  catCardDraw();
+}

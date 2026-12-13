@@ -302,7 +302,9 @@ static void agFinish() {
       int v = agVendor(agBgNew[0].mac);
       String who = v >= 0 ? agOuiIdx.name(v) : macRandom(agBgNew[0].mac) ? String("gizli adresli bir telefon") : String("bilinmeyen");
       sysLedPulse(0, 60, 255, 1500);
-      uiToast(agBgNew.size() == 1 ? "Ağa yeni cihaz katıldı: " + who : "Ağa " + String((int)agBgNew.size()) + " yeni cihaz katıldı");
+      String msg = agBgNew.size() == 1 ? "Ağa yeni cihaz katıldı: " + who : "Ağa " + String((int)agBgNew.size()) + " yeni cihaz katıldı";
+      uiToast(msg);
+      notify(I_RADAR, msg);
       sysLog("radar", "yeni cihaz: " + String((int)agBgNew.size()));
     }
     agBgNew.clear();
@@ -702,6 +704,10 @@ static void agSetNotify(bool on) {
   prefs.end();
 }
 static int agNewSeen() { return agNewCount; }
+static int agDevCount() {
+  Lock l;
+  return agList.size();
+}
 static void agOpen(bool on) {
   agAppOpen = on;
   if (on) {
