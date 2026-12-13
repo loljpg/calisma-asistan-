@@ -90,7 +90,7 @@ jobs:
           MAP=$(find . -name 'cyd.map' -not -path './node_modules/*' | head -n 1)
           [ -n "$MAP" ] || MAP=$(find .pio/build/cyd -name '*.map' | head -n 1)
           echo "döküm: $MAP"
-          python3 tools/size_report.py "$MAP" --top 45
+          python3 tools/size_report.py "$MAP" --top 60
           MMAP=$(find . -name 'muzik_cyd.map' -not -path './node_modules/*' | head -n 1)
           [ -n "$MMAP" ] && { echo "--- müzik oturumu ($MMAP)"; python3 tools/size_report.py "$MMAP" --top 30; }
 
