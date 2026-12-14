@@ -184,6 +184,19 @@ static int vlRoomOf(const RadDev& d);  // cihazın odası (vmRoomFor; şu an duy
 static bool netLiveOpen();  // bulutun canlı akışı açık mı
 static void ndConnInfo(std::vector<String>& out);  // bağlı ağın ayrıntıları (anında)
 static void ndSaved(std::vector<String>& out);     // kayıtlı ağlar
+// --- Klima: kızılötesi kumanda (sys/ir.h; hesaplar core/klimacalc.h) ---
+#include "klimacalc.h"
+// Durumu markanın biçiminde LED'den gönderir (KlmSend). prev: aynı markada önceki gönderilen durum
+// (bazı markalarda salınım ve güç aç/kapa sinyalidir), yoksa nullptr.
+static uint8_t irSend(const KlmState& s, const KlmState* prev, uint8_t pwr);
+static uint8_t irSendRaw(const KlmRaw& r, uint8_t pwr);
+static uint8_t irBlink(uint8_t pwr, int ms);  // LED'i dene: ms boyunca 38 kHz ile yanıp söner
+static bool irLearnStart();                  // alıcıyı açar (~3 KB); false: bellek yok
+static void irLearnStop();
+static bool irLearnOn();
+static int irLearnPoll(KlmCapture& out);  // 0: bekleniyor, 1: bir sinyal yakalandı (gürültü de olabilir)
+static bool irRxIdleHigh();              // alıcı takılı görünüyor mu (VS1838 boştayken çıkışı 1)
+static bool irSupported(int16_t proto);  // bu yazılımda derlenmiş mi
 #endif
 
 // --- Arayüz kancaları ---

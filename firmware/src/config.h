@@ -40,6 +40,11 @@
 #define PIN_BOOT 0         // BOOT butonu
 #define PIN_I2C_SDA 22     // CN1 soketi: isteğe bağlı I2C hattı (DS3231 pilli saat, sys/rtc.h)
 #define PIN_I2C_SCL 27
+// Klima eklentisi (apps/klima.h, docs/klima.md): IR LED CN1'deki IO27'ye (pilli saatin SCL'si: ikisi birden
+// takılmaz), IR alıcı P3'teki IO35'e (yalnız giriş; alıcının kendi çekme direnci var).
+#define PIN_IR_TX 27
+#define PIN_IR_RX 35
+#define IR_RX_TIMER 2      // alıcının zaman aşımı sayacı; 3'ü çekirdek kullanıyor (os/kernel.h)
 
 #define TOUCH_IRQ 36
 #define TOUCH_MOSI 32

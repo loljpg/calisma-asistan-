@@ -188,3 +188,12 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Masa modu sarı ön uyarı (puan ≥ 0,6, çıkış 0,45). Ölçüm CSV'sine uyum ve CSI hızı.
 - Gözcü: `RssiKf.java` (Q 0,5, R 16, hız ≥ 1,5 dB/sn 1,5 sn, taban + 4 dB, > -75). APP_VER 3.
 - Kartta denenmedi: 50/sn ping'in modemlerde tutması, uyum eşiği gerçek odada, ağırlıklamanın etkisi.
+
+## Klima eklentisi (dev/klima, yayınlanmadı)
+- Kullanıcı (Dec 14): dershanede her katta 4–5 sınıfa tek kumanda; eski TV kumandasından IR LED
+  sökecek, direnci yok, 1–2 m yeter. "Güncelleme olarak çıkarttırma, köşede klima eklentisi olarak
+  beklesin": **dev/daxen'e ve main'e birleştirme, sürüm çıkarma yok**; LED'i takınca kendisi söyleyecek.
+- IR LED IO27 (CN1; DS3231 SCL ile ortak: dsState > 0 iken gönderme yok), alıcı IO35 (P3), IRrecv
+  zamanlayıcı 2 (kernel 3'ü kullanıyor). IRremoteESP8266 2.8.6, yalnız 21 klima protokolü (+RAW, HASH).
+- Uygulama `apps/klima.h` (AID_KLIMA, AID_LOOK'tan sonra), `sys/ir.h`, `core/klimacalc.h` (önek klm/Klm/KLM_:
+  kl* Klondike'ta). Belge `docs/klima.md`. Kartta denenmedi: menzil dirençsiz Düşük'te, markaların tutması.

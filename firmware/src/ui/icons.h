@@ -279,7 +279,7 @@ static void drawSignal(int x, int y, int rssi, uint16_t on, uint16_t off) {
 static uint16_t iconTint(uint8_t id) {
   uint16_t c;
   switch (id) {
-    case I_WIFI: case I_GLOBE: case I_RADAR: case I_SENTRY: case I_TRANSFER: case I_CLOUD: case I_PARTLY: c = rgbn(70, 150, 230); break;
+    case I_WIFI: case I_GLOBE: case I_RADAR: case I_SENTRY: case I_TRANSFER: case I_CLOUD: case I_PARTLY: case I_SNOW: c = rgbn(70, 150, 230); break;
     case I_TARGET: case I_NOTES: case I_TODO: case I_BOOK: case I_CARDS: case I_CALC: case I_ALARM: c = rgbn(80, 190, 120); break;
     case I_GAMEPAD: case I_SWORD: case I_ROOK: case I_GRID: case I_TILES: case I_MINE: case I_SNAKE: case I_BLOCKS: case I_BALL: c = rgbn(235, 130, 60); break;
     case I_PENCIL: case I_PHOTO: case I_HEADPHONES: case I_STYLO: case I_WAVE: c = rgbn(225, 100, 160); break;

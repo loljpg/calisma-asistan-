@@ -62,6 +62,7 @@
 #include "apps/network.h"
 #include "apps/sentry.h"  // Oda Nöbetçisi: Wi-Fi CSI ile hareket, ışık değişimi
 #include "apps/radar.h"   // Ağ Radarı: aynı Wi-Fi'deki cihazlar, üretici ve ad
+#include "apps/klima.h"   // Klima: kızılötesi kumanda (IO27 LED, IO35 alıcı)
 #else
 #include "apps/player.h"  // SD'den Bluetooth kulaklığa müzik
 #include "apps/focus.h"   // odak sesleri (kartta üretilen gürültüler)

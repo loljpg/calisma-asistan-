@@ -1086,7 +1086,8 @@ static void testNet() {
   CHECK(at[AID_TRANSFER] == &APP_TRANSFER && at[AID_CALC] == &APP_CALC && at[AID_PLAYER] == &APP_SESSION);
   CHECK(at[AID_CLOCK] == &APP_CLOCK && at[AID_WEATHER] == &APP_WEATHER && at[AID_TODO] == &APP_TODO && at[AID_GAMES] == &APP_GAMES);
   CHECK(at[AID_PHOTOS] == &APP_PHOTOS && at[AID_READER] == &APP_READER && at[AID_DRAW] == &APP_DRAW && at[AID_CARDS] == &APP_CARDS);
-  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_MARKET] == &APP_MARKET && at[AID_SENTRY] == &APP_SENTRY && at[AID_RADAR] == &APP_RADAR && at[AID_SESSION] == &APP_SESSION && appTableCount() == 28);
+  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_MARKET] == &APP_MARKET && at[AID_SENTRY] == &APP_SENTRY && at[AID_RADAR] == &APP_RADAR && at[AID_SESSION] == &APP_SESSION && appTableCount() == 29);
+  CHECK(at[AID_LOOK] == &APP_LOOK && at[AID_KLIMA] == &APP_KLIMA && AID_KLIMA < lnAppN());  // Klima başlatıcıda
   CHECK(at[AID_STYLO] == &APP_SESSION && at[AID_FOCUS] == &APP_SESSION);  // müzik uygulamaları Araçlar'da oturum geçişi
 
   group("terminal ağ komutları");
@@ -4338,6 +4339,212 @@ static void testInterface() {
   }
 }
 
+static void testKlima() {
+  group("Klima: marka tablosu");
+  {
+    CHECK(KLM_BRAND_N == 22);
+    for (int i = 0; i < KLM_BRAND_N; i++) {
+      CHECK(klmKnown(KLM_BRANDS[i].proto) && strlen(KLM_BRANDS[i].name) > 1);
+      for (int j = 0; j < i; j++) CHECK(KLM_BRANDS[i].proto != KLM_BRANDS[j].proto || KLM_BRANDS[i].model != KLM_BRANDS[j].model);
+    }
+    CHECK(!klmKnown(KLMP_NONE) && !klmKnown(999) && klmBrandOf(KLMP_VESTEL) == 0 && klmBrandOf(KLMP_COOLIX) == 3);
+  }
+  group("Klima: durumun saklanması");
+  {
+    KlmState a;
+    a.proto = KLMP_GREE, a.power = true, a.mode = KLMM_HEAT, a.temp = 27, a.fan = KLMF_HIGH, a.swing = true, a.turbo = true;
+    KlmState b;
+    CHECK(klmLoad(klmSave(a), b) && b.same(a) && b.proto == KLMP_GREE && b.temp == 27 && b.mode == KLMM_HEAT && b.turbo);
+    CHECK(!klmLoad("", b) && !klmLoad("k1:1,2", b) && !klmLoad("x9:15,-1,1,1,24,0,0,0,0", b) && !klmLoad("k1:15,-1,1,1,24,0,0,0,zz", b));
+    KlmState c;
+    CHECK(klmLoad("k1:999,-1,1,1,99,9,0,0,0", c) && c.proto == KLMP_NONE && c.temp == KLM_TMAX && c.fan == KLMF_AUTO);
+    CHECK(klmSummary(KlmState()) == "Kapalı");
+    CHECK(klmSummary(a).startsWith("Açık · Sıcak 27°"));
+    KlmState t = a;
+    klmQuiet(t, true);
+    CHECK(t.quiet && !t.turbo);
+    klmTurbo(t, true);
+    CHECK(t.turbo && !t.quiet);
+    a.mode = KLMM_FAN;
+    CHECK(!klmTempUsed(a));
+  }
+  group("Klima: ham tuş dosyası");
+  {
+    KlmRaw r;
+    r.khz = 38;
+    for (int i = 0; i < 99; i++) r.us.push_back(300 + i * 7);
+    KlmRaw q;
+    CHECK(klmRawParse(klmRawText(r).c_str(), q) && q.khz == 38 && q.us == r.us);
+    CHECK(!klmRawParse("", q) && !klmRawParse("khz 38\n1 2 3", q));                  // çok kısa
+    CHECK(!klmRawParse("khz 99\n" "100 200 100 200 100 200 100 200 100 200 100 200 100", q));  // frekans
+    CHECK(!klmRawParse("100 200 100 200 100 200 100 200 100 200 100 200 100", q));  // khz satırı yok
+    CHECK(!klmRawParse("khz 38\n100 0 100 200 100 200 100 200 100 200 100 200 100", q));
+    CHECK(klmRawParse("# not\nkhz 36\n9000 4500 560 560 560 1690 560 560 560 1690 560 560 560 560\n", q) && q.khz == 36 &&
+          q.us.size() == 13);  // çift sayıda: sondaki boşluk atılır
+    CHECK(klmFileName("  Aç/Kapat:24°  ") == "AçKapat24°" && klmFileName("..") == "" && klmFileName(String("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")).length() == 40);
+    CHECK(klmFileName(String("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaş")) == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");  // 39 + ş: yarım harf kalmaz
+  }
+  group("Klima: marka arama");
+  {
+    KlmScan sc;
+    KlmState base;
+    base.proto = KLMP_GREE;
+    base.temp = 18;
+    KlmState p = sc.probe(base);
+    CHECK(p.proto == KLM_BRANDS[0].proto && p.power && p.temp == 24 && p.mode == KLMM_COOL);
+    sc.offTest = true;
+    CHECK(!sc.probe(base).power && sc.probe(base).temp == 18);
+    sc.prev();
+    CHECK(sc.idx == KLM_BRAND_N - 1);
+    sc.next();
+    CHECK(sc.idx == 0);
+    CHECK(!sc.due(100000));
+    sc.autoRun = true, sc.sentAt = 1000;
+    CHECK(!sc.due(1000 + KLM_SCAN_STEP_MS - 1) && sc.due(1000 + KLM_SCAN_STEP_MS));
+  }
+  group("Klima: uygulama");
+  {
+    int8_t ds = dsState;
+    dsState = 0;
+    g_irSends = 0, g_irBlinks = 0;
+    {
+      Lock l;
+      prefs.begin("klima", false);
+      prefs.clear();
+      prefs.end();
+    }
+    openApp(AID_KLIMA);
+    CHECK(curApp == &APP_KLIMA && klmPage == KLMG_MAIN && klmSt.proto == KLMP_NONE && klmPwr == KLMW_LOW);
+    shot("klima_ilk");
+    tap(268, 50);  // aç: marka yok
+    CHECK(g_irSends == 0 && klmStatus == "Önce markayı seç" && !klmSt.power);
+    tap(100, 50);  // marka listesi
+    CHECK(klmPage == KLMG_BRAND);
+    tap(100, HDR_H + KLM_ROW + 10);  // ilk marka: Vestel
+    CHECK(klmPage == KLMG_MAIN && klmSt.proto == KLMP_VESTEL);
+    tap(270, 50);  // aç/kapa: beklemeden gider
+    CHECK(g_irSends == 1 && g_irLast.power && g_irPwr == KLMW_LOW && !g_irHadPrev);
+    int t0 = klmSt.temp;
+    tap(285, 100), tap(285, 100), tap(285, 100);  // üç kez +: tek gönderiş
+    CHECK(klmSt.temp == t0 + 3 && g_irSends == 1);
+    step(500);
+    CHECK(g_irSends == 2 && g_irLast.temp == t0 + 3 && g_irHadPrev && g_irPrev.temp == t0);
+    tap(8 + 304 * 2 / 5 + 20, 150);  // kip: Sıcak
+    tap(52 + 260 * 3 / 4 + 20, 183);  // fan 3
+    tap(150, 212);                    // turbo
+    step(500);
+    CHECK(g_irLast.mode == KLMM_HEAT && g_irLast.fan == KLMF_HIGH && g_irLast.turbo && g_irSends == 3);
+    shot("klima_ana");
+    tap(8 + 304 * 4 / 5 + 20, 150);  // Fan kipi: sıcaklık tuşları uyarır
+    step(500);
+    int s = g_irSends;
+    tap(30, 100);
+    step(500);
+    CHECK(g_irSends == s && klmSt.mode == KLMM_FAN);
+    appExit();
+    openApp(AID_KLIMA);  // durum kalıcı
+    CHECK(klmSt.proto == KLMP_VESTEL && klmSt.mode == KLMM_FAN && klmSt.turbo && klmSt.power);
+
+    // pilli saat takılıyken LED'e dokunulmaz
+    dsState = 1;
+    s = g_irSends;
+    tap(270, 50);
+    CHECK(g_irSends == s && klmStatus.startsWith("Pilli saat"));
+    dsState = 0;
+
+    // marka arama: otomatik ilerler, "Çalıştı" markayı kaydeder
+    klmPage = KLMG_MAIN;
+    klmScanStart();
+    CHECK(klmPage == KLMG_SCAN && klmScan.idx == 0);
+    s = g_irSends;
+    tap(60, HDR_H + 175);  // otomatik
+    CHECK(klmScan.autoRun && g_irSends == s + 1 && g_irLast.proto == KLM_BRANDS[0].proto && g_irLast.temp == 24);
+    step(KLM_SCAN_STEP_MS + 100);
+    CHECK(klmScan.idx == 1 && g_irSends == s + 2 && g_irLast.proto == KLM_BRANDS[1].proto);
+    shot("klima_ara");
+    tap(200, HDR_H + 175);  // Çalıştı
+    CHECK(klmPage == KLMG_MAIN && klmSt.proto == KLM_BRANDS[1].proto && klmSt.temp == 24 && klmSt.mode == KLMM_COOL);
+
+    // öğrenme: gürültü atlanır, tanınan klima markası kullanılır
+    g_irIdleHigh = false;
+    klmLearnBegin();
+    CHECK(klmPage == KLMG_LEARN && irLearnOn() && klmRxWarn);
+    KlmCapture noise;
+    noise.raw.us = {100, 200, 100};
+    KlmCapture ac;
+    for (int i = 0; i < 199; i++) ac.raw.us.push_back(500 + (i % 2) * 1100);
+    ac.proto = KLMP_SAMSUNG, ac.isAc = true;
+    ac.state.proto = KLMP_SAMSUNG, ac.state.power = true, ac.state.temp = 21, ac.state.mode = KLMM_DRY;
+    g_irQueue = {noise, ac};
+    step(40);
+    CHECK(klmCapOk && klmCap.isAc && g_irQueue.empty());
+    shot("klima_ogren");
+    tap(160, HDR_H + 116);  // bu markayı kullan
+    CHECK(klmPage == KLMG_MAIN && !irLearnOn() && klmSt.proto == KLMP_SAMSUNG && klmSt.temp == 21 && klmSt.mode == KLMM_DRY);
+
+    // tanınmayan sinyal: tuş olarak kaydet, listeden gönder, sil
+    g_irIdleHigh = true;
+    klmLearnBegin();
+    KlmCapture un;
+    un.raw = ac.raw;
+    un.proto = -1;
+    g_irQueue = {un};
+    step(40);
+    CHECK(klmCapOk && !klmCap.isAc);
+    s = g_irSends;
+    tap(160, HDR_H + 116);  // gönderip dene
+    CHECK(g_irSends == s + 1 && g_irLastRaw.us == un.raw.us);
+    tap(80, HDR_H + 160);  // tuş olarak kaydet
+    CHECK(kbm.active);
+    kbm.value = "Aç 22 derece";
+    kbmFinish(true);
+    CHECK(SD.exists(KLM_DIR "/Aç 22 derece.ir"));
+    klmBack();
+    CHECK(!irLearnOn() && klmPage == KLMG_MAIN);
+    klmLoadFiles();
+    klmPage = KLMG_SAVED;
+    klmDraw(true);
+    CHECK(klmFiles.size() == 1 && klmFiles[0] == "Aç 22 derece");
+    shot("klima_tuslar");
+    g_irLastRaw = KlmRaw();
+    tap(160, HDR_H + 15);
+    CHECK(g_irLastRaw.us == un.raw.us);
+    hold(160, HDR_H + 15);
+    CHECK(ov.kind == OV_DIALOG);
+    {
+      auto cb = ov.cb;  // Sil
+      ov = Overlay();
+      cb(1);
+    }
+    CHECK(!SD.exists(KLM_DIR "/Aç 22 derece.ir") && klmFiles.empty());
+
+    // ayarlar: yüksek güç onay ister; LED'i dene
+    klmPage = KLMG_SET;
+    klmDraw(true);
+    shot("klima_ayar");
+    tap(120 + 192 * 5 / 6, HDR_H + 16);
+    CHECK(ov.kind == OV_DIALOG && klmPwr == KLMW_LOW);
+    ov = Overlay();
+    tap(120 + 192 / 2, HDR_H + 16);
+    CHECK(klmPwr == KLMW_MID);
+    tap(160, HDR_H + 68);
+    CHECK(g_irBlinks == 1 && g_irPwr == KLMW_MID);
+    klmBack();
+    // öğrenmedeyken çıkış alıcıyı kapatır; bellek yoksa açılmaz
+    klmLearnBegin();
+    appExit();
+    CHECK(!irLearnOn());
+    g_irNoHeap = true;
+    openApp(AID_KLIMA);
+    klmLearnBegin();
+    CHECK(klmPage == KLMG_MAIN && !irLearnOn() && ov.kind == OV_DIALOG);
+    ov = Overlay();
+    g_irNoHeap = false;
+    appExit();
+    dsState = ds;
+  }
+}
+
 int main() {
   setupState();
   testCalib();
@@ -4370,6 +4577,7 @@ int main() {
   testClock();
   testSentry();
   testRadar();
+  testKlima();
   testInterface();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);  // her kullanım begin()/end() içinde

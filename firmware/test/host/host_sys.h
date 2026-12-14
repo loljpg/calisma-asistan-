@@ -234,6 +234,53 @@ static void ndConnInfo(std::vector<String>& o) {
   o.push_back("Kartın MAC'i: 24:6F:28:AA:BB:CC");
 }
 static void ndSaved(std::vector<String>& o) { o.push_back("  EvAgi  (şifreli)"); }
+
+#ifndef DX_MUSIC
+// --- Klima (sys/ir.h taklidi): gönderilenler kaydedilir, öğrenmede yakalamalar sıradan verilir ---
+static int g_irSends = 0;          // gönderme sayısı (durum + ham + yanıp sönme)
+static KlmState g_irLast, g_irPrev;  // son gönderilen durum ve onunla verilen önceki durum
+static bool g_irHadPrev = false;
+static uint8_t g_irPwr = 255;
+static KlmRaw g_irLastRaw;
+static int g_irBlinks = 0;
+static bool g_irRxOn = false, g_irIdleHigh = true, g_irNoHeap = false;
+static std::vector<KlmCapture> g_irQueue;  // irLearnPoll sırayla verir
+static bool irSupported(int16_t proto) { return klmKnown(proto); }
+static uint8_t irSend(const KlmState& s, const KlmState* prev, uint8_t pwr) {
+  if (s.proto < 0) return KLMS_NOBRAND;
+  if (!irSupported(s.proto)) return KLMS_UNSUP;
+  if (dsState > 0) return KLMS_CLASH;
+  g_irSends++, g_irLast = s, g_irPwr = pwr;
+  g_irHadPrev = prev != nullptr;
+  if (prev) g_irPrev = *prev;
+  return KLMS_OK;
+}
+static uint8_t irSendRaw(const KlmRaw& r, uint8_t pwr) {
+  if (dsState > 0) return KLMS_CLASH;
+  if (r.us.empty()) return KLMS_UNSUP;
+  g_irSends++, g_irLastRaw = r, g_irPwr = pwr;
+  return KLMS_OK;
+}
+static uint8_t irBlink(uint8_t pwr, int) {
+  if (dsState > 0) return KLMS_CLASH;
+  g_irBlinks++, g_irPwr = pwr;
+  return KLMS_OK;
+}
+static bool irLearnStart() {
+  if (g_irNoHeap) return false;
+  g_irRxOn = true;
+  return true;
+}
+static void irLearnStop() { g_irRxOn = false; }
+static bool irLearnOn() { return g_irRxOn; }
+static int irLearnPoll(KlmCapture& c) {
+  if (!g_irRxOn || g_irQueue.empty()) return 0;
+  c = g_irQueue.front();
+  g_irQueue.erase(g_irQueue.begin());
+  return 1;
+}
+static bool irRxIdleHigh() { return g_irIdleHigh; }
+#endif
 static bool weatherSearch(const String& q, std::vector<GeoHit>& out) {
   out.push_back({"İstanbul", "İstanbul, Türkiye", 41.01f, 28.97f});
   out.push_back({"Istanbul", "Ohio, ABD", 40.f, -83.f});

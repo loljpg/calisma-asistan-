@@ -7,10 +7,15 @@ olmayan parçayı arar, bulamazsa hiçbir şey yapmaz (bellek ve uç harcamaz).
 
 | Soket | Uçlar | Not |
 | --- | --- | --- |
-| CN1 | GND, IO22, IO27, 3,3 V | I2C hattı: SDA IO22, SCL IO27 (`config.h`: `PIN_I2C_SDA`, `PIN_I2C_SCL`) |
-| P3 | GND, IO35, IO22, IO21 | IO35 yalnızca giriş (ADC). IO21 ekran ışığını sürer: kullanılamaz |
+| CN1 | GND, IO22, IO27, 3,3 V | I2C hattı: SDA IO22, SCL IO27 (`config.h`: `PIN_I2C_SDA`, `PIN_I2C_SCL`). Klima IR LED'i de IO27'de (`PIN_IR_TX`): pilli saatle birlikte olmaz |
+| P3 | GND, IO35, IO22, IO21 | IO35 yalnızca giriş (ADC); Klima IR alıcısı burada (`PIN_IR_RX`). IO21 ekran ışığını sürer: kullanılamaz |
 | P1 | 5 V, TX, RX, GND | USB-seri çipine bağlı (günlük ve Terminal bu porttan) |
 | SPEAK | 2 uçlu 1,25 mm JST | IO26 → kart üzerindeki ses yükselteci |
+
+## Klima için IR LED ve alıcı
+
+Kızılötesi LED IO27'ye (CN1), isteğe bağlı IR alıcı IO35'e (P3). Bağlantı, dirençsiz kullanım ve
+markalar: [klima.md](klima.md). Yayınlanmadı (`dev/klima`).
 
 ## Hoparlör (SPEAK soketi)
 

@@ -70,6 +70,7 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/nodes.h"   // ek ESP32 düğümleri ve Bluetooth listesi
 #include "sys/hunt.h"    // tilki avı: dönerek yön bulma, sıcak-soğuk
 #include "sys/vanelink.h"  // DAXEN Gözcü telefon bağlantısı ve ev haritası
+#include "sys/ir.h"        // Klima: kızılötesi LED'den gönderme, alıcıdan öğrenme
 #include "sys/services.h"
 #include "sys/session.h"  // oturumlar: Müzik oturumunun yazılımını hazırlar ve açar
 
