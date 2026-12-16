@@ -333,6 +333,17 @@ static void testPlayer() {
   CHECK(plBtList()[0].name == "Galaxy Buds2" && a2dp.ssidCb("Galaxy Buds2", ad, -60));  // seçili önce; bulununca bağlan
   a2dp.ssidCb("Sony WH-1000XM4", ad, -50);
   CHECK(plBtList().size() == 3);  // aynı cihaz iki kez eklenmez
+  // Aranmadan bağlanan kulaklık (eşleşme kipinde kendisi bağlandı) listede görünür
+  {
+    auto keepF = plFound;
+    plFound.clear();
+    plSetTarget("Kulak X");
+    plOnState(ESP_A2D_CONNECTION_STATE_CONNECTED, nullptr);
+    plOnState(ESP_A2D_CONNECTION_STATE_CONNECTED, nullptr);
+    CHECK(plBtList().size() == 1 && plBtList()[0].name == "Kulak X");
+    plFound = keepF;
+    plSetTarget("Galaxy Buds2");
+  }
   a2dp.conn = true;
 
   group("Müzik oturumu: kalıcı durum");

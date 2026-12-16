@@ -828,7 +828,19 @@ static bool plOnFound(const char* ssid, esp_bd_addr_t, int rssi) {
   xSemaphoreGive(plBtMtx);
   return pick;
 }
-static void plOnState(esp_a2d_connection_state_t, void*) { plBtGen++; }
+// Kulaklık aranmadan bağlandıysa (eşleşme kipinde kendisi bağlandı ya da son bağlantıya doğrudan
+// bağlanıldı) aramada hiç bulunmaz; bağlıyken de arama yapılmaz. Liste boş kalmasın: seçili kulaklık eklenir.
+static void plOnState(esp_a2d_connection_state_t st, void*) {
+  if (st == ESP_A2D_CONNECTION_STATE_CONNECTED) {
+    xSemaphoreTake(plBtMtx, portMAX_DELAY);
+    bool have = !plTargetC[0];
+    for (auto& d : plFound)
+      if (d.name == plTargetC) have = true;
+    if (!have && plFound.size() < 12) plFound.push_back({String(plTargetC), 0});
+    xSemaphoreGive(plBtMtx);
+  }
+  plBtGen++;
+}
 static void plOnAudio(esp_a2d_audio_state_t st, void*) {
   plAudio = st == ESP_A2D_AUDIO_STATE_STARTED;
   plBtGen++;

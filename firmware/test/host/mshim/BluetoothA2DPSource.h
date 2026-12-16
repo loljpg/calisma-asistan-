@@ -3,6 +3,7 @@
 #include <Arduino.h>
 typedef uint8_t esp_bd_addr_t[6];
 typedef int esp_a2d_connection_state_t;
+static const int ESP_A2D_CONNECTION_STATE_CONNECTED = 2;
 typedef enum { ESP_A2D_AUDIO_STATE_REMOTE_SUSPEND = 0, ESP_A2D_AUDIO_STATE_STOPPED, ESP_A2D_AUDIO_STATE_STARTED } esp_a2d_audio_state_t;
 typedef enum {
   ESP_A2D_MEDIA_CTRL_NONE = 0,
