@@ -8,17 +8,22 @@
 //   'I' kumanda : u16 sıra, i8 jx, i8 jy (−100 … 100; jy + aşağı), u8 basılı tuşlar (FB_B_*, 128 duraklat).
 //                 Saniyede 60 kez. Telefon kısa dokunuşu en az 3 paket basılı yollar (kenar kaybolmasın).
 //   'Q' çıkış
+//   'N' adlar      : u8 takım (255: takım listesi). Yuvası olmayan telefon da sorabilir.
+//   'E' ad değiştir: u8 takım, u8 sıra (0 … 17 oyuncu, 255 takım adı), u8 uzunluk, UTF-8 ad (0: varsayılana dön)
 // CYD → telefon (gönderenin adresine), saniyede 10 kez ve her olayda:
 //   'W' hoş geldin : u8 yuva (0/1), u16 yazılım sürümü
 //   'T' durum      : FBT_* konumları: u8 yuva, u8 ekran (FBS_*), u8 taraf (0 ev, 1 deplasman, 255 yok),
 //                    u8 skor ev, u8 skor dep, u8 dakika, u8 top bizde, u8 olay sırası, u8 olay (FBV_*),
 //                    3 × u8 kendi forma rengi, 3 × u8 rakip, 3 harf ev, 3 harf dep, u8 kontrol edilen no
+//   'L' takımlar   : u8 sayı, her takım: u8 uzunluk, ad, 3 × u8 forma rengi
+//   'G' kadro      : u8 takım, u8 sonuç (0 reddedildi, 1 kaydedildi, 2 liste), u8 uzunluk, takım adı, u8 sayı,
+//                    her oyuncu: u8 sıra, u8 numara, u8 mevki (0 K 1 D 2 O 3 F), u8 değişti mi, u8 uzunluk, ad
 #include <stdint.h>
 
 static const uint16_t FB_PORT = 47810;
 static const uint8_t FB_VER = 1;
 static const uint8_t FB_B_PAUSE = 128;
-enum : uint8_t { FBS_MENU, FBS_MATCH, FBS_PAUSE, FBS_HALF, FBS_END };
+enum : uint8_t { FBS_MENU, FBS_MATCH, FBS_PAUSE, FBS_HALF, FBS_END, FBS_SQUAD };
 // telefon titreşimi: kısa (vuruş), orta (müdahale, direk), uzun (gol bizim), çift (gol yedik), düdük
 enum : uint8_t { FBV_NONE, FBV_KICK, FBV_TACKLE, FBV_POST, FBV_GOAL_US, FBV_GOAL_THEM, FBV_WHISTLE, FBV_SAVE };
 enum : uint8_t { FBT_SLOT = 4, FBT_SCREEN = 5, FBT_SIDE = 6, FBT_SA = 7, FBT_SB = 8, FBT_MIN = 9, FBT_BALL = 10,

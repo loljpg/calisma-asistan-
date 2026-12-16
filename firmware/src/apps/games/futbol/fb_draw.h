@@ -9,35 +9,49 @@ static const int FB_SW = 320, FB_SH = 240;
 static const int FB_TOP = 18;  // üstteki skor şeridi (uygulama çizer)
 static const float FB_SF = 7.6f, FB_SN = 11.2f, FB_K = 0.295f, FB_ZK = 0.95f, FB_PLH = 2.2f;  // oyuncu boyu abartılı
 
+// Kamera yakınlığı: 0 yakın (varsayılan), 1 orta, 2 uzak. Küçük sahada aynı ayarda daha yakın çeker.
+enum : uint8_t { FBZ_NEAR, FBZ_MID, FBZ_FAR };
+static const char* const FB_ZOOM_NAME[3] = {"Yakın", "Orta", "Uzak"};
+static const int FB_VR = 900;  // sanal satır (saha ekrana sığmazsa kamera aşağı yukarı da kayar)
 struct FbCam {
-  float x = FB_L / 2, vx = 0;
-  float rowY[FB_SH];      // satırın dünya derinliği (y)
-  float rowS[FB_SH];      // satırın ölçeği (piksel / metre)
-  int rowOfY0, rowOfYW;   // taç çizgilerinin satırı
+  float x = 52.5f, vx = 0;
+  float off = 0, voff = 0;  // dikey kayma (sanal satır)
+  int o = 0;                // bu karenin tam sayı kayması
+  int n = FB_SH;            // sanal satır sayısı
+  float zoom = 1;
+  float rowY[FB_VR];        // sanal satırın dünya derinliği (y)
+  float rowS[FB_VR];        // sanal satırın ölçeği (piksel / metre)
 };
 static FbCam fbCam;
 
-static inline float fbScaleAt(float y) { return FB_SF + (FB_SN - FB_SF) * fbClamp((y + 6) / 78.0f, 0, 1.2f); }
-
-// Satır tablosu: alttan yukarı, her satırda derinlik 1/(K·ölçek) kadar azalır
-static void fbCamInit() {
-  float y = FB_W + 3.0f;
-  for (int r = FB_SH - 1; r >= 0; r--) {
-    float s = fbScaleAt(y);
-    fbCam.rowY[r] = y, fbCam.rowS[r] = s;
-    y -= 1.0f / (FB_K * s);
-  }
-  fbCam.rowOfY0 = fbCam.rowOfYW = 0;
-  for (int r = 0; r < FB_SH; r++) {
-    if (fbCam.rowY[r] <= 0) fbCam.rowOfY0 = r;
-    if (fbCam.rowY[r] <= FB_W) fbCam.rowOfYW = r;
-  }
+static inline float fbScaleAt(float y) {
+  return fbCam.zoom * (FB_SF + (FB_SN - FB_SF) * fbClamp((y + 6) / (FB_W + 10), 0, 1.2f));
+}
+static float fbZoomFor(int nOn, int z) {
+  static const float Z[3][3] = {{1.7f, 1.35f, 1.0f}, {1.9f, 1.55f, 1.3f}, {2.3f, 2.0f, 1.8f}};
+  return Z[nOn <= 5 ? 2 : nOn <= 7 ? 1 : 0][z < 0 ? 0 : z > 2 ? 2 : z];
 }
 
+// Satır tablosu: alttan yukarı, her satırda derinlik 1/(K·ölçek) kadar azalır; tribüne dek
+static void fbCamSetup(int zoomOpt) {
+  fbCam.zoom = fbZoomFor(FM ? FM->nOn : 11, zoomOpt);
+  static float tmpY[FB_VR];
+  int n = 0;
+  float y = FB_W + 3.0f;
+  while (n < FB_VR && (n < FB_SH || y > -8.0f)) {
+    tmpY[n++] = y;
+    y -= 1.0f / (FB_K * fbScaleAt(y));
+  }
+  fbCam.n = n;
+  for (int r = 0; r < n; r++) fbCam.rowY[r] = tmpY[n - 1 - r], fbCam.rowS[r] = fbScaleAt(fbCam.rowY[r]);
+  fbCam.x = FM ? FM->b.x : FB_L / 2, fbCam.vx = 0;
+  fbCam.off = (float)(n - FB_SH), fbCam.voff = 0, fbCam.o = n - FB_SH;
+}
+static void fbCamInit() { fbCamSetup(FBZ_FAR); }
+
 // Dünya → ekran (zemindeki nokta); z yükseklik
-static inline float fbRowOf(float y) {  // derinliğin satırı (kesirli)
-  // tablo artan: ikili arama
-  int lo = 0, hi = FB_SH - 1;
+static inline float fbVRowOf(float y) {  // derinliğin sanal satırı (kesirli)
+  int lo = 0, hi = fbCam.n - 1;
   if (y <= fbCam.rowY[0]) return 0;
   if (y >= fbCam.rowY[hi]) return (float)hi;
   while (hi - lo > 1) {
@@ -47,22 +61,32 @@ static inline float fbRowOf(float y) {  // derinliğin satırı (kesirli)
   }
   return lo + (y - fbCam.rowY[lo]) / (fbCam.rowY[hi] - fbCam.rowY[lo]);
 }
+static inline float fbRowOf(float y) { return fbVRowOf(y) - fbCam.o; }  // ekran satırı
 static inline void fbProject(float x, float y, float z, float& sx, float& sy, float& s) {
   s = fbScaleAt(y);
   sx = FB_SW / 2 + (x - fbCam.x) * s;
   sy = fbRowOf(y) - z * s * FB_ZK;
 }
 
-// Kamera topu izler (önüne biraz bakar), yumuşak
+// Kamera topu izler (önüne biraz bakar), yumuşak; saha ekrana sığmıyorsa derinlikte de
 static void fbCamUpdate(float dt) {
   const FbBall& b = FM->b;
-  float lead = fbClamp(b.vx * 0.35f, -8, 8);
+  float lead = fbClamp(b.vx * 0.35f, -8, 8) * fmaxf(0.5f, FB_SC);
   float want = b.x + lead;
-  float halfNear = FB_SW / 2 / FB_SN;  // yakın kenarda görünen yarım genişlik
-  want = fbClamp(want, halfNear - 6, FB_L - halfNear + 6);
+  float halfNear = FB_SW / 2 / (FB_SN * fbCam.zoom);  // yakın kenarda görünen yarım genişlik
+  want = fbClamp(want, halfNear - 6 * FB_SC, FB_L - halfNear + 6 * FB_SC);
   float d = want - fbCam.x;
   fbCam.vx += (d * 6 - fbCam.vx * 4.5f) * dt;
   fbCam.x += fbCam.vx * dt;
+  int maxOff = fbCam.n - FB_SH;
+  if (maxOff > 0) {
+    float wantO = fbClamp(fbVRowOf(b.y) - b.z * fbScaleAt(b.y) * FB_ZK * 0.5f - FB_SH * 0.56f, 0, (float)maxOff);
+    float dv = wantO - fbCam.off;
+    fbCam.voff += (dv * 6 - fbCam.voff * 4.5f) * dt;
+    fbCam.off = fbClamp(fbCam.off + fbCam.voff * dt, 0, (float)maxOff);
+  } else
+    fbCam.off = 0;
+  fbCam.o = (int)(fbCam.off + 0.5f);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -204,6 +228,10 @@ static void fbFramePrep() {
   fbObjN = 0;
   for (int i = 0; i < 2 * FB_NP; i++) {
     const FbPl& p = FM->pl[i];
+    if (!p.on) {
+      fbPlS[i] = 0, fbPlSY[i] = -1000;
+      continue;
+    }
     float sx, sy, s;
     fbProject(p.x, p.y, 0, sx, sy, s);
     fbPlSX[i] = sx, fbPlSY[i] = sy, fbPlS[i] = s;
@@ -218,7 +246,7 @@ static void fbFramePrep() {
   fbBallGY = gy;
   fbObjs[fbObjN++] = FbObj{b.y + 0.01f, 1, 0, (int16_t)(fbBallSX - 4), (int16_t)(fbBallSY - 4), (int16_t)(fbBallSX + 4), (int16_t)(gy + 3)};
   for (int g = 0; g < 2; g++) {
-    float gxw = g ? FB_L : 0, ox = g ? 2.0f : -2.0f;
+    float gxw = g ? FB_L : 0, ox = (g ? 1 : -1) * FB_GOAL_H * 0.82f;
     float ax, ay, as, bx, by, bs;
     fbProject(gxw + ox, FB_W / 2 - FB_GOAL_W / 2, FB_GOAL_H, ax, ay, as);
     fbProject(gxw, FB_W / 2 + FB_GOAL_W / 2, 0, bx, by, bs);
@@ -250,8 +278,11 @@ static inline void fbHSpan(uint16_t* row, int a, int b, uint16_t c) {
 
 // Zemin satırı: çim şeritleri, çizgiler, saha dışı, reklam panoları, tribün
 static void fbGroundRow(int r, uint16_t* row) {
-  float y = fbCam.rowY[r], s = fbCam.rowS[r];
-  float yN = r + 1 < FB_SH ? fbCam.rowY[r + 1] : y + 0.2f;  // satırın kapladığı derinlik [y, yN)
+  int v = r + fbCam.o;
+  if (v < 0) v = 0;
+  if (v >= fbCam.n) v = fbCam.n - 1;
+  float y = fbCam.rowY[v], s = fbCam.rowS[v];
+  float yN = v + 1 < fbCam.n ? fbCam.rowY[v + 1] : y + 0.2f;  // satırın kapladığı derinlik [y, yN)
   float cx = fbCam.x;
   auto sxOf = [&](float wx) { return (int)floorf(FB_SW / 2 + (wx - cx) * s); };
   if (y < -5.2f) {  // tribün: koyu, kalabalık noktaları
@@ -280,9 +311,9 @@ static void fbGroundRow(int r, uint16_t* row) {
     return;
   }
   // çim: dünya x'e göre şeritler (5,25 m)
-  int shade = (int)fbClamp((y + 3) / 74 * 31, 0, 31);
+  int shade = (int)fbClamp((y + 3) / (FB_W + 6) * 31, 0, 31);
   float wx0 = cx - FB_SW / 2 / s;
-  float stripe = 105.0f / 20;
+  float stripe = FB_L / roundf(FB_L / 5.25f / 2) / 2;  // çift sayıda şerit
   int x = 0;
   while (x < FB_SW) {
     float wx = wx0 + x / s;
@@ -307,14 +338,14 @@ static void fbGroundRow(int r, uint16_t* row) {
   auto onLine = [&](float ly) { return ly >= y && ly < yN; };
   // yatay çizgiler (derinlik sabit): taç çizgileri, ceza alanları, kale alanları
   if (onLine(0) || onLine(FB_W)) fbHSpan(row, sxOf(0), sxOf(FB_L) + 1, L);
-  const float boxW = 40.32f / 2, smallW = 18.32f / 2;
+  const float boxW = FB_BOX_W / 2, smallW = FB_SIX_W / 2, BL = FB_BOX_L, SL = FB_SIX_L;
   if (onLine(FB_W / 2 - boxW) || onLine(FB_W / 2 + boxW)) {
-    fbHSpan(row, sxOf(0), sxOf(16.5f) + 1, L);
-    fbHSpan(row, sxOf(FB_L - 16.5f), sxOf(FB_L) + 1, L);
+    fbHSpan(row, sxOf(0), sxOf(BL) + 1, L);
+    fbHSpan(row, sxOf(FB_L - BL), sxOf(FB_L) + 1, L);
   }
   if (onLine(FB_W / 2 - smallW) || onLine(FB_W / 2 + smallW)) {
-    fbHSpan(row, sxOf(0), sxOf(5.5f) + 1, L);
-    fbHSpan(row, sxOf(FB_L - 5.5f), sxOf(FB_L) + 1, L);
+    fbHSpan(row, sxOf(0), sxOf(SL) + 1, L);
+    fbHSpan(row, sxOf(FB_L - SL), sxOf(FB_L) + 1, L);
   }
   if (y < -0.1f || y > FB_W + 0.1f) return;
   // dikey çizgiler (x sabit), 1-2 piksel
@@ -322,10 +353,11 @@ static void fbGroundRow(int r, uint16_t* row) {
     int px = sxOf(wx);
     fbPut(row, px, L);
     if (s > 7.2f) fbPut(row, px + 1, L);
+    if (s > 16.0f) fbPut(row, px + 2, L);
   };
   vline(0), vline(FB_L), vline(FB_L / 2);
-  if (fabsf(y - FB_W / 2) <= boxW) vline(16.5f), vline(FB_L - 16.5f);
-  if (fabsf(y - FB_W / 2) <= smallW) vline(5.5f), vline(FB_L - 5.5f);
+  if (fabsf(y - FB_W / 2) <= boxW) vline(BL), vline(FB_L - BL);
+  if (fabsf(y - FB_W / 2) <= smallW) vline(SL), vline(FB_L - SL);
   // daireler: orta yuvarlak, ceza yayları; satırın üst ve alt derinliğinde kesişim arası doldurulur
   auto circle = [&](float ccx, float ccy, float rad, float clipLo, float clipHi) {
     float d0 = y - ccy, d1 = yN - ccy;
@@ -338,19 +370,22 @@ static void fbGroundRow(int r, uint16_t* row) {
       fbHSpan(row, sxOf(xa), sxOf(xb) + 1, L);
     }
   };
-  circle(FB_L / 2, FB_W / 2, 9.15f, -1, FB_L + 1);
-  circle(11, FB_W / 2, 9.15f, 16.5f, FB_L);  // ceza yayları: ceza alanının dışında kalan kısım
-  circle(FB_L - 11, FB_W / 2, 9.15f, 0, FB_L - 16.5f);
+  circle(FB_L / 2, FB_W / 2, FB_CIRC, -1, FB_L + 1);
+  if (FB_SPOT + FB_CIRC > BL) {  // ceza yayları: ceza alanının dışında kalan kısım
+    circle(FB_SPOT, FB_W / 2, FB_CIRC, BL, FB_L);
+    circle(FB_L - FB_SPOT, FB_W / 2, FB_CIRC, 0, FB_L - BL);
+  }
   // nokta: santra ve penaltı
   if (onLine(FB_W / 2)) {
     fbPut(row, sxOf(FB_L / 2), L), fbPut(row, sxOf(FB_L / 2) + 1, L);
-    fbPut(row, sxOf(11), L), fbPut(row, sxOf(FB_L - 11), L);
+    fbPut(row, sxOf(FB_SPOT), L), fbPut(row, sxOf(FB_L - FB_SPOT), L);
   }
 }
 
 // Gölgeler: oyuncu ve top altında koyu elips
 static void fbShadows(int r, uint16_t* row) {
   for (int i = 0; i < 2 * FB_NP; i++) {
+    if (!FM->pl[i].on) continue;
     float sy = fbPlSY[i], s = fbPlS[i];
     float ry = s * 0.12f + 0.6f, rx = s * 0.42f;
     float dy = (r + 0.5f - sy) / ry;
@@ -430,7 +465,7 @@ static void fbDrawBallRow(int r, uint16_t* row) {
 
 // Kale: direkler, üst direk, ağ
 static void fbDrawGoalRow(int g, int r, uint16_t* row) {
-  float gx = g ? FB_L : 0, back = g ? 2.0f : -2.0f;
+  float gx = g ? FB_L : 0, back = (g ? 1 : -1) * FB_GOAL_H * 0.82f;
   float y0 = FB_W / 2 - FB_GOAL_W / 2, y1 = FB_W / 2 + FB_GOAL_W / 2;
   uint16_t net = fbRgb(214, 220, 214), post = fbWhite;
   // ağ: arka düzlem (x = gx+back) ve tavan; dikdörtgen kafes
@@ -493,11 +528,13 @@ static void fbMapRow(int r, uint16_t* row) {
     c = edge ? fbMix(c, fbWhite, 9) : fbDarken(c, 7);
   }
   // görünen bölge
-  float vx0 = (fbCam.x - FB_SW / 2 / FB_SN) / FB_L * FB_MAP_W, vx1 = (fbCam.x + FB_SW / 2 / FB_SN) / FB_L * FB_MAP_W;
+  float hv = FB_SW / 2 / (FB_SN * fbCam.zoom);
+  float vx0 = (fbCam.x - hv) / FB_L * FB_MAP_W, vx1 = (fbCam.x + hv) / FB_L * FB_MAP_W;
   if (my == 1 || my == FB_MAP_H - 2)
     for (int x = std::max(1, (int)vx0); x < std::min(FB_MAP_W - 1, (int)vx1); x++) row[FB_MAP_X + x] = fbMix(row[FB_MAP_X + x], fbWhite, 6);
   for (int i = 0; i < 2 * FB_NP; i++) {
     const FbPl& p = FM->pl[i];
+    if (!p.on) continue;
     int px = (int)(p.x / FB_L * (FB_MAP_W - 2)) + 1, py = (int)(p.y / FB_W * (FB_MAP_H - 2)) + 1;
     if (py == my || py + 1 == my) {
       uint16_t c = p.human >= 0 ? (p.human == 0 ? fbRgb(60, 170, 255) : fbRgb(255, 80, 70)) : fbPal[p.team].c1;

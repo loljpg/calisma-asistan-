@@ -1,0 +1,227 @@
+# PFE 13 kadroları → tools/fbsquads.py → src/apps/games/futbol/fb_squads.h
+# Satır: numara mevki(K/D/O/F) güç(50-90) tarz ten(0-4) saç(0-4) Ad
+#   tarz: H hızlı, Ş golcü, P pasör, S savunmacı, G güçlü, - düz
+# Sıra: ilk 11 (kaleci, sağ bek, stoper, stoper, sol bek, orta, orta, sağ kanat, sol kanat, 10/forvet,
+# santrfor), sonra 7 yedek. Adlar gerçek oyunculara benzer ama birebir değil.
+# Kaynak: 2025-26 kadroları ve 2026 yazı transfer haberleri (Aralık 2026 aramaları); bazı yedekler belirsiz.
+# ERZ, AMD, ÇRM için güvenilir kadro bulunamadı: oyun bunlar için uydurma kadro kurar.
+
+@BSK
+1 K 76 - 1 0 M. Şengözer
+2 D 71 H 1 0 Ö. Şahinar
+4 D 73 S 4 0 J. Opoko
+3 D 72 S 1 0 E. Bayrám
+22 D 73 H 0 1 M. Karbovnik
+6 O 73 S 1 0 B. Özdemer
+8 O 72 G 4 0 O. Kemén
+11 O 77 H 0 2 A. Skov Olsén
+17 O 74 H 1 0 Y. Sarí
+10 O 75 P 0 0 A. Fayzulaev
+14 F 78 Ş 0 0 E. Şomurodov
+34 K 69 - 1 0 V. Babajan
+39 D 70 H 4 0 C. Operri
+5 D 70 S 4 0 O. Ba
+7 O 71 P 0 0 I. Brnič
+16 O 70 H 0 4 E. Višča
+9 F 73 G 0 2 D. Selké
+99 F 72 Ş 1 0 U. Bozuk
+
+@SAM
+1 K 73 - 1 0 O. Kocukk
+2 D 70 H 1 0 Z. Yavur
+4 D 72 S 0 2 L. Šatka
+5 D 72 S 0 1 T. Borevkoviç
+3 D 72 H 0 2 L. Tomason
+6 O 71 S 1 0 C. Yüksell
+8 O 72 G 4 0 A. Makumbou
+7 O 74 H 4 0 A. Musabaa
+11 O 72 H 4 0 T. Kulibaly
+10 O 73 P 0 2 C. Holsé
+9 F 75 G 4 0 M. Muandilmaci
+12 K 68 - 0 1 A. Posiadalla
+15 D 70 G 4 0 C. Diabaté
+22 D 68 S 1 0 S. Gönüll
+14 O 71 P 4 0 O. Ntçam
+16 O 70 P 0 2 E. Vatt
+20 O 69 H 1 0 E. Kılınçç
+19 F 72 Ş 1 0 F. Kayaa
+
+@GOZ
+1 K 72 - 0 1 M. Liss
+2 D 69 H 4 0 N. Miroşi
+4 D 71 S 2 0 A. Godoí
+3 D 71 S 2 0 Helíton
+5 D 70 G 4 0 M. Bokelé
+8 O 72 P 0 1 A. Matoş
+6 O 70 S 4 0 I. Solét
+7 O 72 H 4 0 Olaitán
+18 O 69 S 4 0 A. Denis
+10 F 73 Ş 2 0 Juán
+9 F 73 H 4 0 S. Armstronk
+25 K 68 - 0 1 L. Gugeşaşvili
+33 D 68 S 1 0 T. Altıkardéş
+21 D 67 H 1 0 O. Bayrák
+14 O 68 P 1 0 G. Bayrakdár
+17 O 68 H 0 2 N. Sundbérg
+20 O 67 H 1 0 E. Koçakk
+11 F 70 H 2 0 A. Henrike
+
+@KOC
+1 K 70 - 0 1 A. Jovanoviç
+2 D 68 H 4 0 A. Dijkstil
+4 D 69 S 0 1 M. Vieteska
+5 D 68 S 1 0 A. Oğus
+3 D 68 H 4 0 M. Haydara
+8 O 71 P 0 1 K. Linety
+6 O 69 S 4 0 H. Keyta
+7 O 70 H 4 0 R. Mendés
+11 O 69 H 4 0 D. Ağyei
+10 O 68 P 1 0 T. Bingöll
+9 F 72 G 0 0 B. Petkoviç
+13 K 66 - 1 0 G. Değirmencí
+23 D 66 S 1 0 U. K. Yıldıs
+22 D 66 H 1 0 A. Sağlamm
+14 O 67 P 1 0 S. Öztaşdelén
+18 O 66 H 1 0 B. Arıkann
+17 F 67 H 2 0 R. Rivás
+19 F 66 Ş 1 0 C. Erdóğan
+
+@GNC
+1 K 70 - 0 1 R. Velyo
+2 D 68 H 0 1 P. Pereyra
+4 D 70 S 0 1 D. Gutas
+5 D 69 S 2 0 Talissón
+3 D 67 H 1 0 A. Dursunn
+6 O 69 S 1 0 O. Ülgünn
+8 O 68 G 4 0 A. Traorè
+7 O 69 H 0 1 D. Vareşanoviç
+17 O 67 P 1 0 G. Gürpüs
+10 O 70 P 4 0 F. Tongyá
+9 F 72 Ş 4 0 M. Niangg
+12 K 66 - 1 0 E. Erentürkk
+15 D 67 S 0 2 Z. Zuzék
+22 D 66 H 1 0 S. Sağlamm
+14 O 67 P 1 0 E. Kemaloglu
+18 O 66 S 1 0 D. Çınarr
+11 F 69 H 4 0 H. Onyekürü
+19 F 66 H 1 0 M. Mimaroğlú
+
+@EYP
+1 K 72 - 2 0 M. Felipé
+2 D 70 H 0 1 C. Vinck
+4 D 70 S 1 0 R. Yalçınn
+5 D 70 S 0 1 N. Mujakiç
+3 D 70 H 1 0 U. Meraşş
+6 O 70 S 1 0 T. İltér
+8 O 70 P 0 2 M. Legovski
+7 O 71 H 1 0 H. Akbunár
+14 O 71 P 1 0 K. Demirbáy
+10 O 72 P 1 0 E. Akbabaa
+9 F 72 G 0 1 D. Draguş
+12 K 66 - 1 0 J. Yılmas
+15 D 68 S 2 0 L. Klaro
+22 D 68 H 2 0 Kalegari
+18 O 67 S 1 0 B. Özbayrakk
+17 O 68 H 4 0 A. Sambouu
+11 F 68 H 1 0 S. Çolakk
+19 F 67 Ş 0 0 E. Bajiç
+
+@KSP
+1 K 70 - 0 1 A. Yannyotis
+2 D 68 H 1 0 K. A. Çörekçí
+4 D 70 S 2 0 R. Becào
+5 D 69 S 0 2 A. Szalay
+3 D 69 H 4 0 M. Ben Uanes
+6 O 70 S 0 2 A. Baldurson
+8 O 70 P 2 0 Cafù
+7 O 71 H 4 0 F. Diabatè
+11 O 69 H 1 0 Y. Ünlüü
+10 O 71 P 0 0 H. Hajradinoviç
+9 F 71 Ş 0 1 A. Benediçak
+12 K 66 - 1 0 E. Gündüss
+15 D 67 S 0 1 N. Arapoviç
+22 D 66 H 1 0 Y. Tarhann
+14 O 67 P 1 0 M. Ekmekcí
+18 O 67 S 1 0 E. Kayaa
+17 F 70 H 4 0 P. H. Gueyé
+19 F 67 G 2 0 Bernardó
+
+@KON
+1 K 70 - 1 0 D. Ertaşş
+2 D 68 H 4 0 G. Sitiya
+4 D 70 S 4 0 R. Bazur
+5 D 69 S 1 0 A. Demirbağg
+3 D 68 H 4 0 Y. Anzuana
+6 O 70 S 0 0 M. Jevtoviç
+8 O 69 P 0 2 M. Byorlo
+7 O 69 H 4 0 A. Ndaó
+17 O 68 P 1 0 M. İbrahimoglu
+10 O 72 P 2 0 Pedrinyo
+9 F 71 G 4 0 J. Muleká
+12 K 66 - 1 0 B. Güngördu
+15 D 67 S 0 1 J. Kaluşiç
+22 D 66 S 1 0 U. Yazgılı
+14 O 66 P 1 0 T. Taşcı
+18 O 66 H 1 0 E. Ozdemirr
+11 F 69 G 0 2 B. Kramér
+19 F 68 Ş 1 0 U. Nayır
+
+@ALN
+1 K 70 - 2 0 P. Viktor
+2 D 69 H 0 1 F. Hadercönaj
+4 D 70 S 1 0 F. Aksoyy
+5 D 69 S 0 1 F. Alitti
+3 D 68 H 2 0 N. Limaa
+6 O 70 P 2 0 Maestrò
+8 O 69 P 2 0 Ruán
+7 O 69 H 1 0 E. Karacaa
+11 O 70 H 4 0 M. Eliá
+10 O 74 P 0 1 I. Hagì
+9 F 71 Ş 1 0 G. Yalçınn
+12 K 67 - 1 0 E. Taşkiran
+15 D 68 S 2 0 B. Viyana
+22 D 66 H 1 0 Y. Erdoğann
+14 O 69 P 0 2 N. Janviér
+18 O 67 S 1 0 E. Uçann
+17 O 67 H 1 0 A. Ayaz Özcann
+19 F 68 H 4 0 U. Ogündu
+
+@RIZ
+1 K 70 - 4 0 Y. Fofanaa
+2 D 67 H 1 0 M. Palaa
+4 D 69 S 0 1 A. Moçi
+5 D 69 G 4 0 M. Sanyan
+3 D 68 H 0 2 C. Hoyer
+6 O 69 S 1 0 T. Antalyalıı
+8 O 70 P 0 1 G. Papanikolau
+7 O 71 H 0 1 V. Mihayla
+14 O 70 H 4 0 I. Olavoyin
+10 O 70 P 0 0 Q. Laçi
+9 F 71 Ş 1 0 H. Dervişoglu
+12 K 65 - 1 0 E. Canpolatt
+22 D 66 S 1 0 T. Şahinn
+15 D 66 H 1 0 Ç. Demirrr
+17 O 67 P 0 1 M. Bulcubaşiç
+18 O 66 S 1 0 E. Gürlerr
+19 F 70 Ş 0 1 V. Yureçka
+11 F 68 H 0 1 A. Zekiri
+
+@GFK
+1 K 69 - 1 0 Z. Görgén
+2 D 68 H 4 0 N. Sangarè
+4 D 69 S 4 0 M. Abená
+5 D 68 S 1 0 A. Kızıldag
+3 D 68 H 0 1 K. Rodriges
+6 O 69 S 4 0 D. Kamara
+8 O 69 P 4 0 B. Ndiyaye
+7 O 69 H 0 1 D. Soreskú
+11 O 70 H 4 0 C. Lungoyy
+10 O 72 P 0 0 A. Maksim
+9 F 71 Ş 4 0 M. Bayó
+12 K 65 - 1 0 B. Bozann
+22 D 66 S 1 0 T. T. Sanuc
+15 D 66 G 4 0 S. Mbakatta
+14 O 68 P 0 2 K. Kozlovski
+17 O 66 S 1 0 M. Kabasakall
+18 O 66 H 1 0 E. Yıldırımm
+19 F 67 H 1 0 Y. Kabadayıı

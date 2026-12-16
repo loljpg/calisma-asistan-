@@ -2,9 +2,8 @@
 // Futbol · takımlar ve kadrolar (2026-27 Süper Lig). Forma renkleri gerçek; takım ve oyuncu adları tanınacak
 // kadar yakın ama değiştirilmiş (tam gerçek ad değil). Logo yok. SD'deki /daxen/futbol/kadro.txt varsa onun
 // adları ve değerleri bunların yerine geçer (telefondan düzenlenir, sonraki tur).
-// Dört büyüklerin kadroları Aralık 2026 aramalarından (kaynaklar birbirini tutmuyordu: birden çok kaynakta
-// geçen adlar alındı). Öbür takımların oyuncuları şimdilik uydurma (takım gücüne göre değer); sonraki turda
-// gerçek kadrolarla değişecek.
+// Kadrolar Aralık 2026 aramalarından ve 2025-26 kadrolarından (kaynaklar birbirini tutmuyordu: birden çok
+// kaynakta geçen adlar alındı). Erzurum, Amed ve Çorum için güvenilir kadro bulunamadı: uydurma kadro.
 #include <stdint.h>
 
 enum FbPos : uint8_t { FP_GK, FP_DF, FP_MF, FP_FW };
@@ -28,6 +27,7 @@ struct FbTeamDef {
   const FbPlayerDef* squad;
   uint8_t squadN;     // 0: uydurma kadro (fbGenSquad)
 };
+#include "fb_squads.h"  // Başakşehir … Gaziantep (tools/fbsquads.txt)
 
 // ---------------------------------------------------------------------------------------------------------
 // Kadrolar: ilk 11 dizilişin sırasıyla (kaleci, sağ bek, stoperler, sol bek, orta, forvet), sonra yedekler
@@ -49,6 +49,8 @@ static const FbPlayerDef FB_SQ_GS[] = {
     {"A. Batrakof", 83, FP_MF, 0, 2, 76, 74, 80, 82, 48, 62},
     {"D. Güll", 21, FP_FW, 1, 0, 80, 74, 58, 72, 30, 74},
     {"R. Nhagaa", 74, FP_MF, 4, 0, 74, 60, 74, 76, 62, 66},
+    {"Y. Akgünn", 11, FP_MF, 1, 0, 82, 72, 76, 80, 40, 62},
+    {"W. Singó", 90, FP_DF, 4, 0, 82, 48, 68, 70, 76, 80},
 };
 static const FbPlayerDef FB_SQ_FB[] = {
     {"Ederzon", 31, FP_GK, 2, 4, 52, 20, 82, 50, 85, 76},
@@ -67,6 +69,8 @@ static const FbPlayerDef FB_SQ_FB[] = {
     {"M. Müldur", 16, FP_DF, 1, 1, 76, 52, 70, 68, 74, 74},
     {"V. Muriki", 18, FP_FW, 0, 0, 70, 80, 64, 70, 40, 88},
     {"Ö. Kahvecí", 20, FP_MF, 1, 0, 74, 72, 78, 80, 44, 60},
+    {"O. Aydınn", 70, FP_MF, 1, 0, 84, 70, 72, 78, 40, 62},
+    {"J. Oosterwolt", 24, FP_DF, 0, 2, 76, 46, 66, 64, 78, 76},
 };
 static const FbPlayerDef FB_SQ_BJK[] = {
     {"A. Nübell", 22, FP_GK, 0, 2, 50, 20, 60, 40, 82, 76},
@@ -85,6 +89,8 @@ static const FbPlayerDef FB_SQ_BJK[] = {
     {"C. Ündér", 17, FP_MF, 1, 0, 84, 78, 74, 80, 36, 60},
     {"S. Kılıçsoy", 90, FP_FW, 1, 0, 84, 76, 64, 78, 32, 70},
     {"J. Svenson", 5, FP_DF, 0, 2, 72, 46, 68, 62, 74, 74},
+    {"M. Raşica", 7, FP_MF, 0, 0, 84, 74, 74, 80, 36, 62},
+    {"T. Uçarr", 66, FP_DF, 1, 0, 70, 40, 60, 56, 72, 74},
 };
 static const FbPlayerDef FB_SQ_TS[] = {
     {"A. Onanna", 24, FP_GK, 4, 4, 50, 20, 70, 44, 82, 78},
@@ -103,6 +109,8 @@ static const FbPlayerDef FB_SQ_TS[] = {
     {"E. Ozdemír", 7, FP_MF, 1, 0, 74, 66, 72, 74, 54, 66},
     {"U. Bozok", 99, FP_FW, 1, 0, 76, 72, 58, 70, 30, 70},
     {"M. Zubkof", 11, FP_MF, 0, 1, 80, 72, 74, 78, 40, 62},
+    {"C. Augustó", 20, FP_MF, 2, 0, 72, 70, 74, 76, 50, 66},
+    {"B. Buşuari", 17, FP_MF, 4, 0, 74, 66, 74, 74, 56, 66},
 };
 
 #define FB_RGB(r, g, b) {r, g, b}
@@ -116,27 +124,27 @@ static const FbTeamDef FB_TEAMS[] = {
     {"Trabzonspur", "TRS", FB_RGB(128, 18, 40), FB_RGB(60, 150, 220), FPT_STRIPES, FB_RGB(128, 18, 40), FB_RGB(128, 18, 40),
      FB_RGB(230, 230, 60), 80, 1, FB_SQ_TS, sizeof FB_SQ_TS / sizeof FB_SQ_TS[0]},
     {"Başakşehır", "BŞK", FB_RGB(244, 100, 36), FB_RGB(20, 34, 80), FPT_SLEEVES, FB_RGB(20, 34, 80), FB_RGB(244, 100, 36),
-     FB_RGB(60, 200, 120), 74, 0, nullptr, 0},
+     FB_RGB(60, 200, 120), 74, 0, FB_SQ_BSK, sizeof FB_SQ_BSK / sizeof FB_SQ_BSK[0]},
     {"Samsunsport", "SAM", FB_RGB(214, 20, 36), FB_RGB(250, 250, 250), FPT_SOLID, FB_RGB(250, 250, 250), FB_RGB(214, 20, 36),
-     FB_RGB(30, 30, 30), 74, 0, nullptr, 0},
+     FB_RGB(30, 30, 30), 74, 0, FB_SQ_SAM, sizeof FB_SQ_SAM / sizeof FB_SQ_SAM[0]},
     {"Göztepé", "GÖZ", FB_RGB(250, 210, 0), FB_RGB(206, 20, 30), FPT_HALVES, FB_RGB(206, 20, 30), FB_RGB(250, 210, 0),
-     FB_RGB(40, 40, 160), 70, 0, nullptr, 0},
+     FB_RGB(40, 40, 160), 70, 0, FB_SQ_GOZ, sizeof FB_SQ_GOZ / sizeof FB_SQ_GOZ[0]},
     {"Kocaelispur", "KOC", FB_RGB(20, 130, 60), FB_RGB(20, 20, 20), FPT_STRIPES, FB_RGB(20, 20, 20), FB_RGB(20, 130, 60),
-     FB_RGB(230, 120, 20), 66, 0, nullptr, 0},
+     FB_RGB(230, 120, 20), 66, 0, FB_SQ_KOC, sizeof FB_SQ_KOC / sizeof FB_SQ_KOC[0]},
     {"Gençlerbirligi", "GNÇ", FB_RGB(200, 16, 32), FB_RGB(16, 16, 16), FPT_HALVES, FB_RGB(16, 16, 16), FB_RGB(200, 16, 32),
-     FB_RGB(240, 200, 30), 66, 0, nullptr, 0},
+     FB_RGB(240, 200, 30), 66, 0, FB_SQ_GNC, sizeof FB_SQ_GNC / sizeof FB_SQ_GNC[0]},
     {"Eyüpspur", "EYP", FB_RGB(104, 40, 136), FB_RGB(250, 214, 40), FPT_SOLID, FB_RGB(104, 40, 136), FB_RGB(104, 40, 136),
-     FB_RGB(40, 200, 200), 70, 0, nullptr, 0},
+     FB_RGB(40, 200, 200), 70, 0, FB_SQ_EYP, sizeof FB_SQ_EYP / sizeof FB_SQ_EYP[0]},
     {"Kasımpasa", "KSP", FB_RGB(16, 34, 84), FB_RGB(250, 250, 250), FPT_SLEEVES, FB_RGB(16, 34, 84), FB_RGB(16, 34, 84),
-     FB_RGB(230, 210, 40), 68, 0, nullptr, 0},
+     FB_RGB(230, 210, 40), 68, 0, FB_SQ_KSP, sizeof FB_SQ_KSP / sizeof FB_SQ_KSP[0]},
     {"Konyaspur", "KON", FB_RGB(16, 120, 56), FB_RGB(250, 250, 250), FPT_HOOPS, FB_RGB(250, 250, 250), FB_RGB(16, 120, 56),
-     FB_RGB(40, 40, 40), 68, 0, nullptr, 0},
+     FB_RGB(40, 40, 40), 68, 0, FB_SQ_KON, sizeof FB_SQ_KON / sizeof FB_SQ_KON[0]},
     {"Alanyaspur", "ALN", FB_RGB(248, 128, 20), FB_RGB(20, 120, 60), FPT_SLEEVES, FB_RGB(20, 120, 60), FB_RGB(248, 128, 20),
-     FB_RGB(40, 40, 160), 67, 0, nullptr, 0},
+     FB_RGB(40, 40, 160), 67, 0, FB_SQ_ALN, sizeof FB_SQ_ALN / sizeof FB_SQ_ALN[0]},
     {"Rizespur", "RİZ", FB_RGB(20, 130, 70), FB_RGB(40, 100, 200), FPT_STRIPES, FB_RGB(40, 100, 200), FB_RGB(20, 130, 70),
-     FB_RGB(230, 120, 20), 66, 0, nullptr, 0},
+     FB_RGB(230, 120, 20), 66, 0, FB_SQ_RIZ, sizeof FB_SQ_RIZ / sizeof FB_SQ_RIZ[0]},
     {"Gaziantap", "GFK", FB_RGB(210, 20, 30), FB_RGB(20, 20, 20), FPT_STRIPES, FB_RGB(20, 20, 20), FB_RGB(210, 20, 30),
-     FB_RGB(60, 180, 220), 66, 0, nullptr, 0},
+     FB_RGB(60, 180, 220), 66, 0, FB_SQ_GFK, sizeof FB_SQ_GFK / sizeof FB_SQ_GFK[0]},
     {"Erzurumspur", "ERZ", FB_RGB(30, 100, 200), FB_RGB(250, 250, 250), FPT_SOLID, FB_RGB(250, 250, 250), FB_RGB(30, 100, 200),
      FB_RGB(240, 120, 20), 63, 0, nullptr, 0},
     {"Amedspur", "AMD", FB_RGB(204, 20, 30), FB_RGB(20, 140, 60), FPT_HALVES, FB_RGB(20, 140, 60), FB_RGB(204, 20, 30),

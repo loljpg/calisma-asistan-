@@ -1,30 +1,44 @@
 #pragma once
-// Futbol oturumu · oyun akışı: menü (takımlar, süre, zorluk, kumanda), maç, duraklatma, devre arası, maç
-// sonu. Donanımdan bağımsız: futbol_main.cpp dokunuşu, saati ve telefon paketlerini verir, ekranı bant
-// bant çizdirir (fbAppBand). Bilgisayarda da derlenir (test/futbol).
+// PFE 13 · oyun akışı: menü (takımlar, süre, zorluk, kumanda, oyuncu sayısı, kamera), kadro kurma, maç,
+// duraklatma (oyuncu değişikliği), devre arası, maç sonu; telefondan ad düzenleme. Donanımdan bağımsız:
+// futbol_main.cpp dokunuşu, saati, kaydı ve telefon paketlerini verir, ekranı bant bant çizdirir
+// (fbAppBand). Bilgisayarda da derlenir (test/futbol).
 #include <stdio.h>
 #include "fb_draw.h"
 #include "fb_ui.h"
 #include "fb_net.h"
+#include "fb_store.h"
 #ifndef FW_BUILD
 #define FW_BUILD 0
 #endif
 
-enum FbScreen : uint8_t { FA_MENU, FA_MATCH, FA_PAUSE, FA_HALF, FA_END };
+enum FbScreen : uint8_t { FA_MENU, FA_MATCH, FA_PAUSE, FA_HALF, FA_END, FA_SQUAD };
 enum FbMode : uint8_t { FM_SOLO, FM_VERSUS, FM_COOP, FM_N };
 static const uint8_t FB_MINUTES[] = {3, 5, 8, 10};
 static const char* const FB_DIFF_NAME[] = {"Kolay", "Normal", "Zor"};
 static const char* const FB_MODE_NAME[] = {"1 kişi", "2 kişi karşı", "2 kişi birlikte"};
+static const char* const FB_SIZE_NAME[] = {"5'e 5", "7'ye 7", "11'e 11"};
+static const char FB_POS_CH[4] = {'K', 'D', 'O', 'F'};
 
 struct FbApp {
   uint8_t screen = FA_MENU;
   uint8_t team[2] = {0, 1};
   uint8_t minIdx = 1, diff = 1, mode = FM_SOLO;
+  uint8_t size = 1;           // 0 → 5'e 5, 1 → 7'ye 7, 2 → 11'e 11
+  uint8_t zoom = FBZ_NEAR;
   bool dirty = true;          // ekran yeniden çizilecek (menüde; maçta her kare)
   bool wantExit = false;      // Araçlar'a dön (futbol_main.cpp yapar)
+  bool settingsDirty = false;
   uint8_t pauseSel = 0;
   float acc = 0;              // adım biriktirici (sn)
   uint32_t lastMs = 0;
+  // kadro ekranı
+  uint8_t sqSide = 0;         // hangi takım
+  uint8_t sqBack = FA_MENU;   // Tamam'da dönülecek ekran
+  int8_t selCol = -1, selRow = -1;  // seçili satır (0 sahadakiler, 1 yedekler)
+  uint8_t curCol = 0, curRow = 0;   // telefonla gezinen imleç
+  int8_t joyLatchY[2] = {0, 0};
+  char sqMsg[44] = "";
   // olay yazısı (gol, faul…)
   char banner[40] = "";
   char banner2[40] = "";
@@ -42,27 +56,45 @@ struct FbApp {
 };
 static FbApp FA;
 static FbMatch fbMatchMem;
+static inline int fbNOn() { return fbSizeOf(FA.size); }
 
 // --- yardımcılar ---
-static uint16_t fbTeamC(int td, int which) {
-  const FbTeamDef& t = FB_TEAMS[td];
-  return which == 0 ? fbRgbA(t.c1) : fbRgbA(t.c2);
-}
-static uint16_t FBC_BG, FBC_SURF, FBC_LINE, FBC_TEXT, FBC_TEXT2, FBC_ACC, FBC_GOOD, FBC_BAR;
+static uint16_t FBC_BG, FBC_SURF, FBC_LINE, FBC_TEXT, FBC_TEXT2, FBC_ACC, FBC_GOOD, FBC_BAR, FBC_BAD, FBC_YEL;
 static void fbAppColors() {
   FBC_BG = fbRgb(12, 22, 16), FBC_SURF = fbRgb(24, 40, 30), FBC_LINE = fbRgb(52, 80, 62), FBC_TEXT = fbRgb(236, 242, 236);
   FBC_TEXT2 = fbRgb(150, 172, 156), FBC_ACC = fbRgb(250, 200, 40), FBC_GOOD = fbRgb(90, 210, 120), FBC_BAR = fbRgb(8, 12, 10);
+  FBC_BAD = fbRgb(230, 60, 60), FBC_YEL = fbRgb(250, 220, 40);
 }
 static int fbPadCount() { return (fbPads[0].port ? 1 : 0) + (fbPads[1].port ? 1 : 0); }
+static uint16_t fbRoleC(int r) {
+  return r == FP_GK ? fbRgb(240, 170, 40) : r == FP_DF ? fbRgb(70, 150, 240) : r == FP_MF ? fbRgb(80, 200, 110) : fbRgb(240, 80, 80);
+}
+
+static void fbSettingsLoad() {
+  FbSettings st;
+  if (fbStoreLoad && fbStoreLoad("set", &st, sizeof st) == sizeof st && st.ver == 1) {
+    if (st.team[0] < FB_TEAM_N && st.team[1] < FB_TEAM_N && st.team[0] != st.team[1]) FA.team[0] = st.team[0], FA.team[1] = st.team[1];
+    if (st.minIdx < sizeof FB_MINUTES) FA.minIdx = st.minIdx;
+    if (st.diff < 3) FA.diff = st.diff;
+    if (st.mode < FM_N) FA.mode = st.mode;
+    if (st.size < 3) FA.size = st.size;
+    if (st.zoom < 3) FA.zoom = st.zoom;
+  }
+}
+static void fbSettingsSave() {
+  if (!FA.settingsDirty) return;
+  FA.settingsDirty = false;
+  FbSettings st;
+  st.team[0] = FA.team[0], st.team[1] = FA.team[1];
+  st.minIdx = FA.minIdx, st.diff = FA.diff, st.mode = FA.mode, st.size = FA.size, st.zoom = FA.zoom;
+  if (fbStoreSave) fbStoreSave("set", &st, sizeof st);
+}
 
 // Kontrolcülerin takımı (kumanda kipine göre)
+static int fbPadSide(int c) { return FA.mode == FM_VERSUS ? c : FA.mode == FM_COOP ? 0 : (c == 0 ? 0 : -1); }
 static void fbAssignPads() {
   FbMatch& m = *FM;
-  for (int c = 0; c < 2; c++) {
-    int t = -1;
-    if (fbPads[c].port) t = FA.mode == FM_VERSUS ? c : FA.mode == FM_COOP ? 0 : (c == 0 ? 0 : -1);
-    m.in[c].team = (int8_t)t;
-  }
+  for (int c = 0; c < 2; c++) m.in[c].team = (int8_t)(fbPads[c].port ? fbPadSide(c) : -1);
 }
 
 // Telefon girişini motora ver (her adımdan önce): basılan/bırakılan kenarları ve basılı kalma süresi
@@ -80,12 +112,14 @@ static void fbFeed(FbInput& in, float jx, float jy, uint8_t held) {
 }
 
 static void fbStartMatch(uint32_t seed) {
-  fbMatchInit(fbMatchMem, FA.team[0], FA.team[1], FB_MINUTES[FA.minIdx], seed);
+  int n = fbNOn();
+  fbMatchInit(fbMatchMem, FA.team[0], FA.team[1], FB_MINUTES[FA.minIdx], seed, n, &fbLineupFor(FA.team[0], n),
+              &fbLineupFor(FA.team[1], n));
   FM->difficulty = FA.diff;
-  fbCamInit();
-  fbCam.x = FM->b.x;
+  fbCamSetup(FA.zoom);
   fbPalInit();
   fbAssignPads();
+  fbSettingsSave();
   FA.screen = FA_MATCH;
   FA.acc = 0;
   FA.bannerUntil = 0;
@@ -114,18 +148,23 @@ static void fbHandleEvents(uint32_t now) {
   for (int i = 0; i < m.evN; i++) {
     const FbEvent& e = m.ev[i];
     const FbTeamDef& td = FB_TEAMS[m.teamDef[e.team & 1]];
+    const FbPl& p = m.pl[e.who % (2 * FB_NP)];
     char b[40];
+    snprintf(b, sizeof b, "%s %d", p.name ? p.name : "", p.num);
     switch (e.kind) {
-      case FBE_GOAL: {
-        const FbPl& p = m.pl[e.who % (2 * FB_NP)];
-        snprintf(b, sizeof b, "%s %d", p.name ? p.name : "", p.num);
+      case FBE_GOAL:
         fbBanner(now, "GOL!", b, fbRgbA(td.c1), 3200);
         fbPadEvent(e.team, FBV_GOAL_US, FBV_GOAL_THEM);
         break;
-      }
       case FBE_POST: fbBanner(now, "Direk!", nullptr, FBC_TEXT, 1200); fbPadEvent(-1, FBV_POST, FBV_POST); break;
       case FBE_SAVE: fbBanner(now, "Kurtarış", nullptr, FBC_TEXT, 1000); fbPadEvent(e.team, FBV_SAVE, FBV_NONE); break;
       case FBE_FOUL: fbBanner(now, "Faul", td.abbr, FBC_ACC, 1400); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); break;
+      case FBE_YELLOW: fbBanner(now, "Sarı kart", b, FBC_YEL, 2200); break;
+      case FBE_RED: fbBanner(now, "Kırmızı kart!", b, FBC_BAD, 2600); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); break;
+      case FBE_OFFSIDE: fbBanner(now, "Ofsayt", td.abbr, FBC_ACC, 1600); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); break;
+      case FBE_PENALTY: fbBanner(now, "PENALTI", td.abbr, fbRgbA(td.c1), 2400); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); break;
+      case FBE_SUB: fbBanner(now, "Oyuncu değişikliği", b, fbRgbA(td.c1), 2000); break;
+      case FBE_BLOCK: fbPadEvent(e.team, FBV_TACKLE, FBV_NONE); break;
       case FBE_TACKLE: fbPadEvent(e.team, FBV_TACKLE, FBV_TACKLE); break;
       case FBE_KICK: {
         int who = e.who % (2 * FB_NP);
@@ -134,11 +173,11 @@ static void fbHandleEvents(uint32_t now) {
         break;
       }
       case FBE_HALF:
-        FA.screen = FA_HALF, FA.dirty = true;
+        FA.screen = FA_HALF, FA.pauseSel = 0, FA.dirty = true;
         fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE);
         break;
       case FBE_END:
-        FA.screen = FA_END, FA.dirty = true;
+        FA.screen = FA_END, FA.pauseSel = 0, FA.dirty = true;
         fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE);
         break;
       default: break;
@@ -175,11 +214,11 @@ static void fbSendState(uint32_t now, bool force) {
     uint8_t t[FBT_LEN] = {'F', 'B', FB_VER, 'T'};
     t[FBT_SLOT] = (uint8_t)c;
     uint8_t scr = FA.screen == FA_MENU ? FBS_MENU : FA.screen == FA_MATCH ? FBS_MATCH : FA.screen == FA_PAUSE ? FBS_PAUSE
-                  : FA.screen == FA_HALF ? FBS_HALF : FBS_END;
+                  : FA.screen == FA_HALF ? FBS_HALF : FA.screen == FA_END ? FBS_END : FBS_SQUAD;
     t[FBT_SCREEN] = scr;
-    int side = FA.screen == FA_MENU ? (FA.mode == FM_VERSUS ? c : FA.mode == FM_COOP ? 0 : (c == 0 ? 0 : -1)) : FM->in[c].team;
+    bool inMatch = FA.screen != FA_MENU && !(FA.screen == FA_SQUAD && FA.sqBack == FA_MENU);
+    int side = inMatch ? FM->in[c].team : (fbPads[c].port ? fbPadSide(c) : -1);
     t[FBT_SIDE] = side < 0 ? 255 : (uint8_t)side;
-    bool inMatch = FA.screen != FA_MENU && FM;
     t[FBT_SA] = inMatch ? FM->score[0] : 0;
     t[FBT_SB] = inMatch ? FM->score[1] : 0;
     t[FBT_MIN] = inMatch ? (uint8_t)std::min(120.0f, FM->clock / 60.0f) : 0;
@@ -195,64 +234,288 @@ static void fbSendState(uint32_t now, bool force) {
   }
 }
 
+// --- telefondan ad düzenleme ('N', 'E' → 'L', 'G') ---
+static void fbSendSquadNames(int team, uint8_t result, uint32_t ip, uint16_t port) {
+  uint8_t o[600];
+  size_t n = 0;
+  o[n++] = 'F', o[n++] = 'B', o[n++] = FB_VER, o[n++] = 'G';
+  o[n++] = (uint8_t)team, o[n++] = result;
+  const char* tn = fbTeamName(team);
+  size_t l = strlen(tn);
+  o[n++] = (uint8_t)l, memcpy(o + n, tn, l), n += l;
+  o[n++] = FB_SQ;
+  for (int k = 0; k < FB_SQ; k++) {
+    FbPlayerDef d = fbSquadPlayer(team, k, 0);
+    l = strlen(d.name);
+    if (l > FB_NAME_LEN) l = FB_NAME_LEN;
+    o[n++] = (uint8_t)k, o[n++] = d.num, o[n++] = d.pos, o[n++] = fbNameLookup(team, k) ? 1 : 0;
+    o[n++] = (uint8_t)l, memcpy(o + n, d.name, l), n += l;
+  }
+  fbSendAddr(ip, port, o, n);
+}
+static void fbOnNameReq(const uint8_t* b, size_t n, uint32_t ip, uint16_t port) {
+  char type = (char)b[3];
+  if (type == 'N' && n >= 5) {
+    if (b[4] == 255) {
+      uint8_t o[600];
+      size_t k = 0;
+      o[k++] = 'F', o[k++] = 'B', o[k++] = FB_VER, o[k++] = 'L', o[k++] = (uint8_t)FB_TEAM_N;
+      for (int t = 0; t < FB_TEAM_N; t++) {
+        const char* tn = fbTeamName(t);
+        size_t l = strlen(tn);
+        o[k++] = (uint8_t)l, memcpy(o + k, tn, l), k += l;
+        memcpy(o + k, FB_TEAMS[t].c1, 3), k += 3;
+      }
+      fbSendAddr(ip, port, o, k);
+    } else if (b[4] < FB_TEAM_N)
+      fbSendSquadNames(b[4], 2, ip, port);
+  } else if (type == 'E' && n >= 7) {
+    int team = b[4], idx = b[5];
+    size_t l = b[6];
+    if (team >= FB_TEAM_N || n < 7 + l) return;
+    bool ok = fbNameSet(team, idx, (const char*)b + 7, l);
+    fbSendSquadNames(team, ok ? 1 : 0, ip, port);
+    FA.dirty = true;
+  }
+}
+
 // --- menü ---
-static const int FBM_CARD_Y = 30, FBM_CARD_H = 84, FBM_CHIP_Y = 122, FBM_CHIP_H = 30, FBM_BTN_Y = 198, FBM_BTN_H = 36;
+static const int FBM_CARD_Y = 28, FBM_CARD_H = 74, FBM_CHIP_Y = 106, FBM_CHIP2_Y = 138, FBM_CHIP_H = 28, FBM_BTN_Y = 202,
+                 FBM_BTN_H = 34;
+// Başlık: PFE 13 (kendi çizimimiz: eğik vurgu şeridi üstünde kalın harfler)
+static void fbTitle(int x, int y) {
+  for (int k = 0; k < 6; k++) fbUiRect(x + 2 + k * 2, y + 20 - k * 4, 66, 4, k & 1 ? fbRgb(200, 150, 20) : FBC_ACC);
+  fbUiText(x + 6, y - 1, "PFE", FBC_BAR, FBF_L);
+  fbUiText(x + 76, y - 1, "13", FBC_TEXT, FBF_L);
+}
 static void fbTeamCard(int x, int side) {
   int td = FA.team[side];
   const FbTeamDef& t = FB_TEAMS[td];
-  fbUiPanel(x, FBM_CARD_Y, 148, FBM_CARD_H, FBC_SURF, FBC_LINE);
-  // forma: iki renk şerit
-  fbUiRect(x + 10, FBM_CARD_Y + 22, 22, 30, fbRgbA(t.c1));
-  fbUiRect(x + 10 + (t.pattern == FPT_STRIPES ? 7 : 11), FBM_CARD_Y + 22, t.pattern == FPT_STRIPES ? 7 : 11, 30, fbRgbA(t.c2));
-  fbUiRect(x + 10, FBM_CARD_Y + 52, 22, 8, fbRgbA(t.shorts));
+  int y = FBM_CARD_Y;
+  fbUiPanel(x, y, 148, FBM_CARD_H, FBC_SURF, FBC_LINE);
+  fbUiRect(x + 10, y + 18, 22, 28, fbRgbA(t.c1));
+  fbUiRect(x + 10 + (t.pattern == FPT_STRIPES ? 7 : 11), y + 18, t.pattern == FPT_STRIPES ? 7 : 11, 28, fbRgbA(t.c2));
+  fbUiRect(x + 10, y + 46, 22, 7, fbRgbA(t.shorts));
   const char* who = FA.mode == FM_VERSUS ? (side == 0 ? "Telefon 1" : "Telefon 2")
                     : side == 0           ? (FA.mode == FM_COOP ? "Telefon 1 + 2" : "Sen")
                                           : "Bilgisayar";
-  fbUiText(x + 74, FBM_CARD_Y + 4, who, FBC_TEXT2, FBF_S, FA_C);
+  fbUiText(x + 74, y + 3, who, FBC_TEXT2, FBF_S, FA_C);
   char nm[32];
-  snprintf(nm, sizeof nm, "%s", t.name);
+  snprintf(nm, sizeof nm, "%s", fbTeamName(td));
   fbFit(nm, FBF_M, 104);
-  fbUiText(x + 40, FBM_CARD_Y + 24, nm, FBC_TEXT, FBF_M);
+  fbUiText(x + 40, y + 18, nm, FBC_TEXT, FBF_M);
   char pw[24];
-  snprintf(pw, sizeof pw, "Güç %d · %s", t.power, t.formation == FF_442 ? "4-4-2" : t.formation == FF_433 ? "4-3-3" : "4-2-3-1");
-  fbUiText(x + 40, FBM_CARD_Y + 44, pw, FBC_TEXT2, FBF_S);
-  fbUiText(x + 8, FBM_CARD_Y + 64, "<", FBC_ACC, FBF_M);
-  fbUiText(x + 140, FBM_CARD_Y + 64, ">", FBC_ACC, FBF_M, FA_R);
-  fbUiText(x + 74, FBM_CARD_Y + 66, "değiştir", FBC_TEXT2, FBF_S, FA_C);
+  snprintf(pw, sizeof pw, "Güç %d · %s", t.power, FB_FORM_NAME[fbLineupFor(td, fbNOn()).form]);
+  fbUiText(x + 40, y + 36, pw, FBC_TEXT2, FBF_S);
+  fbUiText(x + 8, y + 53, "<", FBC_ACC, FBF_M);
+  fbUiText(x + 140, y + 53, ">", FBC_ACC, FBF_M, FA_R);
+  fbUiText(x + 74, y + 56, "değiştir", FBC_TEXT2, FBF_S, FA_C);
 }
-static void fbChip(int x, int w, const char* label, const char* val) {
-  fbUiPanel(x, FBM_CHIP_Y, w, FBM_CHIP_H, FBC_SURF, FBC_LINE);
-  fbUiText(x + w / 2, FBM_CHIP_Y + 2, label, FBC_TEXT2, FBF_S, FA_C);
-  fbUiText(x + w / 2, FBM_CHIP_Y + 14, val, FBC_TEXT, FBF_S, FA_C);
+static void fbChipAt(int x, int y, int w, const char* label, const char* val, bool hot = false) {
+  fbUiPanel(x, y, w, FBM_CHIP_H, hot ? FBC_ACC : FBC_SURF, hot ? FBC_ACC : FBC_LINE);
+  fbUiText(x + w / 2, y + 1, label, hot ? FBC_BAR : FBC_TEXT2, FBF_S, FA_C);
+  fbUiText(x + w / 2, y + 13, val, hot ? FBC_BAR : FBC_TEXT, FBF_S, FA_C);
 }
 static void fbBuildMenu() {
   fbUiClear();
   fbUiRect(0, 0, FB_SW, FB_SH, FBC_BG);
-  fbUiRect(0, 0, FB_SW, 22, FBC_BAR);
-  fbUiText(8, 4, "DAXEN FUTBOL", FBC_ACC, FBF_M);
-  fbUiText(312, 6, "Süper Lig 26-27", FBC_TEXT2, FBF_S, FA_R);
+  fbUiRect(0, 0, FB_SW, 26, FBC_BAR);
+  fbTitle(8, 2);
+  fbUiText(314, 1, "Profesyonel Futbolun Evrimi", FBC_TEXT2, FBF_S, FA_R);
+  fbUiText(314, 12, "Süper Lig 2026-27", FBC_ACC, FBF_S, FA_R);
   fbTeamCard(8, 0);
   fbTeamCard(164, 1);
-  fbUiText(160, FBM_CARD_Y + 34, "-", FBC_TEXT2, FBF_M, FA_C);
+  fbUiText(160, FBM_CARD_Y + 28, "-", FBC_TEXT2, FBF_M, FA_C);
   char v[16];
   snprintf(v, sizeof v, "%d dk", FB_MINUTES[FA.minIdx]);
-  fbChip(8, 90, "Süre", v);
-  fbChip(102, 90, "Zorluk", FB_DIFF_NAME[FA.diff]);
-  fbChip(196, 116, "Kumanda", FB_MODE_NAME[FA.mode]);
-  // telefonlar
+  fbChipAt(8, FBM_CHIP_Y, 72, "Süre", v);
+  fbChipAt(84, FBM_CHIP_Y, 72, "Zorluk", FB_DIFF_NAME[FA.diff]);
+  fbChipAt(160, FBM_CHIP_Y, 74, "Oyuncu", FB_SIZE_NAME[FA.size]);
+  fbChipAt(238, FBM_CHIP_Y, 74, "Kamera", FB_ZOOM_NAME[FA.zoom]);
+  fbChipAt(8, FBM_CHIP2_Y, 148, "Kumanda", FB_MODE_NAME[FA.mode]);
+  fbChipAt(160, FBM_CHIP2_Y, 152, "Kadro ve diziliş", "Kadro kur ›");
   for (int c = 0; c < 2; c++) {
     char s[40];
     snprintf(s, sizeof s, "Telefon %d: %s", c + 1, fbPads[c].port ? "bağlı" : "bekleniyor");
-    fbUiRect(12 + c * 154, FBM_CHIP_Y + 40, 6, 6, fbPads[c].port ? FBC_GOOD : FBC_LINE);
-    fbUiText(22 + c * 154, FBM_CHIP_Y + 36, s, fbPads[c].port ? FBC_TEXT : FBC_TEXT2, FBF_S);
+    fbUiRect(12 + c * 154, FBM_CHIP2_Y + 38, 6, 6, fbPads[c].port ? FBC_GOOD : FBC_LINE);
+    fbUiText(22 + c * 154, FBM_CHIP2_Y + 34, s, fbPads[c].port ? FBC_TEXT : FBC_TEXT2, FBF_S);
   }
-  fbUiText(160, FBM_CHIP_Y + 54, FA.netInfo, FBC_TEXT2, FBF_S, FA_C);
   bool need2 = FA.mode != FM_SOLO && fbPadCount() < 2;
-  if (need2) fbUiText(160, FBM_CHIP_Y + 66, "İki kişi için ikinci telefon da bağlansın", FBC_ACC, FBF_S, FA_C);
+  if (need2) fbUiText(160, FBM_CHIP2_Y + 48, "İki kişi için ikinci telefon da bağlansın", FBC_ACC, FBF_S, FA_C);
+  else fbUiText(160, FBM_CHIP2_Y + 48, FA.netInfo, FBC_TEXT2, FBF_S, FA_C);
   fbUiPanel(8, FBM_BTN_Y, 104, FBM_BTN_H, FBC_SURF, FBC_LINE);
   fbUiText(60, FBM_BTN_Y + 11, "Araçlar'a dön", FBC_TEXT2, FBF_S, FA_C);
   fbUiPanel(120, FBM_BTN_Y, 192, FBM_BTN_H, FBC_ACC, FBC_ACC);
   fbUiText(216, FBM_BTN_Y + 9, "MAÇA BAŞLA", FBC_BAR, FBF_M, FA_C);
+}
+
+// --- kadro ekranı (maç öncesi kadro kurma ve maçta oyuncu değişikliği) ---
+static const int FBQ_LIST_Y = 48, FBQ_LX = 4, FBQ_LW = 196, FBQ_RX = 204, FBQ_RW = 112;
+static bool fbSqInMatch() { return FA.sqBack != FA_MENU; }
+static int fbSqTeamDef() { return fbSqInMatch() ? FM->teamDef[FA.sqSide] : FA.team[FA.sqSide]; }
+static FbLineup& fbSqLineup() { return fbSqInMatch() ? FM->lu[FA.sqSide] : fbLineupFor(FA.team[FA.sqSide], fbNOn()); }
+static int fbSqN() { return fbSqInMatch() ? FM->nOn : fbNOn(); }
+static int fbSqRows(int col) { return col == 0 ? fbSqN() : FB_SQ - fbSqN(); }
+static int fbSqRowH(int col) { return std::min(16, (FB_SH - FBQ_LIST_Y - 4) / std::max(1, fbSqRows(col))); }
+
+static void fbSqRow(int col, int row, bool sel, bool cur) {
+  int n = fbSqN(), h = fbSqRowH(col), y = FBQ_LIST_Y + row * h;
+  int x = col ? FBQ_RX : FBQ_LX, w = col ? FBQ_RW : FBQ_LW;
+  FbLineup& lu = fbSqLineup();
+  int td = fbSqTeamDef();
+  int sq = col ? lu.ord[n + row] : lu.ord[row];
+  const FbPl* p = fbSqInMatch() && col == 0 ? &FM->pl[FA.sqSide * FB_NP + row] : nullptr;
+  if (p) sq = p->sq;
+  FbPlayerDef d = fbSquadPlayer(td, sq, 0);
+  bool out = fbSqInMatch() && (FM->outMask[FA.sqSide] >> sq & 1);
+  bool off = p && !p->on;
+  uint16_t bg = sel ? FBC_ACC : (row & 1) ? FBC_SURF : FBC_BG;
+  fbUiPanel(x, y, w, h - 1, bg, cur ? FBC_TEXT : bg);
+  uint16_t tc = sel ? FBC_BAR : (out || off) ? FBC_LINE : FBC_TEXT;
+  int fy = y + (h - 1 - FBF_S.h) / 2;
+  int role = col == 0 ? fbFormRole(lu.form, row) : d.pos;
+  fbUiRect(x + 2, y + 2, 12, h - 5, off ? FBC_LINE : fbRoleC(role));
+  char s[8];
+  snprintf(s, sizeof s, "%c", FB_POS_CH[role]);
+  fbUiText(x + 8, fy, s, FBC_BAR, FBF_S, FA_C);
+  snprintf(s, sizeof s, "%d", d.num);
+  fbUiText(x + 32, fy, s, tc, FBF_S, FA_R);
+  char nm[28];
+  snprintf(nm, sizeof nm, "%s", off ? "atıldı" : d.name);
+  int nameW = col ? w - 52 : w - 92;
+  fbFit(nm, FBF_S, nameW);
+  fbUiText(x + 36, fy, nm, tc, FBF_S);
+  if (col == 0 && !off) {
+    if (d.pos != role) {  // oyuncunun kendi mevkii farklı: küçük harf
+      snprintf(s, sizeof s, "%c", FB_POS_CH[d.pos]);
+      fbUiText(x + w - 58, fy, s, sel ? FBC_BAR : FBC_TEXT2, FBF_S, FA_C);
+    }
+    int ov = (d.pac + d.sho + d.pas + d.dri + d.def + d.phy) / 6;
+    if (d.pos == FP_GK) ov = (d.def * 3 + d.pas + d.phy) / 5;
+    snprintf(s, sizeof s, "%d", ov);
+    fbUiText(x + w - 36, fy, s, sel ? FBC_BAR : FBC_TEXT2, FBF_S, FA_R);
+    if (p) {  // kondisyon çubuğu ve kart
+      int bw = 28, fill = (int)(bw * (1 - p->fatigue) + 0.5f);
+      fbUiRect(x + w - 32, y + h / 2 - 2, bw, 4, FBC_LINE);
+      fbUiRect(x + w - 32, y + h / 2 - 2, fill, 4, p->fatigue > 0.5f ? FBC_BAD : p->fatigue > 0.3f ? FBC_ACC : FBC_GOOD);
+      if (p->yellow) fbUiRect(x + w - 64, y + 3, 5, h - 7, FBC_YEL);
+    }
+  } else if (col == 1) {
+    if (out) fbUiText(x + w - 4, fy, "çıktı", FBC_LINE, FBF_S, FA_R);
+  }
+}
+static void fbBuildSquad() {
+  fbUiClear();
+  fbUiRect(0, 0, FB_SW, FB_SH, FBC_BG);
+  fbUiRect(0, 0, FB_SW, 22, FBC_BAR);
+  int td = fbSqTeamDef();
+  const FbTeamDef& t = FB_TEAMS[td];
+  fbUiRect(4, 5, 5, 12, fbRgbA(t.c1)), fbUiRect(9, 5, 5, 12, fbRgbA(t.c2));
+  char s[44];
+  snprintf(s, sizeof s, "%s", fbTeamName(td));
+  fbFit(s, FBF_M, 150);
+  fbUiText(18, 3, s, FBC_TEXT, FBF_M);
+  fbUiPanel(232, 2, 84, 18, FBC_SURF, FBC_LINE);
+  fbUiText(274, 4, FA.sqSide == 0 ? "Ev sahibi ›" : "Deplasman ›", FBC_TEXT, FBF_S, FA_C);
+  FbLineup& lu = fbSqLineup();
+  snprintf(s, sizeof s, "Diziliş %s ›", FB_FORM_NAME[lu.form]);
+  fbUiPanel(4, 25, 110, 20, FBC_SURF, FBC_LINE);
+  fbUiText(59, 28, s, FBC_TEXT, FBF_S, FA_C);
+  if (fbSqInMatch()) snprintf(s, sizeof s, "Değişiklik %d/%d", FM->subs[FA.sqSide], FB_MAXSUB);
+  else snprintf(s, sizeof s, "Varsayılan");
+  fbUiPanel(118, 25, 108, 20, FBC_SURF, FBC_LINE);
+  fbUiText(172, 28, s, fbSqInMatch() ? FBC_TEXT2 : FBC_TEXT, FBF_S, FA_C);
+  fbUiPanel(230, 25, 86, 20, FBC_ACC, FBC_ACC);
+  fbUiText(273, 27, "Tamam", FBC_BAR, FBF_S, FA_C);
+  for (int col = 0; col < 2; col++)
+    for (int r = 0; r < fbSqRows(col); r++)
+      fbSqRow(col, r, FA.selCol == col && FA.selRow == r, fbPadCount() && FA.curCol == col && FA.curRow == r);
+  if (FA.sqMsg[0]) {
+    fbUiPanel(20, 200, 280, 22, FBC_BAR, FBC_ACC);
+    fbUiText(160, 204, FA.sqMsg, FBC_ACC, FBF_S, FA_C);
+  }
+}
+static void fbOpenSquad(int side, uint8_t back) {
+  FA.sqSide = (uint8_t)side, FA.sqBack = back;
+  FA.selCol = FA.selRow = -1, FA.curCol = 0, FA.curRow = 0;
+  FA.sqMsg[0] = 0;
+  FA.screen = FA_SQUAD, FA.dirty = true;
+}
+static void fbSquadClose(uint32_t now) {
+  FA.screen = FA.sqBack, FA.pauseSel = 0, FA.dirty = true, FA.lastMs = now;
+  FA.sqMsg[0] = 0;
+}
+// İki satırı değiştir (seçimin sonucu)
+static void fbSquadSwap(int c1, int r1, int c2, int r2) {
+  FA.sqMsg[0] = 0;
+  if (c1 == c2 && r1 == r2) return;
+  int n = fbSqN();
+  if (!fbSqInMatch()) {
+    FbLineup& lu = fbSqLineup();
+    int a = c1 ? n + r1 : r1, b = c2 ? n + r2 : r2;
+    uint8_t t = lu.ord[a];
+    lu.ord[a] = lu.ord[b], lu.ord[b] = t;
+    fbLineupSave(FA.team[FA.sqSide], n);
+    return;
+  }
+  int team = FA.sqSide;
+  if (c1 == 0 && c2 == 0) {
+    if (!fbSwapSlots(team, r1, r2)) snprintf(FA.sqMsg, sizeof FA.sqMsg, "Atılan oyuncunun yeri değişmez");
+    return;
+  }
+  if (c1 == 1 && c2 == 1) return;  // yedeklerin sırası maçta önemsiz
+  int slot = c1 == 0 ? r1 : r2, bk = c1 == 1 ? r1 : r2;
+  if (fbSubstitute(team, slot, bk)) {
+    fbHandleEvents(FA.lastMs);
+    return;
+  }
+  const FbPl& p = FM->pl[team * FB_NP + slot];
+  int sq = FM->lu[team].ord[FM->nOn + bk];
+  if (FM->subs[team] >= FB_MAXSUB) snprintf(FA.sqMsg, sizeof FA.sqMsg, "Değişiklik hakkı bitti (%d)", FB_MAXSUB);
+  else if (!p.on) snprintf(FA.sqMsg, sizeof FA.sqMsg, "Atılan oyuncunun yerine giriş yok");
+  else if (FM->outMask[team] >> sq & 1) snprintf(FA.sqMsg, sizeof FA.sqMsg, "Oyundan çıkan geri giremez");
+}
+static void fbSquadPick(int col, int row) {
+  if (FA.selCol < 0) {
+    FA.selCol = (int8_t)col, FA.selRow = (int8_t)row;
+    FA.sqMsg[0] = 0;
+  } else {
+    fbSquadSwap(FA.selCol, FA.selRow, col, row);
+    FA.selCol = FA.selRow = -1;
+  }
+  FA.dirty = true;
+}
+static void fbSquadFormation() {
+  FbLineup& lu = fbSqLineup();
+  int n = fbSqN(), f0 = fbFormFirst(n), cnt = fbFormCount(n);
+  int f = f0 + ((lu.form - f0 + 1) % cnt);
+  if (fbSqInMatch()) fbSetFormation(FA.sqSide, f);
+  else {
+    lu.form = (uint8_t)f;
+    fbLineupSave(FA.team[FA.sqSide], n);
+  }
+  FA.dirty = true;
+}
+static void fbSquadTap(int x, int y, uint32_t now) {
+  if (y < 22) {
+    if (x >= 232 && !(fbSqInMatch() && FA.mode == FM_VERSUS && fbPadCount() == 2)) {
+      FA.sqSide ^= 1, FA.selCol = FA.selRow = -1;
+    }
+  } else if (y < 46) {
+    if (x < 114) fbSquadFormation();
+    else if (x < 226) {
+      if (!fbSqInMatch()) {
+        fbLineupReset(FA.team[FA.sqSide], fbNOn());
+        snprintf(FA.sqMsg, sizeof FA.sqMsg, "Varsayılan kadroya dönüldü");
+      }
+    } else
+      return fbSquadClose(now);
+  } else {
+    int col = x < FBQ_RX - 2 ? 0 : 1;
+    int row = (y - FBQ_LIST_Y) / fbSqRowH(col);
+    if (row >= 0 && row < fbSqRows(col)) fbSquadPick(col, row);
+  }
+  FA.dirty = true;
 }
 
 // --- maç göstergesi ---
@@ -270,46 +533,64 @@ static void fbBuildHud(uint32_t now) {
   fbUiText(82, 3, s, FBC_TEXT, FBF_S, FA_C);
   fbUiText(110, 3, B.abbr, FBC_TEXT, FBF_S);
   fbUiRect(140, 4, 4, 10, fbRgbA(B.c1)), fbUiRect(144, 4, 4, 10, fbRgbA(B.c2));
+  for (int t = 0; t < 2; t++)  // kırmızı kartlar
+    for (int k = 0; k < m.reds[t] && k < 3; k++) fbUiRect((t ? 150 : 50) + k * 4, 4, 3, 10, FBC_BAD);
   int min = (int)(m.clock / 60);
   snprintf(s, sizeof s, "%d'", std::min(min + 1, m.half == 1 ? 45 : 90));
   if ((m.half == 1 && min >= 45) || min >= 90) snprintf(s, sizeof s, "%d+'", m.half == 1 ? 45 : 90);
   fbUiText(176, 3, s, FBC_ACC, FBF_S, FA_C);
-  // kontrol edilen oyuncu(lar)
+  // kontrol edilen oyuncu(lar): ad ve kondisyon
   int x = 314;
   for (int c = 1; c >= 0; c--) {
     if (m.ctrl[c] < 0) continue;
     const FbPl& p = m.pl[m.ctrl[c]];
     char n[28];
     snprintf(n, sizeof n, "%d %s", p.num, p.name ? p.name : "");
-    fbFit(n, FBF_S, m.ctrl[1 - c] >= 0 ? 56 : 110);
-    fbUiText(x, 3, n, c == 0 ? fbRgb(110, 170, 255) : fbRgb(255, 110, 110), FBF_S, FA_R);
-    x -= fbTextW(n, FBF_S) + 8;
+    fbFit(n, FBF_S, m.ctrl[1 - c] >= 0 ? 52 : 100);
+    fbUiText(x, 2, n, c == 0 ? fbRgb(110, 170, 255) : fbRgb(255, 110, 110), FBF_S, FA_R);
+    int w = fbTextW(n, FBF_S);
+    fbUiRect(x - w, 15, w, 2, FBC_LINE);
+    fbUiRect(x - w, 15, (int)(w * (1 - p.fatigue)), 2, p.fatigue > 0.5f ? FBC_BAD : FBC_GOOD);
+    x -= w + 8;
   }
   // olay yazısı
   if (FA.bannerUntil && (int32_t)(FA.bannerUntil - now) > 0) {
     bool big = !strcmp(FA.banner, "GOL!");
-    int h = big ? (FA.banner2[0] ? 46 : 32) : 22;
+    int h = big ? (FA.banner2[0] ? 46 : 32) : FA.banner2[0] ? 38 : 22;
     int y = 60;
     fbUiDim(0, y, FB_SW, h);
     fbUiRect(0, y, 6, h, FA.bannerCol);
     fbUiText(160, y + 3, FA.banner, big ? FBC_ACC : FBC_TEXT, big ? FBF_L : FBF_M, FA_C);
-    if (big && FA.banner2[0]) fbUiText(160, y + 29, FA.banner2, FBC_TEXT, FBF_M, FA_C);
-    else if (FA.banner2[0]) fbUiText(250, y + 5, FA.banner2, FBC_TEXT2, FBF_S, FA_C);
+    if (FA.banner2[0]) fbUiText(160, y + (big ? 29 : 21), FA.banner2, big ? FBC_TEXT : FBC_TEXT2, big ? FBF_M : FBF_S, FA_C);
+  }
+  // duran top ipuçları (insan kullanıyorsa)
+  const char* hint = nullptr;
+  for (int c = 0; c < 2 && !hint; c++) {
+    if (m.ctrl[c] < 0) continue;
+    if (m.phase == FBP_PENALTY && m.ctrl[c] == m.taker) hint = "ŞUT'u basılı tut: güç · kol yukarı/aşağı: köşe";
+    else if (m.phase == FBP_PENALTY && m.pl[m.ctrl[c]].slot == 0) hint = "Kaleci: kolla yön seç, o yana atlar";
+    else if (m.phase == FBP_FREEKICK && m.ctrl[c] == m.taker && m.wallN && !m.indirect) hint = "ŞUT: kaleye · PAS: kısa · kol: falso yönü";
+    else if (m.phase == FBP_FREEKICK && m.ctrl[c] == m.taker && m.indirect) hint = "Endirekt serbest vuruş: pas ver";
+  }
+  if (hint) {
+    fbUiDim(0, FB_MAP_Y - 18, FB_SW, 15);
+    fbUiText(160, FB_MAP_Y - 17, hint, FBC_ACC, FBF_S, FA_C);
   }
   // bağlı telefon yoksa ipucu
-  if (m.in[0].team < 0 && m.in[1].team < 0) fbUiText(160, FB_SH - 14, "Telefon bağlı değil: bilgisayar oynuyor", FBC_TEXT2, FBF_S, FA_C);
+  if (m.in[0].team < 0 && m.in[1].team < 0) fbUiText(160, FB_TOP + 2, "Telefon bağlı değil: bilgisayar oynuyor", FBC_TEXT2, FBF_S, FA_C);
 }
 
 // İstatistik kutusu (devre arası, maç sonu, duraklatma)
+static const int FBS_PX = 10, FBS_PY = 24, FBS_PW = 300, FBS_PH = 210;
 static void fbBuildStats(const char* title, const char* const* btns, int nb) {
   FbMatch& m = *FM;
-  int px = 30, py = 26, pw = 260, ph = 196;
+  int px = FBS_PX, py = FBS_PY, pw = FBS_PW, ph = FBS_PH;
   fbUiDim(0, FB_TOP, FB_SW, FB_SH - FB_TOP);
   fbUiPanel(px, py, pw, ph, FBC_SURF, FBC_LINE);
-  fbUiText(160, py + 6, title, FBC_ACC, FBF_M, FA_C);
-  char s[40];
+  fbUiText(160, py + 4, title, FBC_ACC, FBF_M, FA_C);
+  char s[44];
   snprintf(s, sizeof s, "%s  %d - %d  %s", FB_TEAMS[m.teamDef[0]].abbr, m.score[0], m.score[1], FB_TEAMS[m.teamDef[1]].abbr);
-  fbUiText(160, py + 24, s, FBC_TEXT, FBF_L, FA_C);
+  fbUiText(160, py + 20, s, FBC_TEXT, FBF_L, FA_C);
   uint32_t pt = m.possTicks[0] + m.possTicks[1];
   int pa = pt ? (int)(m.possTicks[0] * 100 / pt) : 50;
   struct Row { const char* k; int a, b; bool pct; } rows[] = {
@@ -319,32 +600,36 @@ static void fbBuildStats(const char* title, const char* const* btns, int nb) {
       {"Pas isabeti", m.passes[0] ? m.passOk[0] * 100 / m.passes[0] : 0, m.passes[1] ? m.passOk[1] * 100 / m.passes[1] : 0, true},
       {"Korner", m.corners[0], m.corners[1], false},
       {"Faul", m.fouls[0], m.fouls[1], false},
+      {"Ofsayt", m.offsides[0], m.offsides[1], false},
+      {"Sarı kart", m.yellows[0], m.yellows[1], false},
+      {"Kırmızı kart", m.reds[0], m.reds[1], false},
   };
-  for (int i = 0; i < 6; i++) {
-    int y = py + 54 + i * 15;
+  for (int i = 0; i < 9; i++) {
+    int y = py + 46 + i * 13;
     snprintf(s, sizeof s, rows[i].pct ? "%d%%" : "%d", rows[i].a);
-    fbUiText(px + 40, y, s, FBC_TEXT, FBF_S, FA_C);
+    fbUiText(px + 50, y, s, FBC_TEXT, FBF_S, FA_C);
     fbUiText(160, y, rows[i].k, FBC_TEXT2, FBF_S, FA_C);
     snprintf(s, sizeof s, rows[i].pct ? "%d%%" : "%d", rows[i].b);
-    fbUiText(px + pw - 40, y, s, FBC_TEXT, FBF_S, FA_C);
+    fbUiText(px + pw - 50, y, s, FBC_TEXT, FBF_S, FA_C);
   }
-  int bw = (pw - 16 - (nb - 1) * 8) / nb;
+  int bw = (pw - 16 - (nb - 1) * 6) / nb;
   for (int i = 0; i < nb; i++) {
-    int bx = px + 8 + i * (bw + 8);
+    int bx = px + 8 + i * (bw + 6);
     bool sel = i == FA.pauseSel;
-    fbUiPanel(bx, py + ph - 38, bw, 30, sel ? FBC_ACC : FBC_BG, sel ? FBC_ACC : FBC_LINE);
-    fbUiText(bx + bw / 2, py + ph - 31, btns[i], sel ? FBC_BAR : FBC_TEXT, FBF_S, FA_C);
+    fbUiPanel(bx, py + ph - 36, bw, 28, sel ? FBC_ACC : FBC_BG, sel ? FBC_ACC : FBC_LINE);
+    fbUiText(bx + bw / 2, py + ph - 29, btns[i], sel ? FBC_BAR : FBC_TEXT, FBF_S, FA_C);
   }
 }
-static const char* const FB_PAUSE_BTN[] = {"Devam", "Maçı bitir", "Araçlar"};
-static const char* const FB_HALF_BTN[] = {"2. yarıya başla"};
+static const char* const FB_PAUSE_BTN[] = {"Devam", "Değişiklik", "Maçı bitir", "Araçlar"};
+static const char* const FB_HALF_BTN[] = {"Değişiklik", "2. yarıya başla"};
 static const char* const FB_END_BTN[] = {"Rövanş", "Menü"};
+static int fbBtnCount() { return FA.screen == FA_PAUSE ? 4 : 2; }
 static int fbStatsBtnAt(int x, int y, int nb) {
-  int px = 30, py = 26, pw = 260, ph = 196;
-  if (y < py + ph - 38 || y > py + ph - 8) return -1;
-  int bw = (pw - 16 - (nb - 1) * 8) / nb;
+  int px = FBS_PX, py = FBS_PY, pw = FBS_PW, ph = FBS_PH;
+  if (y < py + ph - 40 || y > py + ph - 4) return -1;
+  int bw = (pw - 16 - (nb - 1) * 6) / nb;
   for (int i = 0; i < nb; i++) {
-    int bx = px + 8 + i * (bw + 8);
+    int bx = px + 8 + i * (bw + 6);
     if (x >= bx && x < bx + bw) return i;
   }
   return -1;
@@ -357,21 +642,29 @@ static void fbBuildScreen(uint32_t now) {
     case FA_PAUSE: {
       char t[40] = "Duraklatıldı";
       if (FA.fps > 0) snprintf(t, sizeof t, "Duraklatıldı · %d kare/sn", (int)(FA.fps + 0.5f));
-      fbBuildHud(now), fbBuildStats(t, FB_PAUSE_BTN, 3);
+      fbBuildHud(now), fbBuildStats(t, FB_PAUSE_BTN, 4);
       break;
     }
-    case FA_HALF: fbBuildHud(now), fbBuildStats("Devre arası", FB_HALF_BTN, 1); break;
+    case FA_HALF: fbBuildHud(now), fbBuildStats("Devre arası", FB_HALF_BTN, 2); break;
     case FA_END: fbBuildHud(now), fbBuildStats("Maç sonu", FB_END_BTN, 2); break;
+    case FA_SQUAD: fbBuildSquad(); break;
   }
 }
 
 // --- seçimler ---
-static void fbPauseChoose(int i, uint32_t now) {
+static int fbSubSide() {  // değişiklik ekranı önce hangi takımı açsın
+  if (FM->in[0].team >= 0) return FM->in[0].team;
+  if (FM->in[1].team >= 0) return FM->in[1].team;
+  return 0;
+}
+static void fbPauseChoose(int i, uint32_t now, int c = -1) {
   if (FA.screen == FA_PAUSE) {
     if (i == 0) FA.screen = FA_MATCH, FA.lastMs = now;
-    else if (i == 1) FA.screen = FA_MENU;
-    else if (i == 2) FA.wantExit = true;
+    else if (i == 1) return fbOpenSquad(c >= 0 && FM->in[c].team >= 0 ? FM->in[c].team : fbSubSide(), FA_PAUSE);
+    else if (i == 2) FA.screen = FA_MENU;
+    else if (i == 3) FA.wantExit = true;
   } else if (FA.screen == FA_HALF) {
+    if (i == 0) return fbOpenSquad(c >= 0 && FM->in[c].team >= 0 ? FM->in[c].team : fbSubSide(), FA_HALF);
     fbContinue();
     FA.screen = FA_MATCH, FA.lastMs = now;
   } else if (FA.screen == FA_END) {
@@ -391,15 +684,24 @@ static void fbMenuTap(int x, int y, uint32_t now) {
     while (t == FA.team[1 - side]);
     FA.team[side] = (uint8_t)t;
   } else if (y >= FBM_CHIP_Y && y < FBM_CHIP_Y + FBM_CHIP_H) {
-    if (x < 98) FA.minIdx = (uint8_t)((FA.minIdx + 1) % sizeof FB_MINUTES);
-    else if (x < 192) FA.diff = (uint8_t)((FA.diff + 1) % 3);
-    else FA.mode = (uint8_t)((FA.mode + 1) % FM_N);
+    if (x < 82) FA.minIdx = (uint8_t)((FA.minIdx + 1) % sizeof FB_MINUTES);
+    else if (x < 158) FA.diff = (uint8_t)((FA.diff + 1) % 3);
+    else if (x < 236) FA.size = (uint8_t)((FA.size + 2) % 3);  // 7 → 5 → 11 → 7
+    else FA.zoom = (uint8_t)((FA.zoom + 1) % 3);
+  } else if (y >= FBM_CHIP2_Y && y < FBM_CHIP2_Y + FBM_CHIP_H) {
+    if (x < 158) FA.mode = (uint8_t)((FA.mode + 1) % FM_N);
+    else return fbOpenSquad(0, FA_MENU);
   } else if (y >= FBM_BTN_Y - 4) {
-    if (x < 114) FA.wantExit = true;
-    else fbStartMatch(now * 2654435761u + 7);
+    if (x < 114) {
+      fbSettingsSave();
+      FA.wantExit = true;
+    } else
+      fbStartMatch(now * 2654435761u + 7);
+    return;
   } else {
     return;
   }
+  FA.settingsDirty = true;
   FA.dirty = true;
 }
 
@@ -408,23 +710,16 @@ static void fbAppTap(int x, int y, uint32_t now) {
   switch (FA.screen) {
     case FA_MENU: fbMenuTap(x, y, now); break;
     case FA_MATCH: FA.screen = FA_PAUSE, FA.pauseSel = 0, FA.dirty = true; break;
-    case FA_PAUSE: {
-      int i = fbStatsBtnAt(x, y, 3);
-      if (i >= 0) fbPauseChoose(i, now);
-      break;
-    }
-    case FA_HALF:
-      if (fbStatsBtnAt(x, y, 1) >= 0) fbPauseChoose(0, now);
-      break;
-    case FA_END: {
-      int i = fbStatsBtnAt(x, y, 2);
+    case FA_SQUAD: fbSquadTap(x, y, now); break;
+    default: {
+      int i = fbStatsBtnAt(x, y, fbBtnCount());
       if (i >= 0) fbPauseChoose(i, now);
       break;
     }
   }
 }
 
-// Telefonla menü ve duraklatma: kol sağa/sola seçer, PAS onaylar, duraklat tuşu
+// Telefonla menü, kadro ve duraklatma: kol seçer, PAS onaylar, duraklat tuşu geri/tamam
 static void fbPadMenu(uint32_t now) {
   for (int c = 0; c < 2; c++) {
     FbPad& p = fbPads[c];
@@ -433,8 +728,10 @@ static void fbPadMenu(uint32_t now) {
       continue;
     }
     int dir = p.jx > 0.6f ? 1 : p.jx < -0.6f ? -1 : 0;
+    int dy = p.jy > 0.6f ? 1 : p.jy < -0.6f ? -1 : 0;
     bool tapDir = dir != 0 && dir != FA.joyLatch[c];
-    FA.joyLatch[c] = (int8_t)dir;
+    bool tapY = dy != 0 && dy != FA.joyLatchY[c];
+    FA.joyLatch[c] = (int8_t)dir, FA.joyLatchY[c] = (int8_t)dy;
     uint8_t rel = FA.prevHeld[c] & ~p.held;
     FA.prevHeld[c] = p.held;
     bool pauseEdge = p.pauseEdge;
@@ -447,16 +744,29 @@ static void fbPadMenu(uint32_t now) {
         do t = (t + dir + FB_TEAM_N) % FB_TEAM_N;
         while (t == FA.team[1 - side]);
         FA.team[side] = (uint8_t)t;
-        FA.dirty = true;
+        FA.settingsDirty = FA.dirty = true;
       }
       if (c == 0 && (rel & FB_B_PASS)) fbStartMatch(now * 2654435761u + 3);
+      else if (rel & FB_B_SWITCH) fbOpenSquad(side, FA_MENU);
+    } else if (FA.screen == FA_SQUAD) {
+      if (FA.mode == FM_VERSUS && fbPadCount() == 2 && c != FA.sqSide) continue;  // her kişi kendi takımını
+      if (tapY) FA.curRow = (uint8_t)((FA.curRow + dy + fbSqRows(FA.curCol)) % fbSqRows(FA.curCol)), FA.dirty = true;
+      if (tapDir) {
+        FA.curCol ^= 1;
+        if (FA.curRow >= fbSqRows(FA.curCol)) FA.curRow = (uint8_t)(fbSqRows(FA.curCol) - 1);
+        FA.dirty = true;
+      }
+      if (rel & FB_B_PASS) fbSquadPick(FA.curCol, FA.curRow);
+      if (rel & FB_B_SHOT) FA.selCol = FA.selRow = -1, FA.dirty = true;  // seçimi bırak
+      if (rel & FB_B_THRU) fbSquadFormation();
+      if (pauseEdge || (rel & FB_B_SWITCH)) fbSquadClose(now);
     } else if (FA.screen == FA_MATCH) {
       if (pauseEdge) FA.screen = FA_PAUSE, FA.pauseSel = 0, FA.dirty = true;
     } else {
-      int nb = FA.screen == FA_PAUSE ? 3 : FA.screen == FA_HALF ? 1 : 2;
+      int nb = fbBtnCount();
       if (tapDir) FA.pauseSel = (uint8_t)((FA.pauseSel + dir + nb) % nb), FA.dirty = true;
-      if (rel & FB_B_PASS) fbPauseChoose(FA.pauseSel, now);
-      else if (pauseEdge && FA.screen == FA_PAUSE) fbPauseChoose(0, now);
+      if (rel & FB_B_PASS) fbPauseChoose(FA.pauseSel, now, c);
+      else if (pauseEdge && FA.screen == FA_PAUSE) fbPauseChoose(0, now, c);
     }
   }
 }
@@ -468,7 +778,7 @@ static bool fbAppFrame(uint32_t now) {
   if (sig != FA.padSig) {
     FA.padSig = sig;
     FA.dirty = true;
-    if (FM && FA.screen != FA_MENU) fbAssignPads();
+    if (FM && FA.screen != FA_MENU && !(FA.screen == FA_SQUAD && FA.sqBack == FA_MENU)) fbAssignPads();
   }
   fbPadMenu(now);
   if (FA.screen == FA_MATCH) {
@@ -495,21 +805,26 @@ static bool fbAppFrame(uint32_t now) {
 }
 
 // Çizimden önce bir kez (her kare)
+static bool fbAppPitch() { return FA.screen != FA_MENU && FA.screen != FA_SQUAD; }
 static void fbAppPrep(uint32_t now) {
-  if (FA.screen != FA_MENU) fbFramePrep();
+  if (fbAppPitch()) fbFramePrep();
   fbBuildScreen(now);
 }
 
 // Bant: saha (maçta) + ekran öğeleri
 static void fbAppBand(int y0, int h, uint16_t* buf) {
-  if (FA.screen != FA_MENU) fbRenderBand(y0, h, buf);
+  if (fbAppPitch()) fbRenderBand(y0, h, buf);
   for (int k = 0; k < h; k++) fbUiRow(y0 + k, buf + k * FB_SW);
 }
 
 static void fbAppInit() {
   FM = &fbMatchMem;  // menüde de geçerli (renkler için)
+  fbStoreInit();
+  fbNameReq = fbOnNameReq;
+  FA.team[0] = 0, FA.team[1] = 1;
+  fbSettingsLoad();
+  fbMatchMem.teamDef[0] = FA.team[0], fbMatchMem.teamDef[1] = FA.team[1];
   fbPalInit();
   fbAppColors();
   fbCamInit();
-  FA.team[0] = 0, FA.team[1] = 1;
 }

@@ -1,4 +1,4 @@
-// DAXEN VANE · Futbol oturumu (DX_FUTBOL): ayrı yazılım. Araçlar boştaki güncelleme yuvasına yazar ve
+// DAXEN VANE · PFE 13 futbol oturumu (DX_FUTBOL): ayrı yazılım. Araçlar boştaki güncelleme yuvasına yazar ve
 // oradan açar (src/sys/session.h, ssKind = SS_FUTBOL); çıkınca Araçlar'a döner. Kendini hiç "sağlam"
 // işaretlemez: çökerse ya da kapatılıp açılırsa kart Araçlar'la açılır. docs/futbol.md
 // İçinde yalnız gerekenler var: ekran, dokunmatik (Araçlar'ın ayarıyla), Wi-Fi (Araçlar'ın kayıtlı ağları;
@@ -154,6 +154,21 @@ void setup() {
   for (auto& b : fbBuf) b = (uint16_t*)heap_caps_malloc(FB_SW * FB_BAND * 2, MALLOC_CAP_DMA);
   if (!fbBuf[0] || !fbBuf[1]) fbExitToTools();
 
+  // PFE 13 kayıtları (ayarlar, kadrolar, telefondan değiştirilen adlar) kendi NVS alanında: "pfe"
+  fbStoreSave = [](const char* key, const void* d, size_t n) -> bool {
+    Preferences p;
+    if (!p.begin("pfe", false)) return false;
+    bool ok = n ? p.putBytes(key, d, n) == n : (p.remove(key), true);
+    p.end();
+    return ok;
+  };
+  fbStoreLoad = [](const char* key, void* d, size_t n) -> size_t {
+    Preferences p;
+    if (!p.begin("pfe", true)) return 0;
+    size_t got = p.isKey(key) && p.getBytesLength(key) <= n ? p.getBytes(key, d, n) : 0;
+    p.end();
+    return got;
+  };
   fbAppInit();
   fbLoadCreds();
   WiFi.persistent(false);

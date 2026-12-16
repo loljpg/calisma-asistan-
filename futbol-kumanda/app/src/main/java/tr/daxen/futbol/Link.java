@@ -20,7 +20,26 @@ final class Link {
     interface Listener {
         void onVibe(int kind);   // alıcı görevinden
         void onState();          // ekran yenilensin
+        void onNames();          // takım listesi ya da kadro adları geldi (alıcı görevinden)
     }
+
+    // ad düzenleme (CYD'den 'L' ve 'G'): firmware/src/apps/games/futbol/fb_proto.h
+    static final class Team {
+        String name;
+        int col;
+    }
+
+    static final class Player {
+        int idx, num, pos;
+        boolean changed;
+        String name;
+    }
+
+    volatile Team[] teams = new Team[0];
+    volatile int squadTeam = -1, squadResult = -1;
+    volatile String squadName = "";
+    volatile Player[] squad = new Player[0];
+    private final java.util.concurrent.ExecutorService out = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private final Context ctx;
     private final Listener ls;
@@ -73,7 +92,7 @@ final class Link {
         WifiManager wm = (WifiManager) ctx.getSystemService(Context.WIFI_SERVICE);
         if (wm != null) {
             int mode = Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
-            wifiLock = wm.createWifiLock(mode, "daxenfutbol");
+            wifiLock = wm.createWifiLock(mode, "pfe13");
             wifiLock.setReferenceCounted(false);
             wifiLock.acquire();
         }
@@ -108,6 +127,82 @@ final class Link {
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
         connected = false;
         target = null;
+    }
+
+    /** Takım listesi (team = 255) ya da bir takımın kadro adları istenir. */
+    void askNames(int team) {
+        InetAddress t = target;
+        if (t == null || sock == null) return;
+        out.execute(() -> send(new byte[]{'F', 'B', (byte) Proto.VER, 'N', (byte) team}, 5, t));
+    }
+
+    /** Ad değiştir: idx 0 … 17 oyuncu, 255 takım adı; boş ad varsayılana döndürür. */
+    void editName(int team, int idx, String name) {
+        InetAddress t = target;
+        if (t == null || sock == null) return;
+        byte[] nm = name.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int l = Math.min(nm.length, 19);
+        byte[] b = new byte[7 + l];
+        b[0] = 'F';
+        b[1] = 'B';
+        b[2] = (byte) Proto.VER;
+        b[3] = 'E';
+        b[4] = (byte) team;
+        b[5] = (byte) idx;
+        b[6] = (byte) l;
+        System.arraycopy(nm, 0, b, 7, l);
+        out.execute(() -> send(b, b.length, t));
+    }
+
+    private static String str(byte[] b, int i, int l) {
+        return new String(b, i, l, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private void parseTeams(byte[] b, int n) {
+        int k = 4, cnt = b[k++] & 0xFF;
+        Team[] ts = new Team[cnt];
+        for (int i = 0; i < cnt; i++) {
+            if (k >= n) return;
+            int l = b[k++] & 0xFF;
+            if (k + l + 3 > n) return;
+            Team t = new Team();
+            t.name = str(b, k, l);
+            k += l;
+            t.col = rgb(b, k);
+            k += 3;
+            ts[i] = t;
+        }
+        teams = ts;
+        ls.onNames();
+    }
+
+    private void parseSquad(byte[] b, int n) {
+        int k = 4;
+        if (n < 8) return;
+        int team = b[k++] & 0xFF, res = b[k++] & 0xFF, l = b[k++] & 0xFF;
+        if (k + l + 1 > n) return;
+        String tn = str(b, k, l);
+        k += l;
+        int cnt = b[k++] & 0xFF;
+        Player[] ps = new Player[cnt];
+        for (int i = 0; i < cnt; i++) {
+            if (k + 5 > n) return;
+            Player p = new Player();
+            p.idx = b[k++] & 0xFF;
+            p.num = b[k++] & 0xFF;
+            p.pos = b[k++] & 0xFF;
+            p.changed = b[k++] != 0;
+            int pl = b[k++] & 0xFF;
+            if (k + pl > n) return;
+            p.name = str(b, k, pl);
+            k += pl;
+            ps[i] = p;
+        }
+        squadName = tn;
+        squad = ps;
+        squadResult = res;
+        squadTeam = team;
+        ls.onNames();
     }
 
     private void send(byte[] b, int n, InetAddress to) {
@@ -205,7 +300,7 @@ final class Link {
     }
 
     private void rxLoop() {
-        byte[] buf = new byte[64];
+        byte[] buf = new byte[1500];
         DatagramPacket p = new DatagramPacket(buf, buf.length);
         while (running) {
             try {
@@ -248,6 +343,10 @@ final class Link {
                 if (lastEvSeq >= 0 && es != lastEvSeq) ls.onVibe(buf[Proto.T_EV] & 0xFF);
                 lastEvSeq = es;
                 ls.onState();
+            } else if (buf[3] == 'L' && n >= 5) {
+                parseTeams(buf, n);
+            } else if (buf[3] == 'G') {
+                parseSquad(buf, n);
             } else if (!was) {
                 ls.onState();
             }

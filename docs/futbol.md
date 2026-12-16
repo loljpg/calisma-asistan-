@@ -1,18 +1,19 @@
-# Futbol oturumu
+# PFE 13 (Profesyonel Futbolun Evrimi)
 
-11'e 11 futbol maçı CYD ekranında döner; telefon kumanda olur. Süper Lig 2026-27'nin 18 takımı; forma
-renkleri gerçek, takım ve oyuncu adları tanınacak kadar yakın ama küçük farklarla değiştirilmiş (tam gerçek
-ad yok, logo yok). Oyunun adı, görüntüsü ve müziği hiçbir ticari oyundan alınmadı; motor ve çizim bu proje
-için yazıldı.
+Futbol maçı CYD ekranında döner; telefon kumanda olur. 5'e 5, 7'ye 7 ya da 11'e 11; bir kişi bilgisayara
+karşı, iki kişi karşı karşıya ya da iki kişi aynı takımda. Süper Lig 2026-27'nin 18 takımı; forma renkleri
+gerçek, takım ve oyuncu adları tanınacak kadar yakın ama küçük farklarla değiştirilmiş (logo yok). Adlar
+telefondan değiştirilebilir. Lig ve kariyer kipi yok. Oyunun adı, yazı biçimi, görüntüsü ve müziği hiçbir
+ticari oyundan alınmadı; motor ve çizim bu proje için yazıldı.
 
 ## Nasıl açılır
 
-1. Araçlar → Oyunlar → **Futbol** → "Futbol oturumuna geç". Kart yeniden başlar.
+1. Araçlar → Oyunlar → **PFE 13** → "PFE 13'ü aç". Kart yeniden başlar.
 2. Futbol yazılımı Müzik oturumu gibi boştaki güncelleme yuvasından açılır (Araçlar flaşa sığmıyor). İlk
    seferde bu sürümün GitHub sayfasından indirilir (`oturum-futbol-<model>.bin`, ~1 MB, Wi-Fi gerekir) ve
    SD karta saklanır; sonra internetsiz açılır. Yuva bir seferde bir oturumu tutar: Müzik'e geçince futbol
    yazılımı SD'den yeniden yazılır (~15 sn).
-3. Telefona **DAXEN Futbol** kumandasını kur (`futbol-kumanda-vN.apk`, GitHub sürümleri). Telefon ve kart
+3. Telefona **PFE 13** kumandasını kur (`futbol-kumanda-vN.apk`, GitHub sürümleri). Telefon ve kart
    aynı Wi-Fi'de olmalı; kart kendini yayınla bulunur. Kart kayıtlı ağlara bağlanamazsa kendi Wi-Fi'sini
    açar: **DAXEN-Futbol**, şifre **daxenfutbol**; telefonu ona bağla.
 4. Çıkış: menüde "Araçlar'a dön", duraklatmada "Araçlar" ya da BOOT tuşuna 2 sn bas. Kart kapatılıp
@@ -20,45 +21,81 @@ için yazıldı.
 
 ## Menü
 
-- Takımlar: kartın sol/sağ yarısına dokun (ya da telefondaki kolu sağa/sola it). Telefon 1 ev sahibi
-  takımı, telefon 2 rakibi seçer.
-- Süre (3/5/8/10 dk gerçek zaman; maç saati 90 dakikaya ölçeklenir), zorluk (Kolay/Normal/Zor).
-- Kumanda: **1 kişi** (telefon 1 ev sahibi, rakip bilgisayar), **2 kişi karşı** (telefon 1 ev, telefon 2
-  deplasman), **2 kişi birlikte** (iki telefon aynı takımda, bilgisayara karşı).
-- Telefon 1'de PAS: maça başla.
+- Takımlar: kartlardaki < > ile (ya da telefondaki kolu sağa/sola it). Telefon 1 ev sahibi takımı,
+  telefon 2 rakibi seçer. Kartta takımın gücü ve kayıtlı dizilişi görünür.
+- **Süre** (3/5/8/10 dk gerçek zaman; maç saati 90 dakikaya ölçeklenir), **Zorluk** (Kolay/Normal/Zor),
+  **Oyuncu** (7'ye 7 → 5'e 5 → 11'e 11; saha ve kale boyu buna göre küçülür), **Kamera** (Yakın/Orta/Uzak;
+  varsayılan Yakın).
+- **Kumanda**: 1 kişi (telefon 1 ev sahibi, rakip bilgisayar), 2 kişi karşı (telefon 1 ev, telefon 2
+  deplasman), 2 kişi birlikte (iki telefon aynı takımda, bilgisayara karşı).
+- **Kadro kur ›**: kadro ekranı (aşağıda). Telefon 1'de PAS ya da "Maça başla": maç başlar.
+- Seçimler kartta saklanır (NVS "pfe"); bir sonraki açılışta aynı ayarlarla gelir.
 
-## Kumanda (telefon yatay)
+## Kadro
+
+- Her takımın 18 kişilik kadrosu var: 11 as, 7 yedek (5'e 5 ve 7'ye 7'de as sayısı küçülür, kalanı yedek).
+- Kadro ekranında solda aslar (diziliş sırasıyla, mevki, güç; maçta kondisyon ve sarı kart), sağda yedekler. Bir oyuncuya
+  dokun, sonra başka birine: yer değiştirirler. Üstte taraf (ev/deplasman), diziliş düğmesi
+  (11'e 11: 4-4-2, 4-2-3-1, 4-3-3, 3-5-2, 4-5-1; 7'ye 7: 2-3-1, 3-2-1, 2-2-2; 5'e 5: 2-1-1, 1-2-1, 2-2),
+  "Varsayılan" ve "Tamam".
+- Telefondan: kol yukarı/aşağı satır, sağa/sola sütun, PAS seç/değiştir, ŞUT seçimi bırak, ARA diziliş,
+  BAŞLAT ya da DEĞİŞ bitir.
+- Maç öncesi kurulan kadro her takım ve oyuncu sayısı için ayrı saklanır.
+- Maçta oyuncu değişikliği: duraklatma ya da devre arasında "Değişiklik". En çok 5 değişiklik; oyundan
+  çıkan geri giremez, kırmızı kart gören değiştirilemez. Bilgisayar da 55. dakikadan sonra yorulanları
+  değiştirir.
+
+## Kumanda (telefon yatay, klasik oyun kolu)
+
+Solda **sabit** analog çubuk (yuvası yerinden oynamaz; sol yarıda nereye dokunulursa yön yuvanın merkezine
+göre okunur), sağda dört renkli tuş elmas dizilişte, üstte omuz tuşları, ortada küçük ekran (skor, dakika,
+bağlantı), İSİMLER ve BAŞLAT.
 
 | Tuş | Top sendeyken | Top rakipteyken |
 |---|---|---|
-| Kol (sol yarı) | koş, sür | koş |
-| PAS | yerden pas (kola göre alıcı) | basılı tut: baskı, ayakta müdahale |
-| ŞUT | basılı tut, bırak: güç çubuğu; kol yukarı/aşağı nişan | kayarak müdahale |
-| ARA | ara pas (koşu yoluna) | — |
-| ORTA | havadan pas; kanattan ceza sahasına orta | — |
-| KOŞ | depar (yorar) | depar |
-| DEĞİŞ | — | topa en yakın oyuncuya geç |
-| KAY | — | kayarak müdahale |
-| Duraklat | maçı durdurur; kolla seç, PAS onayla | |
+| Çubuk | koş, sür | koş |
+| PAS (alt, yeşil) | yerden pas (çubuğa göre alıcı) | basılı tut: baskı, ayakta müdahale |
+| ŞUT (üst, kırmızı) | basılı tut, bırak: güç çubuğu; çubuk yukarı/aşağı nişan | kayarak müdahale |
+| ARA (sağ, mavi) | ara pas (koşu yoluna) | — |
+| ORTA (sol, sarı) | havadan pas; kanattan ceza sahasına orta | — |
+| KOŞ (sağ omuz) | depar (yorar) | depar |
+| KAY (sağ iç omuz) | — | kayarak müdahale |
+| DEĞİŞ (sol omuz) | — | topa en yakın oyuncuya geç |
+| BAŞLAT | maçı durdurur; çubukla seç, PAS onayla | |
 
-Pas verince kontrol alıcıya geçer. Telefon titrer: vuruş (kısa), müdahale, direk, gol (uzun), yenilen
-gol (çift), düdük. Üst şeritte "Titreşim" dokunarak kapatılır.
+Duran toplarda (serbest vuruş, penaltı, korner, taç) kontrol vurucuya geçer. Penaltıda kaleci sensen
+çubukla köşe seçip uzanırsın. Telefon titrer: vuruş, müdahale, direk, gol, yenilen gol, düdük; "titreşim"
+yazısına dokunarak kapatılır.
+
+**İSİMLER**: takım seç → oyuncuya dokun → yeni adı yaz (en çok 19 bayt; Türkçe harf 2 bayt sayılır).
+"Varsayılan" asıl ada döndürür; takım adı da değiştirilebilir. Adlar kartta saklanır (en çok 96 değişiklik)
+ve menüde, kadroda, maçta görünür.
 
 ## Oyun
 
 - Fizik (`fb_core.h`, saniyede 60 adım): top 3 boyutlu; hava direnci, falso (Magnus), çimde yuvarlanma
   yavaşlaması, sekme, direk ve üst direk çarpması. Oyuncular ivmelenir, dönüş hızı sınırlı; top sürmek
-  ayaktan ayrılan küçük dokunuşlar; ilk dokunuşta ve vuruşta hata oyuncu değerine, baskıya ve gövde
-  açısına bağlı.
-- Yapay zekâ: diziliş (4-4-2, 4-2-3-1, 4-3-3), topa en yakın ve ikinci baskıcı, adam takibi; topa sahip
-  oyuncu şut/pas/ara pas/sürme/orta arasında seçer; kaleci konum alır, uzanır, tutar ya da çeler.
-- Kurallar: santra, taç, korner, kale vuruşu, kayarak müdahalede faul ve serbest vuruş, devre arası,
-  uzatma (top tehlikesiz yerdeyken biter, en çok 3 dakika).
-- Çizim (`fb_draw.h`): yandan yayın kamerası topu izler; uzak taç çizgisi küçük, yakın büyük (2.5D).
-  Çim şeritleri, çizgiler, ceza yayları, kale ağı, tribün ve reklam panoları, top gölgesi, mini harita.
-  Oyuncular 8×16 piksel; formanın deseni (düz, çizgili, yarım, kol, yatay çizgi), şort, çorap, kaleci
-  forması takımdan; ten ve saç rengi oyuncudan.
-- İstatistik: topla oynama, şut, isabetli şut, pas isabeti, korner, faul (devre arası, duraklatma, maç sonu).
+  ayaktan ayrılan küçük dokunuşlar; ilk dokunuşta ve vuruşta hata oyuncu değerine, baskıya, gövde açısına
+  ve yorgunluğa bağlı. Şutlar savunmacıya çarpıp sekebilir.
+- Kondisyon: koşmak ve özellikle depar yorar (fizik değeri yüksek olan daha geç); yorgun oyuncu yavaşlar,
+  ivmesi ve isabeti düşer. Devre arasında biraz toparlanır. Kontrol ettiğin oyuncunun altında kondisyon
+  çubuğu.
+- Kurallar: santra, taç, korner, kale vuruşu; faul (arkadan ve kayarak müdahale), **sarı ve kırmızı kart**
+  (iki sarı kırmızı; son adamı düşürmek kırmızı olabilir; kaleci atılırsa en geri oyuncu kaleye geçer),
+  **ofsayt** (pas anında; taç, korner, kale vuruşu ve santrada yok; 5'e 5'te ofsayt yok) ve endirekt
+  serbest vuruş, **ceza sahasında faul: penaltı**, **serbest vuruş barajı** (mesafeye göre 1–4 kişi, 9,15 m
+  uzakta; vuruşta zıplar), devre arası, uzatma.
+- Yapay zekâ: diziliş, topa en yakın ve ikinci baskıcı, adam takibi, ofsayt çizgisine dikkat; topa sahip
+  oyuncu şut/pas/ara pas/sürme/orta arasında seçer; kaleci konum alır, uzanır, tutar ya da çeler;
+  penaltıda köşe seçer.
+- Çizim (`fb_draw.h`): yandan yayın kamerası topu izler (yakınlıkta yukarı-aşağı da kayar); uzak taç
+  çizgisi küçük, yakın büyük (2.5D). Çim şeritleri, çizgiler, ceza yayları, kale ağı, tribün, top gölgesi,
+  mini harita. Forma deseni, şort, çorap, kaleci forması takımdan; ten ve saç rengi oyuncudan. Kart, ofsayt,
+  penaltı ve değişiklik duyuruları; kırmızı kart görenlerin işareti.
+- İstatistik: topla oynama, şut, isabetli şut, pas isabeti, korner, faul, ofsayt, sarı, kırmızı.
+- Kadrolar: `tools/fbsquads.txt` (numara, mevki, güç, oyun tarzı, ten, saç, ad) → `tools/fbsquads.py` →
+  `fb_squads.h`. 15 takım gerçek kadrolara yakın; güvenilir kadrosu bulunamayan 3 takım (ERZ, AMD, ÇRM)
+  üretilmiş adlarla.
 
 ## Yazılım
 
@@ -67,19 +104,22 @@ gol (çift), düdük. Üst şeritte "Titreşim" dokunarak kapatılır.
   Arayüz kitaplığı ve SD yok. Sürüm işareti `DXFB:<model>:<sürüm>;`.
 - `src/apps/games/futbol/`: `fb_data.h` takımlar ve kadrolar, `fb_core.h` motor, `fb_draw.h` saha,
   `fb_ui.h` yazı ve kutular, `fb_font.h` yazı tipi (DejaVu Sans Bold, `tools/fbfont.py` üretir; Türkçe
-  harfli), `fb_app.h` menü ve maç akışı, `fb_net.h`/`fb_proto.h` telefon paketleri, `futbol_app.h`
+  harfli), `fb_app.h` menü, kadro ve maç akışı, `fb_store.h` kayıtlar, `fb_squads.h` kadrolar, `fb_net.h`/`fb_proto.h` telefon paketleri, `futbol_app.h`
   Araçlar'daki giriş ekranı.
 - Oturum geçişi `src/sys/session.h`: `ssKind` (Müzik ya da Futbol) dosya adını, indirme adresini ve
   işareti seçer; NVS "oturum"/"knd" yuvada hangisinin olduğunu tutar.
 - Telefon paketleri (`fb_proto.h`, `futbol-kumanda/…/Proto.java`): UDP 47810, "FB" + sürüm. Telefon
   saniyede 60 kez kol ve tuş durumunu yollar; kısa dokunuş en az 3 paket basılı gider. Kart saniyede
   10 kez skor, dakika, ekran, takım renkleri ve titreşim olayını yollar. İlk bağlanan telefon 1, ikinci
-  telefon 2; 4 sn sesi çıkmayan telefonun yeri boşalır, takımı bilgisayara geçer.
-- Bilgisayarda deneme: `test/futbol/app.cpp` (akış, paketler; `test/host/run.sh test` içinde),
+  telefon 2; 4 sn sesi çıkmayan telefonun yeri boşalır, takımı bilgisayara geçer. Ad düzenleme: telefon
+  'N' (takım listesi ya da kadro) ve 'E' (ad değiştir) yollar, kart 'L' ve 'G' ile yanıtlar (yuvası
+  olmayan telefon da sorabilir).
+- Kayıtlar (`fb_store.h`): NVS "pfe" alanı: "set" ayarlar, "l<takım>_<boy>" kadrolar, "nm" adlar. Bozuk ya da
+  eski kayıt yok sayılır.
+- Bilgisayarda deneme: `test/futbol/app.cpp` (menü, kadro, değişiklik, kart, ofsayt, penaltı, serbest vuruş, kondisyon, ad düzenleme, her boyutta
+  tam maç; `test/host/run.sh test` içinde),
   `test/futbol/sim.cpp` (bilgisayara karşı bilgisayar maç istatistiği), `test/futbol/render.cpp` (kareler).
 
 ## Sonraki turlar
 
-- Tur 2: kartlar (sarı/kırmızı), ofsayt, penaltı ve serbest vuruş seçenekleri, oyuncu değişikliği, diziliş
-  ve taktik değiştirme, kondisyon, 18 takımın gerçek kadroları (şimdilik dört büyükler; öbürleri uydurma).
-- Tur 3: lig ve kupa, telefonda ad düzenleyici (SD'de `kadro.txt`), tekrar gösterimi.
+- İstenirse: tekrar gösterimi, kupa (lig ve kariyer kipi bilerek yok).

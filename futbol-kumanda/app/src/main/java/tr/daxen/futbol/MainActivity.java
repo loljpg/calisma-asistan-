@@ -10,10 +10,15 @@ import android.os.Vibrator;
 import android.view.View;
 import android.view.WindowManager;
 
-/** DAXEN Futbol kumandası: telefon yatay tutulur; sol yarı kol, sağ yarı tuşlar. CYD maçı ekranda oynatır. */
-public class MainActivity extends Activity implements Link.Listener {
+/**
+ * PFE 13 kumandası: telefon yatay tutulur, klasik oyun kolu (solda sabit çubuk, sağda tuşlar). CYD maçı
+ * ekranda oynatır. İSİMLER tuşu ad düzenleme görünümünü açar.
+ */
+public class MainActivity extends Activity implements Link.Listener, PadView.Host, NamesView.Host {
     private Link link;
     private PadView pad;
+    private NamesView names;
+    private boolean namesOpen;
     private Vibrator vib;
 
     static int versionCode(Context c) {
@@ -31,7 +36,8 @@ public class MainActivity extends Activity implements Link.Listener {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         link = new Link(this, this);
-        pad = new PadView(this, link);
+        pad = new PadView(this, link, this);
+        names = new NamesView(this, link, this);
         setContentView(pad);
         hideBars();
     }
@@ -56,6 +62,7 @@ public class MainActivity extends Activity implements Link.Listener {
 
     @Override
     protected void onPause() {
+        pad.releaseAll();
         link.stop();
         super.onPause();
     }
@@ -82,5 +89,37 @@ public class MainActivity extends Activity implements Link.Listener {
     @Override
     public void onState() {
         pad.postInvalidate();
+        if (namesOpen) runOnUiThread(() -> {
+            if (namesOpen) names.tick();
+        });
+    }
+
+    @Override
+    public void onNames() {
+        runOnUiThread(() -> {
+            if (namesOpen) names.refresh();
+        });
+    }
+
+    @Override
+    public void openNames() {
+        pad.releaseAll();
+        namesOpen = true;
+        setContentView(names);
+        names.open();
+    }
+
+    @Override
+    public void closeNames() {
+        namesOpen = false;
+        setContentView(pad);
+        hideBars();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (namesOpen) names.back();
+        else super.onBackPressed();
     }
 }

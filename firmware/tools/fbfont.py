@@ -6,13 +6,15 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 TTF = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-CHARS = [chr(c) for c in range(32, 127)] + list("ÇçĞğİıÖöŞşÜü·–'…")
+# ASCII, Latin-1 harfleri ve Latin Genişletilmiş-A (kadrolardaki é, č, š, ł … ve Türkçe harfler), birkaç işaret
+CHARS = sorted(set([chr(c) for c in range(32, 127)] + [chr(c) for c in range(0xC0, 0x180) if c not in (0xD7, 0xF7)] +
+                   list("·–'…›‹")), key=ord)
 SIZES = [("FBF_S", 9), ("FBF_M", 12), ("FBF_L", 20)]
 
 out = ["#pragma once", "// Futbol oturumu yazı tipi (tools/fbfont.py üretir; elle değiştirme). DejaVu Sans Bold, 2 bit.",
        "#include <stdint.h>", "",
        "struct FbGlyph { uint16_t cp; uint16_t off; uint8_t w, adv; };",
-       "struct FbFont { const FbGlyph* g; uint8_t n, h, base; const uint8_t* bits; };", ""]
+       "struct FbFont { const FbGlyph* g; uint16_t n; uint8_t h, base; const uint8_t* bits; };", ""]
 seen = []
 for cname, px in SIZES:
     f = ImageFont.truetype(TTF, px)

@@ -14,7 +14,7 @@ struct FbItem {
   const FbFont* f;
   char s[44];
 };
-static const int FB_UI_MAX = 72;
+static const int FB_UI_MAX = 160;
 static FbItem fbUi[FB_UI_MAX];
 static int fbUiN = 0;
 

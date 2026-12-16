@@ -62,10 +62,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: futbol-v${{ github.run_number }}
-          name: DAXEN Futbol kumanda v${{ github.run_number }}
+          name: PFE 13 kumanda v${{ github.run_number }}
           make_latest: false
           body: |
-            DAXEN Futbol kumandası. Aşağıdaki .apk dosyasını telefona indir ve aç; telefonu yatay tut.
-            CYD'de Oyunlar → Futbol'u aç. Telefon ve CYD aynı Wi-Fi'de olmalı (kart ağ bulamazsa kendi
+            PFE 13 kumandası (klasik oyun kolu, sabit çubuk, isim düzenleme). Aşağıdaki .apk dosyasını telefona
+            indir ve aç; telefonu yatay tut. CYD'de Oyunlar → PFE 13'ü aç. Telefon ve CYD aynı Wi-Fi'de olmalı (kart ağ bulamazsa kendi
             Wi-Fi'sini açar: DAXEN-Futbol, şifre daxenfutbol). İki telefonla iki kişi oynanır.
           files: futbol-kumanda-v${{ github.run_number }}.apk

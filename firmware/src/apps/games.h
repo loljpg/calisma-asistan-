@@ -21,7 +21,7 @@ struct GameDef {
 static const GameDef GAMES[] = {
 #ifndef DX_MUSIC
     {&APP_KILIC, "Telefonu savur", "kilic"},
-    {&APP_FUTBOL, "11'e 11, telefonla", ""},
+    {&APP_FUTBOL, "Futbol, telefonla", ""},
 #endif
     {&APP_SMAC, "Potadan potaya at", "smac"},
     {&APP_BLOKPATLAT, "Satırları patlat", "bp"},

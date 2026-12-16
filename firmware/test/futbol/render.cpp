@@ -21,31 +21,38 @@ static void save(const char* name) {
 int main(int argc, char** argv) {
   const char* out = argc > 1 ? argv[1] : ".";
   static FbMatch m;
-  fbMatchInit(m, 0, 1, 5, 7);
-  fbCamInit();
-  fbPalInit();
-  if (argc > 2) m.in[0].team = 0;  // bir insan (boşta): işaret görünsün
   char name[256];
-  int shots[] = {30, 200, 420, 700, 1100, 1600, 2300, 3000};
-  int k = 0;
-  for (int t = 0; t <= 3000; t++) {
-    fbStep();
-    fbCamUpdate(FB_DT);
-    for (int i = 0; i < m.evN; i++)
-      if (m.ev[i].kind == FBE_GOAL) printf("gol t=%d\n", t);
-    m.evN = 0;
-    if (k < 8 && t == shots[k]) {
-      fbFramePrep();
-      snprintf(name, sizeof name, "%s/futbol_%d.ppm", out, k);
-      save(name);
-      k++;
+  // her oyuncu sayısı ve kamera yakınlığı için maçtan iki kare: futbol_<n>_<z>_<k>.ppm
+  for (int n : {11, 7, 5})
+    for (int z = 0; z < 3; z++) {
+      fbMatchInit(m, 0, 1, 5, 7 + z, n);
+      fbCamSetup(z);
+      fbPalInit();
+      m.in[0].team = 0;  // bir insan (boşta): işaret görünsün
+      int shots[] = {300, 1500};
+      int k = 0;
+      for (int t = 0; t <= 1500; t++) {
+        fbStep();
+        fbCamUpdate(FB_DT);
+        if (m.phase == FBP_HALF) fbContinue();
+        m.evN = 0;
+        if (k < 2 && t == shots[k]) {
+          fbFramePrep();
+          snprintf(name, sizeof name, "%s/futbol_%d_%d_%d.ppm", out, n, z, k);
+          save(name);
+          k++;
+        }
+      }
     }
-  }
-  // kale önü: kamerayı kaleye götür
-  fbCam.x = 12;
-  m.b.x = 4, m.b.y = 31, m.b.z = 1.2f;
+  // kale önü ve baraj: 11'e 11, yakın kamera, ceza alanı dışında serbest vuruş
+  fbMatchInit(m, 2, 3, 5, 9, 11);
+  fbCamSetup(0);
+  fbPalInit();
+  fbSetRestart(FBP_FREEKICK, 0, fbOppGoalX(0) - fbAtkDir(0) * 22, FB_W / 2 - 6);
+  for (int t = 0; t < 80; t++) fbStep(), fbCamUpdate(FB_DT * 4);
   fbFramePrep();
-  snprintf(name, sizeof name, "%s/futbol_kale.ppm", out);
+  snprintf(name, sizeof name, "%s/futbol_baraj.ppm", out);
   save(name);
+  printf("baraj: %d oyuncu\n", m.wallN);
   return 0;
 }

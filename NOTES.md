@@ -155,6 +155,23 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Tur 2: kartlar, ofsayt, penaltı/serbest vuruş, oyuncu değişikliği, diziliş/taktik, kondisyon, 18 takımın
     gerçek kadroları. Tur 3: lig/kupa, telefonda ad düzenleyici (SD kadro.txt), tekrar.
 
+- **PFE 13 (Profesyonel Futbolun Evrimi), futbolun son hali (16.12.2026, dev'de; ayrıntı `docs/futbol.md`).**
+  Kullanıcı (aracı oturumdan): iki kişi oynansın, kadro kurulsun, kariyer/lig istemiyor; 11'e 11 ekranda küçük
+  kalabilir → 5/7/11 seçeneği ve kamera Yakın/Orta/Uzak (varsayılan Yakın); klasik oyun kolu görünümlü
+  kumanda, SABİT çubuk; adı "PFE 13" (kendi yazı biçimimiz, PES logosu/yazısı kopyalanmadı); "tam oynanabilir
+  final hali, her senaryo denensin, çıktığı gibi yayınlansın". Flaştaki boş şeyleri SD'ye taşıma isteği:
+  gerek yok (futbol zaten ayrı oturum), yapılmadı.
+  - Kurallar: sarı/kırmızı (iki sarı kırmızı, son adam), ofsayt (5'e 5'te yok), penaltı, barajlı serbest vuruş,
+    endirekt; kondisyon (hız, ivme, isabet); 5 değişiklik; bilgisayar da değiştirir.
+  - Kadro ekranı (maç öncesi ve maçta), 5+3+3 diziliş, kayıtlar NVS "pfe" (`fb_store.h`).
+  - 18 takımın 18'er kişilik kadrosu `tools/fbsquads.txt` → `fbsquads.py` → `fb_squads.h`; ERZ, AMD, ÇRM için
+    güvenilir kadro bulunamadı (üretilmiş adlar).
+  - Telefondan ad düzenleme: kumandada İSİMLER ('N'/'E' → 'L'/'G').
+  - Testler: app.cpp 1186 denetim (ASan/UBSan) her senaryo; sim 36 maç: 11'e 11 1,8 gol, 10 şut, 0,6 sarı,
+    0,2 ofsayt, 4,5 değişiklik, penaltı ~%80 gol; serbest vuruş ~%8 gol, ~%25 barajdan döner.
+  - Bilinmeyen: kartta kare hızı (yakın kamera daha çok oyuncu çizer), telefonda kol görünümü (bilgisayarda
+    benzetimle kontrol edildi, APK CI'da derlenir).
+
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
 - Kartta kare hızı (deneme ekranında güven gösteriliyor; oyunda kare hızı KC->fps'te ama ekrana yazılmıyor).
