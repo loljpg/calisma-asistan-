@@ -2,6 +2,7 @@
 // Futbol · telefon kumandaları (UDP). İki yuva: ilk bağlanan telefon 0, ikincisi 1. Ayrı görev yok:
 // soket her karede beklemeden okunur. 4 sn paket gelmeyen telefonun yuvası boşalır.
 #include "fb_proto.h"
+#include <vector>
 #ifndef HOST
 #include <lwip/sockets.h>
 #endif
