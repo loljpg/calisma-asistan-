@@ -132,6 +132,9 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - SD'li bellek farkı (~55 KB) büyük ölçüde beklenen: glif önbelleği 16+4 KB, yazı tipi dizinleri, SD sürücüsü.
   - **Açık:** BT listesinin boş gelmesi ve bağlanınca 0,5 fps kartta görülmeli: müzik oturumunda Terminal
     yok; sysLog (SD /daxen/sys/...) ve kulaklık ekranındaki en az bellek sayısı istenmeli.
+  - fw-v169 yayınlandı. Kullanıcı: BT listesi hiç dolmuyor; eşleşme kipindeki kulaklık hemen kendiliğinden
+    bağlanıyor. Neden: aranmadan bağlanan cihaz plFound'a hiç girmiyordu, bağlıyken de arama yok. Düzeltme
+    (dev'de): bağlanınca seçili kulaklık listeye eklenir (plOnState). 0,5 fps için en az bellek sayısı bekleniyor.
   - Temalar: neyin "düzgün çalışmadığı" belirsiz; kullanıcıya hangi ekranda sorulacak.
   - docs/dugum.md: harici anten için ESP32-WROOM-32U düğüm önerisi.
 
