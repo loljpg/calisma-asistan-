@@ -317,7 +317,7 @@ static void kernelLoop() {
       p.due += p.period;
       // geride kaldıysa kaçırılanlar atlanır; bir sonraki çalışma bir periyot değil kısa bir nefes sonra
       // (16 ms'yi az aşan bir oyun karesi eskiden 32 ms bekletiyordu: 20 ms kare → 36 ms döngü)
-      if ((int32_t)(kNow() - p.due) > 0) p.due = kNow() + std::max<uint32_t>(2, p.period / 8);
+      if ((int32_t)(kNow() - p.due) > 0) p.due = kNow() + std::max<uint32_t>(3, p.period / 4);  // diğer görevlere de nefes
     }
   }
   kWindow();

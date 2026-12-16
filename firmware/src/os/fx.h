@@ -82,12 +82,6 @@ static void fxZoom(int x, int y, int w, int h) {
 // ---------------------------------------------------------------------------
 // Dokunma geri bildirimi
 // ---------------------------------------------------------------------------
-static void fxLedTap() {
-  if (!cfg.touchLed || sysLedBusy()) return;
-  uint16_t c = C_ACC;  // vurgu rengi, kısık
-  uint8_t r = ((c >> 11) & 31) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
-  sysLedPulse(r / 5, g / 5, b / 5, 70);
-}
 
 // Basılı düğme: button()/iconButton() çizdiklerini kaydeder (ui/widgets.h btnReg); dokunulan düğmenin
 // kenarı bırakılana dek vurgu renginde

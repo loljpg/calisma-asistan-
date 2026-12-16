@@ -29,9 +29,9 @@ static void lookFromJson(JsonObjectConst g) {
   cfg.saverMin = constrain((int)(g["bekleme_dk"] | cfg.saverMin), 1, 60);
   if (g["bekleme_yazi"].is<const char*>()) cfg.saverText = String((const char*)g["bekleme_yazi"]).substring(0, 60);
   cfg.tile = std::min<int>(g["kutucuk"] | cfg.tile, 5);
-  cfg.fx = std::min<int>(g["gecis"] | cfg.fx, 1);
+  cfg.fx = 0;  // geçişler kapalı (sys/store.h)
   cfg.iconColor = g["renkli"] | cfg.iconColor;
-  cfg.touchLed = g["led"] | cfg.touchLed;
+  cfg.touchLed = false;
   if (g["resim"].is<const char*>()) cfg.homeImg = String((const char*)g["resim"]).substring(0, 96);
   if (g["sira"].is<const char*>()) cfg.lnOrder = String((const char*)g["sira"]).substring(0, 400);
   if (g["sik"].is<const char*>()) cfg.lnFav = String((const char*)g["sik"]).substring(0, 160);

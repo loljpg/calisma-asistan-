@@ -51,7 +51,7 @@ static void lkLoadDir() {
 }
 
 enum LkRow : uint8_t {
-  LR_THEME, LR_FACE, LR_SAVER, LR_SAVMIN, LR_SAVTXT, LR_TILE, LR_IMG, LR_FX, LR_ICOL, LR_LED, LR_CAT, LR_ORDER, LR_WEB, LR_TOUR, LR_N
+  LR_THEME, LR_FACE, LR_SAVER, LR_SAVMIN, LR_SAVTXT, LR_TILE, LR_IMG, LR_ICOL, LR_CAT, LR_ORDER, LR_WEB, LR_TOUR, LR_N
 };
 
 static String lkRowValue(int r) {
@@ -63,20 +63,18 @@ static String lkRowValue(int r) {
     case LR_SAVTXT: return cfg.saverText;
     case LR_TILE: return TILE_NAMES[cfg.tile % 6];
     case LR_IMG: return cfg.homeImg.length() ? baseName(cfg.homeImg) : String("Yok");
-    case LR_FX: return cfg.fx ? "Açık" : "Kapalı";
     case LR_ICOL: return cfg.iconColor ? "Açık" : "Kapalı";
-    case LR_LED: return cfg.touchLed ? "Açık" : "Kapalı";
     default: return "";
   }
 }
 
 static void lkDrawRow(int r, int y) {
   static const char* const T[LR_N] = {"Tema",           "Saat yüzü",         "Bekleme ekranı",          "Bekleme süresi",
-                                      "Bekleme yazısı", "Ana ekran kutucuğu", "Resim", "Geçiş efektleri",
-                                      "Renkli simgeler", "Dokununca ışık",   "Kedinin kimlik kartı",    "Başlatıcı sırasını sıfırla",
+                                      "Bekleme yazısı", "Ana ekran kutucuğu", "Resim",
+                                      "Renkli simgeler", "Kedinin kimlik kartı",    "Başlatıcı sırasını sıfırla",
                                       "Web paneli",     "Tanıtım turu"};
   static const uint8_t IC[LR_N] = {I_DISPLAY, I_CLOCK, I_MOON,  I_STOPWATCH, I_TEXT, I_TILES, I_PHOTO,
-                                   I_GRID,    I_APPS,  I_LIGHT, I_HEART,     I_LIST, I_WIFI,  I_FLAG};
+                                   I_APPS,    I_HEART,     I_LIST, I_WIFI,  I_FLAG};
   bool chev = r == LR_IMG || r == LR_THEME || r == LR_CAT || r == LR_WEB || r == LR_TOUR;
   listRow(y, LK_ROW, IC[r], T[r], "", lkRowValue(r), chev);
   if (r == LR_THEME) tft.fillCircle(SCR_W - 40 - textW(lkRowValue(r), F_SM) - 12, y + LK_ROW / 2, 6, C_ACC);
@@ -209,13 +207,7 @@ static void lkTapRow(int r) {
         });
       else lkGo(LK_PICK);
       break;
-    case LR_FX: cfg.fx = !cfg.fx; lkChanged(); break;
     case LR_ICOL: cfg.iconColor = !cfg.iconColor; lkChanged(); break;
-    case LR_LED:
-      cfg.touchLed = !cfg.touchLed;
-      lkChanged();
-      if (cfg.touchLed) fxLedTap();
-      break;
     case LR_CAT: catCardOpen(); break;
     case LR_ORDER:
       menu("Başlatıcı", {"Sırayı ve sık kullanılanları sıfırla", "Vazgeç"}, [](int c) {

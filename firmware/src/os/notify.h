@@ -14,6 +14,9 @@ static uint8_t noticeUnread = 0;
 static bool noticeDirty = false, noticeLoaded = false;
 
 static void noticeLoad() {
+#ifdef DX_MUSIC
+  return;  // müzik oturumunda bildirim yok: bellek ve SD Bluetooth'a ve çalara
+#endif
   if (noticeLoaded || !sdOk) return;
   noticeLoaded = true;
   File f = SD.open(NOTICE_FILE);
@@ -35,6 +38,9 @@ static void noticeLoad() {
 
 // Her görevden çağrılabilir; SD'ye kabuk yazar (noticeTick)
 static void notify(uint8_t icon, const String& msg) {
+#ifdef DX_MUSIC
+  return;
+#endif
   Lock l;
   uint32_t t = timeOk() ? (uint32_t)time(nullptr) : 0;
   String m = msg;

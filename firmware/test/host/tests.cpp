@@ -4315,8 +4315,8 @@ static void testInterface() {
     Config keep = cfg;
     openApp(AID_LOOK);
     CHECK(curApp == &APP_LOOK);
-    lookTap(100, HDR_H + LR_FX * LK_ROW + 5);  // Geçiş efektleri
-    CHECK(cfg.fx == !keep.fx);
+    lookTap(100, HDR_H + LR_ICOL * LK_ROW + 5);  // Renkli simgeler (geçiş ve LED satırları kaldırıldı)
+    CHECK(cfg.iconColor == !keep.iconColor && cfg.fx == 0 && !cfg.touchLed);
     lookTap(100, HDR_H + LR_THEME * LK_ROW + 5);
     CHECK(lkPage == LK_THEME);
     lookTap(SCR_W / 4 + 10, HDR_H + 10);  // ikinci renk

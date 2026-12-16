@@ -39,9 +39,9 @@ static void loadConfig() {
   cfg.saver = prefs.getUChar("saver", 0);
   cfg.saverMin = constrain(prefs.getUChar("savmin", 3), 1, 60);
   cfg.tile = prefs.getUChar("tile", 0);
-  cfg.fx = prefs.getUChar("fx", 1);
+  cfg.fx = 0;  // geçişler kapalı (kartta kasma; animasyon ileride ayrıca planlanacak)
   cfg.iconColor = prefs.getBool("icol", true);
-  cfg.touchLed = prefs.getBool("tled", true);
+  cfg.touchLed = false;  // dokununca LED kaldırıldı
   cfg.tourDone = prefs.getBool("tour", cfg.calibrated);  // eski kartlar (ayarlı) turu görmez
   cfg.saverText = prefs.getString("savtxt", "DAXEN VANE");
   cfg.homeImg = prefs.getString("himg", "");

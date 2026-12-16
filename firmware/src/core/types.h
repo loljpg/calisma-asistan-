@@ -68,9 +68,9 @@ struct Config {
   uint8_t saver = 0;        // bekleme ekranı: 0 kapalı, 1 büyük saat, 2 analog, 3 kayan yazı, 4 resim/GIF
   uint8_t saverMin = 3;     // dokunulmadan kaç dakika sonra
   uint8_t tile = 0;         // ana ekranın sağ üstü: 0 hava, 1 Piyasa, 2 Nöbetçi, 3 Radar, 4 resim/GIF, 5 Lua
-  uint8_t fx = 1;           // geçişler: 0 kapalı, 1 kayarak
+  uint8_t fx = 0;           // geçişler: hep kapalı (sys/store.h; kartta kasıyordu)
   bool iconColor = true;    // renkli uygulama simgeleri
-  bool touchLed = true;     // dokununca LED kısa yanar
+  bool touchLed = false;    // dokununca LED: kaldırıldı
   bool tourDone = true;     // ilk açılış turu görüldü (yeni kartta false: sys/store.h)
   String saverText = "DAXEN VANE";
   String homeImg;           // SD'deki resim ya da GIF (kutucuk ve bekleme ekranı)

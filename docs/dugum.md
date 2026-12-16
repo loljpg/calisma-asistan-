@@ -8,6 +8,18 @@ DAXEN VANE'ye yollar (UDP 47811, yerel ağa yayın). Kart en çok 4 düğüm tut
 İşe yarar mı? Tek kart yalnız uzaklık tahmini verir. Kart + 2 düğüm, cihazı üç noktanın duyduğu
 sinyale göre ağırlıklı ortaya koyar: oda düzeyinde konum için yeterli, metre düzeyinde değil.
 
+## Harici antenle menzil (Radar'ı güçlendirmek)
+CYD'nin (ESP32-2432S028) modülü ESP32-WROOM-32: anteni devre kartına basılı, anten soketi yok. Karta anten
+takmak için modülün anten yolunu kesip pigtail lehimlemek gerekir; riskli ve kalıcı. Kolay yol: **harici
+antenli bir ESP32'yi düğüm yapmak**. `dugum-esp32.bin` her ESP32-WROOM kartında çalışır.
+- Kart: **ESP32-WROOM-32U** modüllü DevKit (ör. "ESP32-DevKitC-32U"). Adındaki **U** anten soketi
+  (IPEX/u.FL) demek; "32D/32E" olanlarda soket yok.
+- Anten: **2.4 GHz, 3–8 dBi**, IPEX (u.FL) → RP-SMA ara kablolu (pigtail) çubuk anten. Bazı kartlar antenle
+  birlikte satılır. Kazanç arttıkça menzil artar ama yatay düzlemde yoğunlaşır: anteni dik tut.
+- Aramak için: "ESP32-WROOM-32U DevKitC", "2.4GHz 5dBi IPEX u.FL RP-SMA anten".
+- Antensiz 32U kartı çalıştırma: soket boşken Wi-Fi çok zayıf duyar ve verici zorlanır.
+- Düğümü evin öbür ucuna ya da pencere kenarına koy; kartla birlikte iki nokta, konum tahminini de iyileştirir.
+
 ## Kurulum
 1. Releases'te son `fw-vN` sürümünden `dugum-esp32.bin` dosyasını indir.
 2. ESP32'yi bilgisayara bağla, [ESP Web Flasher](https://espressif.github.io/esptool-js/) ile

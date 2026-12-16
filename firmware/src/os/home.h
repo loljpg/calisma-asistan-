@@ -820,7 +820,6 @@ static void shellTouch(bool t, int x, int y) {
     }
     if (!ov.kind && shScreen == SH_APP && curApp && curApp->raw && (curApp->full || !(y < HDR_H && x < 36))) gs.raw = curApp->raw(TE_DOWN, x, y);
     if (!gs.raw && !(shScreen == SH_APP && curApp && curApp->full)) {  // dokunma geri bildirimi (os/fx.h)
-      fxLedTap();
       fxPressDown(x, y);
     }
     return;
