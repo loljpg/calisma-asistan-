@@ -130,11 +130,10 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Müzik oturumunda bildirim çekmecesi kapalı (SD okuma/yazma ve 40 kayıtlık liste Bluetooth'un payından).
   - Çekirdek: geride kalan servis period/4 (en az 3 ms) sonra (fw-v137'de period/8 idi).
   - SD'li bellek farkı (~55 KB) büyük ölçüde beklenen: glif önbelleği 16+4 KB, yazı tipi dizinleri, SD sürücüsü.
-  - **Açık:** BT listesinin boş gelmesi ve bağlanınca 0,5 fps kartta görülmeli: müzik oturumunda Terminal
-    yok; sysLog (SD /daxen/sys/...) ve kulaklık ekranındaki en az bellek sayısı istenmeli.
   - fw-v169 yayınlandı. Kullanıcı: BT listesi hiç dolmuyor; eşleşme kipindeki kulaklık hemen kendiliğinden
     bağlanıyor. Neden: aranmadan bağlanan cihaz plFound'a hiç girmiyordu, bağlıyken de arama yok. Düzeltme
-    (dev'de): bağlanınca seçili kulaklık listeye eklenir (plOnState). 0,5 fps için en az bellek sayısı bekleniyor.
+    (dev'de): bağlanınca seçili kulaklık listeye eklenir (plOnState). 0,5 fps sorunu fw-v169'da animasyonlar kapanınca geçti (kullanıcı doğruladı).
+    Tablet listede görünmez: kart A2DP kaynağı, yalnız ses çalan (rendering) cihazları listeler; beklenen davranış.
   - Temalar: kullanıcı sonradan "çalışıyor, sorunu yok" dedi; tema işi kapandı.
   - docs/dugum.md: harici anten için ESP32-WROOM-32U düğüm önerisi.
 
