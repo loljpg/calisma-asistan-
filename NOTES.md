@@ -120,6 +120,21 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Sonraki akıcılık adımları (ölçüme göre): DMA ile çift bant aktarımı, sıcak döngülere IRAM_ATTR, ışıma/kenar
     yumuşatma maliyeti, sis hesabını tabloya almak.
 
+- **Kasma/donma turu (16.12.2026, fw-v164 denemesinden sonra, dev'de):** kullanıcı: müzik modunda BT cihazlar
+  listelenmiyor, BT bağlanınca arayüz ~0,5 fps; genel kasma; animasyonlar şimdilik bırakılsın; temalar pek
+  düzgün değil (saat yüzleri güzel, kalsın); dokununca LED gereksiz; bellek boşta 35 / en az 22 KB (müzik),
+  SD'siz 180 / 169, SD'li 125 / 65 KB.
+  - Geçişler (kayma, büyütme, parmağı izleyen sayfa) kapalı: cfg.fx hep 0 (store.h, yedek, Görünüm satırı yok).
+  - Dokununca LED kaldırıldı (cfg.touchLed hep false; fxLedTap silindi). Web panelindeki iki kutu artık etkisiz
+    (panel.html varlık paketinde; paket yeniden üretilmedi).
+  - Müzik oturumunda bildirim çekmecesi kapalı (SD okuma/yazma ve 40 kayıtlık liste Bluetooth'un payından).
+  - Çekirdek: geride kalan servis period/4 (en az 3 ms) sonra (fw-v137'de period/8 idi).
+  - SD'li bellek farkı (~55 KB) büyük ölçüde beklenen: glif önbelleği 16+4 KB, yazı tipi dizinleri, SD sürücüsü.
+  - **Açık:** BT listesinin boş gelmesi ve bağlanınca 0,5 fps kartta görülmeli: müzik oturumunda Terminal
+    yok; sysLog (SD /daxen/sys/...) ve kulaklık ekranındaki en az bellek sayısı istenmeli.
+  - Temalar: neyin "düzgün çalışmadığı" belirsiz; kullanıcıya hangi ekranda sorulacak.
+  - docs/dugum.md: harici anten için ESP32-WROOM-32U düğüm önerisi.
+
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
 - Kartta kare hızı (deneme ekranında güven gösteriliyor; oyunda kare hızı KC->fps'te ama ekrana yazılmıyor).
