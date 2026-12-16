@@ -1,0 +1,527 @@
+#pragma once
+// Futbol · çizim: yandan yayın kamerası (2.5D). Uzak taç çizgisi yukarıda ve küçük, yakın taç çizgisi altta
+// ve büyük; kamera topu izleyerek sağa sola kayar. Tam ekran ara belleği yok: ekran 8 satırlık bantlarla
+// çizilip gönderilir (fbRenderBand). Renkler RGB565; FB_SWAP tanımlıysa ekranın bayt sırasına çevrilir.
+#include <algorithm>
+#include "fb_core.h"
+
+static const int FB_SW = 320, FB_SH = 240;
+static const int FB_TOP = 18;  // üstteki skor şeridi (uygulama çizer)
+static const float FB_SF = 7.6f, FB_SN = 11.2f, FB_K = 0.295f, FB_ZK = 0.95f, FB_PLH = 2.2f;  // oyuncu boyu abartılı
+
+struct FbCam {
+  float x = FB_L / 2, vx = 0;
+  float rowY[FB_SH];      // satırın dünya derinliği (y)
+  float rowS[FB_SH];      // satırın ölçeği (piksel / metre)
+  int rowOfY0, rowOfYW;   // taç çizgilerinin satırı
+};
+static FbCam fbCam;
+
+static inline float fbScaleAt(float y) { return FB_SF + (FB_SN - FB_SF) * fbClamp((y + 6) / 78.0f, 0, 1.2f); }
+
+// Satır tablosu: alttan yukarı, her satırda derinlik 1/(K·ölçek) kadar azalır
+static void fbCamInit() {
+  float y = FB_W + 3.0f;
+  for (int r = FB_SH - 1; r >= 0; r--) {
+    float s = fbScaleAt(y);
+    fbCam.rowY[r] = y, fbCam.rowS[r] = s;
+    y -= 1.0f / (FB_K * s);
+  }
+  fbCam.rowOfY0 = fbCam.rowOfYW = 0;
+  for (int r = 0; r < FB_SH; r++) {
+    if (fbCam.rowY[r] <= 0) fbCam.rowOfY0 = r;
+    if (fbCam.rowY[r] <= FB_W) fbCam.rowOfYW = r;
+  }
+}
+
+// Dünya → ekran (zemindeki nokta); z yükseklik
+static inline float fbRowOf(float y) {  // derinliğin satırı (kesirli)
+  // tablo artan: ikili arama
+  int lo = 0, hi = FB_SH - 1;
+  if (y <= fbCam.rowY[0]) return 0;
+  if (y >= fbCam.rowY[hi]) return (float)hi;
+  while (hi - lo > 1) {
+    int m = (lo + hi) / 2;
+    if (fbCam.rowY[m] <= y) lo = m;
+    else hi = m;
+  }
+  return lo + (y - fbCam.rowY[lo]) / (fbCam.rowY[hi] - fbCam.rowY[lo]);
+}
+static inline void fbProject(float x, float y, float z, float& sx, float& sy, float& s) {
+  s = fbScaleAt(y);
+  sx = FB_SW / 2 + (x - fbCam.x) * s;
+  sy = fbRowOf(y) - z * s * FB_ZK;
+}
+
+// Kamera topu izler (önüne biraz bakar), yumuşak
+static void fbCamUpdate(float dt) {
+  const FbBall& b = FM->b;
+  float lead = fbClamp(b.vx * 0.35f, -8, 8);
+  float want = b.x + lead;
+  float halfNear = FB_SW / 2 / FB_SN;  // yakın kenarda görünen yarım genişlik
+  want = fbClamp(want, halfNear - 6, FB_L - halfNear + 6);
+  float d = want - fbCam.x;
+  fbCam.vx += (d * 6 - fbCam.vx * 4.5f) * dt;
+  fbCam.x += fbCam.vx * dt;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Renkler
+// ---------------------------------------------------------------------------------------------------------
+static inline uint16_t fbRgb(int r, int g, int b) {
+  r = r < 0 ? 0 : r > 255 ? 255 : r, g = g < 0 ? 0 : g > 255 ? 255 : g, b = b < 0 ? 0 : b > 255 ? 255 : b;
+  uint16_t c = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+#ifdef FB_SWAP
+  c = (uint16_t)(c >> 8 | c << 8);
+#endif
+  return c;
+}
+static inline uint16_t fbRgbA(const uint8_t* c, float k = 1) { return fbRgb((int)(c[0] * k), (int)(c[1] * k), (int)(c[2] * k)); }
+static inline uint16_t fbUnswap(uint16_t c) {
+#ifdef FB_SWAP
+  return (uint16_t)(c >> 8 | c << 8);
+#else
+  return c;
+#endif
+}
+static inline uint16_t fbDarken(uint16_t c, int k) {  // k/16 parlaklık
+  uint16_t u = fbUnswap(c);
+  int r = ((u >> 11) & 31) * k >> 4, g = ((u >> 5) & 63) * k >> 4, b = (u & 31) * k >> 4;
+  uint16_t o = (uint16_t)(r << 11 | g << 5 | b);
+#ifdef FB_SWAP
+  o = (uint16_t)(o >> 8 | o << 8);
+#endif
+  return o;
+}
+static inline uint16_t fbMix(uint16_t a, uint16_t b, int k) {  // a→b, k/16
+  uint16_t x = fbUnswap(a), y = fbUnswap(b);
+  int r = (((x >> 11) & 31) * (16 - k) + ((y >> 11) & 31) * k) >> 4;
+  int g = (((x >> 5) & 63) * (16 - k) + ((y >> 5) & 63) * k) >> 4;
+  int bb = ((x & 31) * (16 - k) + (y & 31) * k) >> 4;
+  uint16_t o = (uint16_t)(r << 11 | g << 5 | bb);
+#ifdef FB_SWAP
+  o = (uint16_t)(o >> 8 | o << 8);
+#endif
+  return o;
+}
+
+struct FbPal {  // takım başına hazır renkler
+  uint16_t c1, c2, shorts, socks, gk, c1d, c2d;
+};
+static FbPal fbPal[2];
+static const uint8_t FB_SKIN[5][3] = {{246, 206, 176}, {226, 176, 132}, {196, 140, 96}, {150, 98, 62}, {96, 62, 40}};
+static const uint8_t FB_HAIR[5][3] = {{28, 22, 20}, {92, 60, 34}, {222, 186, 110}, {170, 80, 34}, {60, 50, 46}};
+static uint16_t fbSkin[5], fbHair[5], fbBoot, fbWhite, fbLine, fbBallC, fbBallD, fbShadowK;
+static uint16_t fbGrass[2][32];  // iki şerit × 32 derinlik tonu
+
+static void fbPalInit() {
+  for (int t = 0; t < 2; t++) {
+    const FbTeamDef& d = FB_TEAMS[FM->teamDef[t]];
+    fbPal[t].c1 = fbRgbA(d.c1), fbPal[t].c2 = fbRgbA(d.c2);
+    fbPal[t].c1d = fbRgbA(d.c1, 0.72f), fbPal[t].c2d = fbRgbA(d.c2, 0.72f);
+    fbPal[t].shorts = fbRgbA(d.shorts), fbPal[t].socks = fbRgbA(d.socks), fbPal[t].gk = fbRgbA(d.gk);
+  }
+  for (int i = 0; i < 5; i++) fbSkin[i] = fbRgbA(FB_SKIN[i]), fbHair[i] = fbRgbA(FB_HAIR[i]);
+  fbBoot = fbRgb(24, 24, 28);
+  fbWhite = fbRgb(250, 250, 250);
+  fbLine = fbRgb(226, 236, 226);
+  fbBallC = fbRgb(250, 250, 246);
+  fbBallD = fbRgb(40, 40, 48);
+  for (int k = 0; k < 32; k++) {
+    float f = 0.70f + 0.30f * k / 31.0f;  // uzak koyu, yakın açık
+    fbGrass[0][k] = fbRgb((int)(46 * f), (int)(122 * f), (int)(52 * f));
+    fbGrass[1][k] = fbRgb((int)(56 * f), (int)(138 * f), (int)(60 * f));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Oyuncu görselleri: 8 × 16 sanal piksel, sağa bakan; sola bakarken aynalanır
+// h saç, s ten, A forma (desene göre), a kol (kol rengi), P şort, K çorap, B krampon, . boş
+// ---------------------------------------------------------------------------------------------------------
+static const char* const FB_SPR[7][16] = {
+    {"..hhh...", ".hhhhh..", ".hssss..", "..sss...", "..AAA...", ".aAAAa..", ".aAAAa..", ".sAAAs..", "..AAA...", "..PPP...",
+     "..PPP...", "..s.s...", "..K.K...", "..K.K...", "..K.K...", "..BBBB.."},  // duruş
+    {"..hhh...", ".hhhhh..", ".hssss..", "..sss...", "..AAA...", ".aAAAa..", "aAAAAs..", "s.AAA...", "..AAA...", "..PPP...",
+     ".PP.PP..", ".s...s..", "K....K..", "K.....K.", "B.....KB", "........"},  // koşu 1
+    {"..hhh...", ".hhhhh..", ".hssss..", "..sss...", "..AAA...", ".aAAAa..", ".aAAAa..", ".sAAAs..", "..AAA...", "..PPP...",
+     "..PPP...", "..ss....", "..KK....", "...K....", "...K....", "...BB..."},  // koşu 2 (bacaklar birlikte)
+    {"..hhh...", ".hhhhh..", ".hssss..", "..sss...", "..AAA...", ".aAAAa..", "sAAAAa..", "..AAA.s.", "..AAA...", "..PPP...",
+     ".PP.PP..", "s....s..", "K.....K.", ".K....K.", ".BK...B.", "........"},  // koşu 3
+    {"..hhh...", ".hhhhh..", ".hssss..", "..sss...", "..AAA...", ".aAAAa..", ".aAAAa..", ".sAAAs..", "..AAA...", "..PPP...",
+     "..PPP...", "...ss...", "...KK...", "...K....", "...K....", "..BB...."},  // koşu 4
+    {"........", "........", "........", "........", "........", "........", "........", "........", ".hhh....", "hsssAAa.",
+     ".sAAAAAs", "..AAAPPP", "....PPsK", ".....sKK", "......KB", ".......B"},  // kayma
+    {"........", "........", "........", "........", "........", "........", "........", "........", "........", "........",
+     "........", "........", "hhs.....", "hssAAAPP", "..AAAAPPsKKB", "........"},  // yerde
+};
+
+// Bir sanal pikselin rengi (0: boş)
+static inline uint16_t fbSprPix(const FbPl& p, int frame, int u, int v, bool gk) {
+  char ch = FB_SPR[frame][v][u];
+  if (ch == '.' || ch == 0) return 0;
+  const FbPal& P = fbPal[p.team];
+  switch (ch) {
+    case 'h': return p.hair == 4 ? fbSkin[p.skin] : fbHair[p.hair];
+    case 's': return fbSkin[p.skin];
+    case 'P': return gk ? fbBoot : P.shorts;
+    case 'K': return gk ? P.gk : P.socks;
+    case 'B': return fbBoot;
+    case 'a': {
+      if (gk) return P.gk;
+      uint8_t pt = FB_TEAMS[FM->teamDef[p.team]].pattern;
+      return pt == FPT_SLEEVES ? P.c2 : P.c1;
+    }
+    case 'A': {
+      if (gk) return P.gk;
+      uint8_t pt = FB_TEAMS[FM->teamDef[p.team]].pattern;
+      switch (pt) {
+        case FPT_STRIPES: return (u & 1) ? P.c2 : P.c1;
+        case FPT_HALVES: return u < 4 ? P.c1 : P.c2;
+        case FPT_HOOPS: return (v & 1) ? P.c2 : P.c1;
+        default: return P.c1;
+      }
+    }
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Bant çizimi
+// ---------------------------------------------------------------------------------------------------------
+struct FbObj {
+  float depth;
+  int16_t kind;  // 0 oyuncu, 1 top, 2 kale
+  int16_t idx;
+  int16_t x0, y0, x1, y1;  // ekran kutusu
+};
+static FbObj fbObjs[2 * FB_NP + 4];
+static int fbObjN = 0;
+static float fbPlSX[2 * FB_NP], fbPlSY[2 * FB_NP], fbPlS[2 * FB_NP];
+static float fbBallSX, fbBallSY, fbBallS, fbBallGY;
+
+// Kare başı: nesnelerin ekran yerleri ve derinlik sırası
+static void fbFramePrep() {
+  fbObjN = 0;
+  for (int i = 0; i < 2 * FB_NP; i++) {
+    const FbPl& p = FM->pl[i];
+    float sx, sy, s;
+    fbProject(p.x, p.y, 0, sx, sy, s);
+    fbPlSX[i] = sx, fbPlSY[i] = sy, fbPlS[i] = s;
+    int h = (int)(FB_PLH * s * FB_ZK) + 1, w = h / 2 + 2;
+    if (p.slide > 0 || p.stun > 0.3f) w = h + 2;
+    fbObjs[fbObjN++] = FbObj{p.y, 0, (int16_t)i, (int16_t)(sx - w), (int16_t)(sy - h - 6), (int16_t)(sx + w), (int16_t)(sy + 3)};
+  }
+  const FbBall& b = FM->b;
+  fbProject(b.x, b.y, b.z, fbBallSX, fbBallSY, fbBallS);
+  float gx, gy, gs;
+  fbProject(b.x, b.y, 0, gx, gy, gs);
+  fbBallGY = gy;
+  fbObjs[fbObjN++] = FbObj{b.y + 0.01f, 1, 0, (int16_t)(fbBallSX - 4), (int16_t)(fbBallSY - 4), (int16_t)(fbBallSX + 4), (int16_t)(gy + 3)};
+  for (int g = 0; g < 2; g++) {
+    float gxw = g ? FB_L : 0, ox = g ? 2.0f : -2.0f;
+    float ax, ay, as, bx, by, bs;
+    fbProject(gxw + ox, FB_W / 2 - FB_GOAL_W / 2, FB_GOAL_H, ax, ay, as);
+    fbProject(gxw, FB_W / 2 + FB_GOAL_W / 2, 0, bx, by, bs);
+    float cx, cy, cs;
+    fbProject(gxw + ox, FB_W / 2 + FB_GOAL_W / 2, 0, cx, cy, cs);
+    float dx, dy, ds;
+    fbProject(gxw, FB_W / 2 - FB_GOAL_W / 2, FB_GOAL_H, dx, dy, ds);
+    int x0 = (int)fminf(fminf(ax, bx), fminf(cx, dx)) - 2, x1 = (int)fmaxf(fmaxf(ax, bx), fmaxf(cx, dx)) + 2;
+    int y0 = (int)fminf(ay, dy) - 2, y1 = (int)fmaxf(by, cy) + 2;
+    if (x1 < 0 || x0 >= FB_SW) continue;
+    fbObjs[fbObjN++] = FbObj{FB_W / 2, 2, (int16_t)g, (int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1};
+  }
+  // derinlik sırası (uzaktan yakına)
+  for (int a = 1; a < fbObjN; a++)
+    for (int c = a; c > 0 && fbObjs[c].depth < fbObjs[c - 1].depth; c--) {
+      FbObj t = fbObjs[c];
+      fbObjs[c] = fbObjs[c - 1], fbObjs[c - 1] = t;
+    }
+}
+
+static inline void fbPut(uint16_t* row, int x, uint16_t c) {
+  if ((unsigned)x < (unsigned)FB_SW) row[x] = c;
+}
+static inline void fbHSpan(uint16_t* row, int a, int b, uint16_t c) {
+  if (a < 0) a = 0;
+  if (b > FB_SW) b = FB_SW;
+  for (int x = a; x < b; x++) row[x] = c;
+}
+
+// Zemin satırı: çim şeritleri, çizgiler, saha dışı, reklam panoları, tribün
+static void fbGroundRow(int r, uint16_t* row) {
+  float y = fbCam.rowY[r], s = fbCam.rowS[r];
+  float yN = r + 1 < FB_SH ? fbCam.rowY[r + 1] : y + 0.2f;  // satırın kapladığı derinlik [y, yN)
+  float cx = fbCam.x;
+  auto sxOf = [&](float wx) { return (int)floorf(FB_SW / 2 + (wx - cx) * s); };
+  if (y < -5.2f) {  // tribün: koyu, kalabalık noktaları
+    uint32_t h0 = (uint32_t)(r * 2654435761u);
+    float wx0 = cx - FB_SW / 2 / s;
+    for (int x = 0; x < FB_SW; x++) {
+      int wx = (int)((wx0 + x / s) * 3.0f);
+      uint32_t h = (uint32_t)(wx * 2246822519u) ^ h0;
+      h ^= h >> 15;
+      int k = (int)(h & 7);
+      row[x] = k == 0 ? fbRgb(200, 40, 40) : k == 1 ? fbRgb(230, 200, 60) : k == 2 ? fbRgb(230, 230, 230) : fbRgb(36 + k * 3, 38 + k * 3, 48 + k * 3);
+    }
+    return;
+  }
+  if (y < -3.0f) {  // reklam panoları: 8 m'lik bloklar
+    float wx0 = cx - FB_SW / 2 / s;
+    for (int x = 0; x < FB_SW; x++) {
+      float wx = wx0 + x / s;
+      int blk = (int)floorf(wx / 8.0f);
+      int kind = ((blk * 7) % 5 + 5) % 5;
+      static const uint8_t AD[5][3] = {{20, 60, 160}, {200, 30, 40}, {20, 20, 24}, {240, 200, 30}, {30, 140, 70}};
+      float fr = wx / 8.0f - blk;
+      bool letter = fr > 0.15f && fr < 0.85f && y > -4.6f && y < -3.6f && ((int)(fr * 16) % 3 != 0);
+      row[x] = letter ? fbWhite : fbRgbA(AD[kind]);
+    }
+    return;
+  }
+  // çim: dünya x'e göre şeritler (5,25 m)
+  int shade = (int)fbClamp((y + 3) / 74 * 31, 0, 31);
+  float wx0 = cx - FB_SW / 2 / s;
+  float stripe = 105.0f / 20;
+  int x = 0;
+  while (x < FB_SW) {
+    float wx = wx0 + x / s;
+    int k = (int)floorf(wx / stripe);
+    float edge = (k + 1) * stripe;
+    int xe = (int)ceilf((edge - wx0) * s);
+    if (xe <= x) xe = x + 1;
+    uint16_t c = fbGrass[k & 1][shade];
+    fbHSpan(row, x, xe, c);
+    x = xe;
+  }
+  // saha dışı biraz koyu
+  bool outY = y < 0 || y > FB_W;
+  if (outY) {
+    for (int i = 0; i < FB_SW; i++) row[i] = fbDarken(row[i], 13);
+  } else {
+    int a = sxOf(0), b = sxOf(FB_L);
+    if (a > 0) for (int i = 0; i < std::min(a, FB_SW); i++) row[i] = fbDarken(row[i], 13);
+    if (b < FB_SW) for (int i = std::max(0, b); i < FB_SW; i++) row[i] = fbDarken(row[i], 13);
+  }
+  uint16_t L = fbLine;
+  auto onLine = [&](float ly) { return ly >= y && ly < yN; };
+  // yatay çizgiler (derinlik sabit): taç çizgileri, ceza alanları, kale alanları
+  if (onLine(0) || onLine(FB_W)) fbHSpan(row, sxOf(0), sxOf(FB_L) + 1, L);
+  const float boxW = 40.32f / 2, smallW = 18.32f / 2;
+  if (onLine(FB_W / 2 - boxW) || onLine(FB_W / 2 + boxW)) {
+    fbHSpan(row, sxOf(0), sxOf(16.5f) + 1, L);
+    fbHSpan(row, sxOf(FB_L - 16.5f), sxOf(FB_L) + 1, L);
+  }
+  if (onLine(FB_W / 2 - smallW) || onLine(FB_W / 2 + smallW)) {
+    fbHSpan(row, sxOf(0), sxOf(5.5f) + 1, L);
+    fbHSpan(row, sxOf(FB_L - 5.5f), sxOf(FB_L) + 1, L);
+  }
+  if (y < -0.1f || y > FB_W + 0.1f) return;
+  // dikey çizgiler (x sabit), 1-2 piksel
+  auto vline = [&](float wx) {
+    int px = sxOf(wx);
+    fbPut(row, px, L);
+    if (s > 7.2f) fbPut(row, px + 1, L);
+  };
+  vline(0), vline(FB_L), vline(FB_L / 2);
+  if (fabsf(y - FB_W / 2) <= boxW) vline(16.5f), vline(FB_L - 16.5f);
+  if (fabsf(y - FB_W / 2) <= smallW) vline(5.5f), vline(FB_L - 5.5f);
+  // daireler: orta yuvarlak, ceza yayları; satırın üst ve alt derinliğinde kesişim arası doldurulur
+  auto circle = [&](float ccx, float ccy, float rad, float clipLo, float clipHi) {
+    float d0 = y - ccy, d1 = yN - ccy;
+    if (fminf(fabsf(d0), fabsf(d1)) > rad && d0 * d1 > 0) return;
+    float h0 = fabsf(d0) < rad ? sqrtf(rad * rad - d0 * d0) : 0, h1 = fabsf(d1) < rad ? sqrtf(rad * rad - d1 * d1) : 0;
+    float lo = fminf(h0, h1), hi = fmaxf(h0, h1);
+    for (int sg = -1; sg <= 1; sg += 2) {
+      float xa = fmaxf(clipLo, fminf(ccx + sg * lo, ccx + sg * hi)), xb = fminf(clipHi, fmaxf(ccx + sg * lo, ccx + sg * hi));
+      if (xb < xa) continue;
+      fbHSpan(row, sxOf(xa), sxOf(xb) + 1, L);
+    }
+  };
+  circle(FB_L / 2, FB_W / 2, 9.15f, -1, FB_L + 1);
+  circle(11, FB_W / 2, 9.15f, 16.5f, FB_L);  // ceza yayları: ceza alanının dışında kalan kısım
+  circle(FB_L - 11, FB_W / 2, 9.15f, 0, FB_L - 16.5f);
+  // nokta: santra ve penaltı
+  if (onLine(FB_W / 2)) {
+    fbPut(row, sxOf(FB_L / 2), L), fbPut(row, sxOf(FB_L / 2) + 1, L);
+    fbPut(row, sxOf(11), L), fbPut(row, sxOf(FB_L - 11), L);
+  }
+}
+
+// Gölgeler: oyuncu ve top altında koyu elips
+static void fbShadows(int r, uint16_t* row) {
+  for (int i = 0; i < 2 * FB_NP; i++) {
+    float sy = fbPlSY[i], s = fbPlS[i];
+    float ry = s * 0.12f + 0.6f, rx = s * 0.42f;
+    float dy = (r + 0.5f - sy) / ry;
+    if (dy * dy >= 1) continue;
+    float hw = rx * sqrtf(1 - dy * dy);
+    int a = (int)(fbPlSX[i] - hw + 0.5f), b = (int)(fbPlSX[i] + hw + 0.5f);
+    for (int x = std::max(0, a); x < std::min(FB_SW, b); x++) row[x] = fbDarken(row[x], 9);
+  }
+  // top gölgesi: yükseldikçe küçük ve soluk
+  const FbBall& bl = FM->b;
+  float rr = fbBallS * 0.22f + 0.6f;
+  float dy = (r + 0.5f - fbBallGY) / (rr * 0.5f);
+  if (dy * dy < 1) {
+    float hw = rr * sqrtf(1 - dy * dy) * fmaxf(0.5f, 1 - bl.z * 0.08f);
+    int k = (int)fminf(14, 9 + bl.z * 0.8f);
+    for (int x = std::max(0, (int)(fbBallSX - hw)); x < std::min(FB_SW, (int)(fbBallSX + hw + 1)); x++) row[x] = fbDarken(row[x], k);
+  }
+}
+
+// Oyuncu: ölçeklenmiş görsel (en yakın komşu)
+static void fbDrawPlayerRow(int i, int r, uint16_t* row) {
+  const FbPl& p = FM->pl[i];
+  float s = fbPlS[i];
+  bool down = p.slide > 0 || p.stun > 0.3f;
+  int frame;
+  if (p.slide > 0) frame = 5;
+  else if (p.stun > 0.3f) frame = 6;
+  else if (fbLen(p.vx, p.vy) < 0.6f) frame = 0;
+  else frame = 1 + ((int)(p.anim * 1.4f) & 3);
+  int H = (int)(FB_PLH * s * FB_ZK + 0.5f);
+  if (H < 8) H = 8;
+  int W = (H + 1) / 2;
+  int baseY = (int)(fbPlSY[i] + 0.5f), topY = baseY - H;
+  if (r < topY || r >= baseY) return;
+  int v = (r - topY) * 16 / H;
+  bool left = cosf(p.dir) < -0.05f;
+  bool gk = p.slot == 0;
+  int x0 = (int)(fbPlSX[i] - W / 2.0f + 0.5f);
+  if (down) x0 = (int)(fbPlSX[i] - W + 0.5f);
+  int ww = down ? 2 * W : W;
+  int cols = down && frame == 6 ? 12 : 8;
+  for (int x = 0; x < ww; x++) {
+    int u = x * (down ? cols : 8) / ww;
+    if (u >= cols) continue;
+    int uu = left ? cols - 1 - u : u;
+    if (cols == 8 || frame != 6) {
+      if (uu >= 8) continue;
+    } else if (uu >= (int)strlen(FB_SPR[frame][v])) continue;
+    uint16_t c = fbSprPix(p, frame, uu, v, gk);
+    if (c) fbPut(row, x0 + x, c);
+  }
+  // kontrol edilen oyuncunun başında işaret (1: mavi, 2: kırmızı)
+  if (p.human >= 0) {
+    int my = topY - 5;
+    if (r >= my && r < my + 4) {
+      int k = r - my, cxm = (int)(fbPlSX[i] + 0.5f);
+      uint16_t c = p.human == 0 ? fbRgb(60, 170, 255) : fbRgb(255, 80, 70);
+      fbHSpan(row, cxm - (3 - k), cxm + (3 - k) + 1, c);
+    }
+  }
+}
+
+static void fbDrawBallRow(int r, uint16_t* row) {
+  float rad = fmaxf(1.6f, fbBallS * 0.26f);
+  float dy = r + 0.5f - fbBallSY;
+  if (fabsf(dy) >= rad) return;
+  float hw = sqrtf(rad * rad - dy * dy);
+  int a = (int)(fbBallSX - hw + 0.5f), b = (int)(fbBallSX + hw + 0.5f);
+  if (b <= a) b = a + 1;
+  for (int x = a; x < b; x++) {
+    // dönen desen: topun x'ine göre
+    int ph = (int)(FM->b.x * 3 + FM->b.y * 2);
+    bool dark = ((x + ph) & 3) == 0 && fabsf(dy) < rad * 0.5f;
+    fbPut(row, x, dark ? fbBallD : fbBallC);
+  }
+}
+
+// Kale: direkler, üst direk, ağ
+static void fbDrawGoalRow(int g, int r, uint16_t* row) {
+  float gx = g ? FB_L : 0, back = g ? 2.0f : -2.0f;
+  float y0 = FB_W / 2 - FB_GOAL_W / 2, y1 = FB_W / 2 + FB_GOAL_W / 2;
+  uint16_t net = fbRgb(214, 220, 214), post = fbWhite;
+  // ağ: arka düzlem (x = gx+back) ve tavan; dikdörtgen kafes
+  for (int plane = 0; plane < 2; plane++) {
+    float px = plane == 0 ? gx + back : gx;
+    (void)px;
+  }
+  // arka ağ: y0..y1, z 0..H at x = gx+back
+  {
+    float ax, ay, as, bx, by, bs;
+    fbProject(gx + back, y0, FB_GOAL_H * 0.8f, ax, ay, as);
+    fbProject(gx + back, y1, 0, bx, by, bs);
+    // satır r arka ağın içinde mi: derinlik doğrusal ara değer
+    if (r >= ay && r <= by) {
+      float t = (r - ay) / fmaxf(1, by - ay);
+      float yy = y0 + (y1 - y0) * t;
+      float s = fbScaleAt(yy);
+      float sxc = FB_SW / 2 + (gx + back - fbCam.x) * s;
+      float sxg = FB_SW / 2 + (gx - fbCam.x) * s;
+      int a = (int)fminf(sxc, sxg), b = (int)fmaxf(sxc, sxg);
+      for (int x = a; x <= b; x++)
+        if (((x + r) % 3) == 0 || x == a || x == b) fbPut(row, x, net);
+    }
+  }
+  // direkler: dikey çizgi
+  for (int k = 0; k < 2; k++) {
+    float yy = k ? y1 : y0;
+    float sx, sy, s, tx, ty, ts;
+    fbProject(gx, yy, 0, sx, sy, s);
+    fbProject(gx, yy, FB_GOAL_H, tx, ty, ts);
+    if (r >= (int)ty && r <= (int)sy) {
+      int px = (int)(sx + 0.5f);
+      fbPut(row, px, post);
+      if (s > 7) fbPut(row, px + 1, post);
+    }
+  }
+  // üst direk: iki direk tepesi arası (satıra göre ara değer)
+  {
+    float ax, ay, as, bx, by, bs;
+    fbProject(gx, y0, FB_GOAL_H, ax, ay, as);
+    fbProject(gx, y1, FB_GOAL_H, bx, by, bs);
+    if (r >= (int)fminf(ay, by) && r <= (int)fmaxf(ay, by) + 1) {
+      float t = fabsf(by - ay) < 1 ? 0.5f : (r - ay) / (by - ay);
+      t = fbClamp(t, 0, 1);
+      float x = ax + (bx - ax) * t;
+      fbHSpan(row, (int)x - 1, (int)x + 2, post);
+    }
+  }
+}
+
+// Küçük harita (PES'teki gibi alt ortada): sahanın kuşbakışı, oyuncular nokta
+static const int FB_MAP_W = 64, FB_MAP_H = 40, FB_MAP_X = (FB_SW - FB_MAP_W) / 2, FB_MAP_Y = FB_SH - FB_MAP_H - 3;
+static bool fbShowMap = true;
+static void fbMapRow(int r, uint16_t* row) {
+  if (!fbShowMap || r < FB_MAP_Y || r >= FB_MAP_Y + FB_MAP_H) return;
+  int my = r - FB_MAP_Y;
+  for (int x = 0; x < FB_MAP_W; x++) {
+    uint16_t& c = row[FB_MAP_X + x];
+    bool edge = my == 0 || my == FB_MAP_H - 1 || x == 0 || x == FB_MAP_W - 1 || x == FB_MAP_W / 2;
+    c = edge ? fbMix(c, fbWhite, 9) : fbDarken(c, 7);
+  }
+  // görünen bölge
+  float vx0 = (fbCam.x - FB_SW / 2 / FB_SN) / FB_L * FB_MAP_W, vx1 = (fbCam.x + FB_SW / 2 / FB_SN) / FB_L * FB_MAP_W;
+  if (my == 1 || my == FB_MAP_H - 2)
+    for (int x = std::max(1, (int)vx0); x < std::min(FB_MAP_W - 1, (int)vx1); x++) row[FB_MAP_X + x] = fbMix(row[FB_MAP_X + x], fbWhite, 6);
+  for (int i = 0; i < 2 * FB_NP; i++) {
+    const FbPl& p = FM->pl[i];
+    int px = (int)(p.x / FB_L * (FB_MAP_W - 2)) + 1, py = (int)(p.y / FB_W * (FB_MAP_H - 2)) + 1;
+    if (py == my || py + 1 == my) {
+      uint16_t c = p.human >= 0 ? (p.human == 0 ? fbRgb(60, 170, 255) : fbRgb(255, 80, 70)) : fbPal[p.team].c1;
+      fbPut(row, FB_MAP_X + px, c), fbPut(row, FB_MAP_X + px + 1, c);
+    }
+  }
+  int bx = (int)(FM->b.x / FB_L * (FB_MAP_W - 2)) + 1, by = (int)(FM->b.y / FB_W * (FB_MAP_H - 2)) + 1;
+  if (by == my || by + 1 == my) fbPut(row, FB_MAP_X + bx, fbWhite), fbPut(row, FB_MAP_X + bx + 1, fbWhite);
+}
+
+// [y0, y0+h) satırlarını buf'a çizer (buf: FB_SW × h)
+static void fbRenderBand(int y0, int h, uint16_t* buf) {
+  for (int k = 0; k < h; k++) {
+    int r = y0 + k;
+    uint16_t* row = buf + k * FB_SW;
+    fbGroundRow(r, row);
+    fbShadows(r, row);
+    for (int o = 0; o < fbObjN; o++) {
+      const FbObj& ob = fbObjs[o];
+      if (r < ob.y0 || r > ob.y1 || ob.x1 < 0 || ob.x0 >= FB_SW) continue;
+      if (ob.kind == 0) fbDrawPlayerRow(ob.idx, r, row);
+      else if (ob.kind == 1) fbDrawBallRow(r, row);
+      else fbDrawGoalRow(ob.idx, r, row);
+    }
+    fbMapRow(r, row);
+  }
+}
