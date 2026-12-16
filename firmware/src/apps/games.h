@@ -10,6 +10,7 @@
 #include "games/cardhub.h"  // 21, Pişti, Klondike
 #ifndef DX_MUSIC
 #include "games/kilic/kilic.h"  // Gölge Kılıcı (telefonla; müzik oturumunda Wi-Fi yok)
+#include "games/futbol/futbol_app.h"  // Futbol oturumuna geçiş (maç ayrı yazılımda)
 #endif
 
 struct GameDef {
@@ -20,6 +21,7 @@ struct GameDef {
 static const GameDef GAMES[] = {
 #ifndef DX_MUSIC
     {&APP_KILIC, "Telefonu savur", "kilic"},
+    {&APP_FUTBOL, "11'e 11, telefonla", ""},
 #endif
     {&APP_SMAC, "Potadan potaya at", "smac"},
     {&APP_BLOKPATLAT, "Satırları patlat", "bp"},

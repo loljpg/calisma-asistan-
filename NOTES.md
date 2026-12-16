@@ -137,6 +137,24 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Temalar: kullanıcı sonradan "çalışıyor, sorunu yok" dedi; tema işi kapandı.
   - docs/dugum.md: harici anten için ESP32-WROOM-32U düğüm önerisi.
 
+- **Futbol Tur 1 (16.12.2026, dev'de; ayrıntı `docs/futbol.md`).** Kullanıcı: PES 2013 tarzı, daha modern
+  11'e 11 futbol; telefon kumanda; iki telefonla iki kişi; 2026-27 Süper Lig takımları gerçek renklerle, takım ve
+  oyuncu adlarında küçük farklar; ten rengine göre piksel oyuncu; gerçekçi fizik; PES13'teki her şey (oyuncu
+  değişikliği vb.). Turlara bölündü:
+  - Tur 1 (bu): üçüncü yazılım **Futbol oturumu** (`src/futbol/futbol_main.cpp`, DX_FUTBOL; Araçlar flaşın %96,5'i
+    dolu olduğu için ayrı). Boştaki yuvadan açılır (`sys/session.h` ssKind; SD `oturum-futbol-<model>.bin`, yoksa
+    GitHub). Araçlar → Oyunlar → Futbol (10. döşeme). Motor, yayın kamerası çizimi, menü, istatistik, devre arası,
+    duraklatma, iki telefon (1 kişi / 2 kişi karşı / 2 kişi birlikte), titreşim. Telefon uygulaması
+    `futbol-kumanda/` (iş akışı futbol-kumanda.yml, main'de `futbol-vN`). Yazı tipi `tools/fbfont.py` (DejaVu).
+  - Kart yoksa: kayıtlı ağlara bağlanamayınca kendi Wi-Fi'si DAXEN-Futbol / daxenfutbol.
+  - Bilgisayarda: `test/futbol/app.cpp` run.sh içinde (28 denetim). sim.cpp 18 maç: 2,5 gol, 9,8 şut, %68 pas,
+    1,9 korner, 1,7 faul.
+  - Bilinmeyen: kartta kare hızı (duraklatma başlığında "N kare/sn", seri portta 5 sn'de bir); ev modeminde UDP
+    yayını; dokunmatik ayarı futbol yazılımında doğru mu (Araçlar'ın "cs" kaydı okunuyor).
+  - Kadrolar: dört büyükler aramadan (kaynaklar tutarsızdı, bazıları 2025 bilgisi); öbür 14 takım uydurma adlı.
+  - Tur 2: kartlar, ofsayt, penaltı/serbest vuruş, oyuncu değişikliği, diziliş/taktik, kondisyon, 18 takımın
+    gerçek kadroları. Tur 3: lig/kupa, telefonda ad düzenleyici (SD kadro.txt), tekrar.
+
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
 - Kartta kare hızı (deneme ekranında güven gösteriliyor; oyunda kare hızı KC->fps'te ama ekrana yazılmıyor).

@@ -311,8 +311,8 @@ void setup() {
   ssWaitClockThenLaunch();  // müzik istendi, saat bilinmiyordu: Wi-Fi'den saat, sonra müzik (dönmez)
   if (haveWifi) netBootRun(bootOtaCheck, "güncelleme denetimi");
   if (ssWantDl) {  // müzik oturumu istendi, yazılımı bu sürümün sayfasından
-    if (haveWifi) netBootRun(ssDownloadJob, "müzik oturumu indirme");
-    else ssErr = wifiOff ? "Müzik yazılımını indirmek için Wi-Fi'yi aç (Ayarlar → Wi-Fi)" : "Müzik yazılımını indirmek için Wi-Fi gerekli";
+    if (haveWifi) netBootRun(ssDownloadJob, "oturum indirme");
+    else ssErr = ssKN() + (wifiOff ? " yazılımını indirmek için Wi-Fi'yi aç (Ayarlar → Wi-Fi)" : " yazılımını indirmek için Wi-Fi gerekli");
     if (ssDlOk) ssBootSlot(esp_ota_get_next_update_partition(nullptr));
     ssGiveUp();
     uiSplashDrawn = false;

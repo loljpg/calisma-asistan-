@@ -77,11 +77,11 @@ jobs:
       - name: PlatformIO kur
         run: pip install --upgrade platformio "esptool<5"
 
-      - name: Derle (ILI9341 ve ST7789; Araçlar ve Müzik oturumu)
+      - name: Derle (ILI9341 ve ST7789; Araçlar, Müzik ve Futbol oturumu)
         working-directory: firmware
         env:
           PLATFORMIO_BUILD_FLAGS: -DFW_BUILD=${{ github.run_number }}
-        run: pio run -e cyd -e cyd_st7789 -e muzik_cyd -e muzik_cyd_st7789 -e dugum
+        run: pio run -e cyd -e cyd_st7789 -e muzik_cyd -e muzik_cyd_st7789 -e futbol_cyd -e futbol_cyd_st7789 -e dugum
 
       - name: Flaş payı (kaynağa göre)
         working-directory: firmware
@@ -126,6 +126,13 @@ jobs:
             [ "$SZ" -le "$SLOT" ] || { echo "müzik oturumu yuvaya sığmıyor"; exit 1; }
             grep -aq "DXMU:$env:${{ github.run_number }};" "$M" || { echo "müzik oturumunda sürüm işareti yok"; exit 1; }
             cp "$M" "../dist/oturum-muzik-$env.bin"
+            # Futbol oturumu: aynı yol (Oyunlar → Futbol)
+            F=.pio/build/futbol_$env/firmware.bin
+            FSZ=$(stat -c %s "$F")
+            echo "futbol oturumu ($env): $FSZ / $SLOT B"
+            [ "$FSZ" -le "$SLOT" ] || { echo "futbol oturumu yuvaya sığmıyor"; exit 1; }
+            grep -aq "DXFB:$env:${{ github.run_number }};" "$F" || { echo "futbol oturumunda sürüm işareti yok"; exit 1; }
+            cp "$F" "../dist/oturum-futbol-$env.bin"
           done
           # Ek düğüm (sıradan ESP32): tek dosya, 0x0'a yazılır (docs/dugum.md)
           D=.pio/build/dugum
@@ -166,6 +173,9 @@ jobs:
 
             `oturum-muzik-*.bin`: Müzik oturumu (Bluetooth kulaklıkla SD'den müzik). Açılışta "Müzik"
             seçilince kart bunu kendisi indirir ve SD karta da saklar; elle yüklemene gerek yok.
+
+            `oturum-futbol-*.bin`: Futbol oturumu (11'e 11, telefon kumanda). Oyunlar → Futbol açılınca kart
+            bunu kendisi indirir; elle yüklemene gerek yok.
 
             `dugum-esp32.bin`: isteğe bağlı ek düğüm (sıradan bir ESP32 geliştirme kartı, ekransız).
             ESPFlash ile 0x0'a yaz; kurulum docs/dugum.md.

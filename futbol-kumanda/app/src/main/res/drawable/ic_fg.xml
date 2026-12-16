@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Top: beyaz daire, ortada beşgen ve çevresinde dikişler (108×108, güvenli alan ortadaki 72) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#F4F6F2"
+        android:pathData="M54,30 A24,24 0 1,1 53.99,30 Z" />
+    <path
+        android:fillColor="#1C2420"
+        android:pathData="M54,44 L63.5,50.9 L59.9,62 L48.1,62 L44.5,50.9 Z" />
+    <path
+        android:fillColor="#1C2420"
+        android:pathData="M54,30.5 L60,34 L54,38 L48,34 Z M76.5,47 L75,54 L68,50 L71,44 Z M67,74 L61,76.5 L60,69 L66,67 Z M41,74 L47,76.5 L48,69 L42,67 Z M31.5,47 L33,54 L40,50 L37,44 Z" />
+</vector>

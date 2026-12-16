@@ -1205,7 +1205,7 @@ static void fbHumanPlayer(int c, int i) {
       if (db < 1.3f) fbStandTackle(i);
     }
   }
-  if (in.pressed & FB_B_SHOT) fbStartSlide(i);  // kayarak müdahale
+  if (in.pressed & (FB_B_SHOT | FB_B_SLIDE)) fbStartSlide(i);  // kayarak müdahale (ŞUT ya da KAY tuşu)
   if (in.pressed & FB_B_SWITCH) {
     int r = fbAutoSwitch(p.team);
     if (r >= 0 && r != i) {
@@ -1267,7 +1267,8 @@ static void fbStepInner() {
   if (m.phase == FBP_PLAY) {
     m.clock += FB_DT * m.timeScale;
     float end = m.half == 1 ? 2700 : 5400;
-    if (m.clock >= end && (b.owner < 0 || fabsf(b.x - FB_L / 2) < 30)) {
+    // süre dolunca top tehlikesiz yerdeyken biter; en çok 3 dakika uzatma
+    if (m.clock >= end && (b.owner < 0 || fabsf(b.x - FB_L / 2) < 30 || m.clock >= end + 180)) {
       m.clock = end;
       if (m.half == 1) {
         m.phase = FBP_HALF, m.phaseT = 0;

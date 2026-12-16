@@ -10,17 +10,25 @@
 // Araçlar kendini güncelleyince yuva yeni Araçlar'la dolar; müzik yazılımı ilk geçişte yeni sürümüyle
 // yeniden yazılır. Müzik yazılımı kendini hiç "sağlam" işaretlemez: çökerse kart Araçlar'a döner.
 #define SS_MU_DIR "/daxen/sys"
-#define SS_MU_FILE SS_MU_DIR "/oturum-muzik-" FW_VARIANT ".bin"
-#define SS_MU_TMP SS_MU_DIR "/oturum-muzik.tmp"
-#define SS_MU_URL "https://github.com/" GITHUB_REPO "/releases/download/fw-v" STR(FW_BUILD) "/oturum-muzik-" FW_VARIANT ".bin"
+// Boştaki yuvaya yazılan oturum: Müzik ya da Futbol (src/futbol/futbol_main.cpp). Yuva bir seferde
+// birini tutar; NVS "oturum"/"knd" hangisinin yazıldığını söyler.
+static uint8_t ssKind = SS_MUSIC;
+static const char* ssSlug(uint8_t k) { return k == SS_FUTBOL ? "futbol" : "muzik"; }
+static String ssFile(uint8_t k) { return String(SS_MU_DIR "/oturum-") + ssSlug(k) + "-" FW_VARIANT ".bin"; }
+static String ssTmp() { return String(SS_MU_DIR "/oturum-") + ssSlug(ssKind) + ".tmp"; }
+static String ssUrl() {
+  return String("https://github.com/" GITHUB_REPO "/releases/download/fw-v" STR(FW_BUILD) "/oturum-") + ssSlug(ssKind) + "-" FW_VARIANT ".bin";
+}
+static const char* ssMarkPat(uint8_t k) { return k == SS_FUTBOL ? "DXFB:" : "DXMU:"; }
+static String ssKN() { return SS_NAME[ssKind]; }  // "Müzik" / "Futbol"
 
 static String ssErr;  // son denemenin sorunu (açılışta ve Müzik ekranında gösterilir)
 static bool ssWantMusic = false;  // açılışta Müzik seçildi (henüz açılmadı)
 static bool ssWantDl = false;     // açılışta: müzik istendi, yazılımı internetten gelecek
 static bool ssClockKnown() { return time(nullptr) > 1700000000; }
 static bool ssDlOk = false;
-static int ssSdCacheB = -2;  // SD'deki kopyanın sürümü (-2: bakılmadı, -1: yok ya da başka model)
-static uint32_t ssSdCacheSize = 0;
+static int ssSdCacheB[2] = {-2, -2};  // SD'deki kopyaların sürümü (-2: bakılmadı, -1: yok ya da başka model)
+static uint32_t ssSdCacheSize[2] = {0, 0};
 
 static void ssMarkSlot(const esp_partition_t* p) {
   uint8_t sha[32];
@@ -30,59 +38,66 @@ static void ssMarkSlot(const esp_partition_t* p) {
   prefs.putBytes("sha", sha, 32);
   prefs.putString("lbl", p->label);
   prefs.putInt("bld", FW_BUILD);
+  prefs.putUChar("knd", ssKind);
   prefs.end();
 }
 
-// Boştaki yuvada bu sürümün müzik yazılımı mı var
-static bool ssSlotReady() {
+// Boştaki yuvada bu sürümün istenen oturum yazılımı mı var
+static bool ssSlotReady(uint8_t kind) {
   const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
   if (!next) return false;
   uint8_t sha[32], saved[32];
   size_t n;
   String lbl;
   int bld;
+  uint8_t knd;
   {
     Lock l;
     prefs.begin("oturum", true);
     n = prefs.getBytes("sha", saved, 32);
     lbl = prefs.getString("lbl", "");
     bld = prefs.getInt("bld", -1);
+    knd = prefs.getUChar("knd", SS_MUSIC);
     prefs.end();
   }
-  return n == 32 && bld == FW_BUILD && lbl == next->label && esp_partition_get_sha256(next, sha) == ESP_OK && !memcmp(sha, saved, 32);
+  return n == 32 && bld == FW_BUILD && knd == kind && lbl == next->label && esp_partition_get_sha256(next, sha) == ESP_OK && !memcmp(sha, saved, 32);
 }
 
 // SD'deki kopyanın sürümü (-1: yok ya da bu karta değil). Dosya boyu değişmedikçe yeniden taranmaz.
-static int ssSdBuild() {
-  if (!sdOk || !SD.exists(SS_MU_FILE)) return -1;
-  File f = SD.open(SS_MU_FILE, FILE_READ);
+static int ssSdBuild(uint8_t k) {
+  int i = k == SS_FUTBOL ? 1 : 0;
+  String fn = ssFile(k);
+  if (!sdOk || !SD.exists(fn)) return -1;
+  File f = SD.open(fn, FILE_READ);
   if (!f) return -1;
   uint32_t sz = f.size();
-  if (ssSdCacheB != -2 && sz == ssSdCacheSize) {
+  if (ssSdCacheB[i] != -2 && sz == ssSdCacheSize[i]) {
     f.close();
-    return ssSdCacheB;
+    return ssSdCacheB[i];
   }
   String v;
   int b = -1;
-  bool ok = sz > 100000 && f.read() == 0xE9 && sdFindMarker(f, v, b, "DXMU:") && v == FW_VARIANT;
+  bool ok = sz > 100000 && f.read() == 0xE9 && sdFindMarker(f, v, b, ssMarkPat(k)) && v == FW_VARIANT;
   f.close();
-  ssSdCacheSize = sz;
-  ssSdCacheB = ok ? b : -1;
-  return ssSdCacheB;
+  ssSdCacheSize[i] = sz;
+  ssSdCacheB[i] = ok ? b : -1;
+  return ssSdCacheB[i];
 }
 
-// Müzik ekranındaki durum (yuvanın özeti ~0,3 sn sürer: 10 sn saklanır)
-static String ssOtherInfo() {
-  static String cache;
-  static uint32_t at = 0;
-  if (ssErr.length()) return ssErr;
-  if (cache.length() && millis() - at < 10000) return cache;
-  at = millis();
-  cache = ssSlotReady()                ? String("Müzik yazılımı hazır")
-          : ssSdBuild() == FW_BUILD ? String("Geçişte SD karttan yazılacak (~15 sn)")
-                                     : String("İlk geçişte indirilecek (~1,7 MB, Wi-Fi gerekir)");
-  return cache;
+// Oturum ekranındaki durum (yuvanın özeti ~0,3 sn sürer: 10 sn saklanır)
+static String ssKindInfo(uint8_t k) {
+  static String cache[2];
+  static uint32_t at[2] = {0, 0};
+  int i = k == SS_FUTBOL ? 1 : 0;
+  if (ssErr.length() && k == ssKind) return ssErr;
+  if (cache[i].length() && millis() - at[i] < 10000) return cache[i];
+  at[i] = millis();
+  cache[i] = ssSlotReady(k)                ? String(SS_NAME[k]) + " yazılımı hazır"
+             : ssSdBuild(k) == FW_BUILD ? String("Geçişte SD karttan yazılacak (~15 sn)")
+                                        : String("İlk geçişte indirilecek (~1,5 MB, Wi-Fi gerekir)");
+  return cache[i];
 }
+static String ssOtherInfo() { return ssKindInfo(SS_MUSIC); }
 
 static void ssProgress(const String& title, int pct) {
   static int last = -2;
@@ -114,28 +129,28 @@ static void ssNoteWifiCh() {
 static void ssBootSlot(const esp_partition_t* next) {
   ssNoteWifiCh();
   esp_ota_mark_app_valid_cancel_rollback();
-  ssSetOnce(SS_MUSIC);  // müzik yazılımı bir daha sormasın
+  ssSetOnce(ssKind);  // oturum yazılımı bir daha sormasın
   esp_err_t e = esp_ota_set_boot_partition(next);
   if (e != ESP_OK) {
     ssTakeOnce();
-    ssErr = "Müzik yazılımı açılamadı (" + String((int)e) + ")";
+    ssErr = ssKN() + " yazılımı açılamadı (" + String((int)e) + ")";
     return;
   }
-  sysLog("oturum", "Müzik oturumuna geçiliyor");
+  sysLog("oturum", ssKN() + " oturumuna geçiliyor");
   delay(150);
   ESP.restart();
 }
 
 // SD'deki kopyayı yuvaya yazar; başarılıysa yuva işaretlenir
 static bool ssFlashFromSd() {
-  File f = SD.open(SS_MU_FILE, FILE_READ);
+  File f = SD.open(ssFile(ssKind), FILE_READ);
   if (!f) {
-    ssErr = "Müzik yazılımı SD'de açılamadı";
+    ssErr = ssKN() + " yazılımı SD'de açılamadı";
     return false;
   }
   size_t size = f.size();
   esp_ota_mark_app_valid_cancel_rollback();
-  ssProgress("Müzik oturumu hazırlanıyor", 0);
+  ssProgress(ssKN() + " oturumu hazırlanıyor", 0);
   if (!Update.begin(size)) {
     f.close();
     ssErr = "Yuvaya yazılamadı: " + String(Update.errorString());
@@ -149,7 +164,7 @@ static bool ssFlashFromSd() {
     if (r <= 0 || Update.write(buf, r) != (size_t)r) break;
     done += r;
     int pct = done * 100 / size;
-    if (pct != lastPct) ssProgress("Müzik oturumu hazırlanıyor", lastPct = pct);
+    if (pct != lastPct) ssProgress(ssKN() + " oturumu hazırlanıyor", lastPct = pct);
   }
   f.close();
   if (done != size || !Update.end(true)) {
@@ -169,17 +184,17 @@ static void ssLaunchLocal() {
     ssErr = "Güncelleme yuvası bulunamadı";
     return;
   }
-  if (ssSlotReady()) {
-    uiSplash("Müzik oturumu açılıyor…");
+  if (ssSlotReady(ssKind)) {
+    uiSplash(ssKN() + " oturumu açılıyor…");
     ssBootSlot(next);
     return;
   }
-  if (ssSdBuild() == FW_BUILD) {
+  if (ssSdBuild(ssKind) == FW_BUILD) {
     if (ssFlashFromSd()) ssBootSlot(next);
     return;
   }
   if (FW_BUILD == 0) {
-    ssErr = "Yerel derlemede müzik yazılımı indirilemez (SD'ye koy)";
+    ssErr = "Yerel derlemede " + ssKN() + " yazılımı indirilemez (SD'ye koy)";
     return;
   }
   ssWantDl = true;
@@ -194,11 +209,11 @@ static bool ssCheckAndCache(const esp_partition_t* p, uint32_t size) {
   if (copy) {
     if (!SD.exists("/daxen")) SD.mkdir("/daxen");
     if (!SD.exists(SS_MU_DIR)) SD.mkdir(SS_MU_DIR);
-    out = SD.open(SS_MU_TMP, FILE_WRITE);
+    out = SD.open(ssTmp(), FILE_WRITE);
     copy = (bool)out;
   }
   static uint8_t buf[2048];
-  FwMark mk("DXMU:");
+  FwMark mk(ssMarkPat(ssKind));
   bool found = false, readOk = true;
   for (uint32_t off = 0; off < size; off += sizeof buf) {
     uint32_t n = std::min<uint32_t>(sizeof buf, size - off);
@@ -209,7 +224,7 @@ static bool ssCheckAndCache(const esp_partition_t* p, uint32_t size) {
     if (copy && out.write(buf, n) != n) copy = false;
     if (!found) found = mk.feed(buf, n);
     if (off % (64 * 1024) == 0)
-      ssProgress(copy ? "Müzik oturumu SD karta kaydediliyor" : "Müzik oturumu denetleniyor", (int)((uint64_t)off * 100 / size));
+      ssProgress(ssKN() + (copy ? " oturumu SD karta kaydediliyor" : " oturumu denetleniyor"), (int)((uint64_t)off * 100 / size));
   }
   found = found && readOk;
   String v = mk.variant;
@@ -217,11 +232,12 @@ static bool ssCheckAndCache(const esp_partition_t* p, uint32_t size) {
   if (out) out.close();
   bool ok = found && v == FW_VARIANT && b == FW_BUILD;
   if (copy && ok) {
-    if (SD.exists(SS_MU_FILE)) SD.remove(SS_MU_FILE);
-    SD.rename(SS_MU_TMP, SS_MU_FILE);
-    ssSdCacheB = -2;
-  } else if (sdOk && SD.exists(SS_MU_TMP)) {
-    SD.remove(SS_MU_TMP);
+    String fn = ssFile(ssKind);
+    if (SD.exists(fn)) SD.remove(fn);
+    SD.rename(ssTmp(), fn);
+    ssSdCacheB[ssKind == SS_FUTBOL ? 1 : 0] = -2;
+  } else if (sdOk && SD.exists(ssTmp())) {
+    SD.remove(ssTmp());
   }
   if (!ok) ssErr = found ? "İndirilen dosya bu karta uymuyor (" + v + ", " + String(b) + ")" : "İndirilen dosya okunamadı";
   return ok;
@@ -235,7 +251,7 @@ static void ssDownloadJob() {
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(100);
   if (WiFi.status() != WL_CONNECTED) {
-    ssErr = "Müzik yazılımı indirilemedi: Wi-Fi yok";
+    ssErr = ssKN() + " yazılımı indirilemedi: Wi-Fi yok";
     return;
   }
   const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
@@ -243,10 +259,10 @@ static void ssDownloadJob() {
     ssErr = "Güncelleme yuvası bulunamadı";
     return;
   }
-  sysLog("oturum", "müzik yazılımı indiriliyor: fw-v" + String(FW_BUILD));
-  netPhase = "müzik oturumu";
+  sysLog("oturum", ssKN() + " yazılımı indiriliyor: fw-v" + String(FW_BUILD));
+  netPhase = "oturum indirme";
   esp_ota_mark_app_valid_cancel_rollback();
-  ssProgress("Müzik oturumu indiriliyor", 0);
+  ssProgress(ssKN() + " oturumu indiriliyor", 0);
   ssDlTotal = 0;
   WiFiClientSecure dl;
   dl.setCACertBundle(OTA_ROOTS);
@@ -256,13 +272,13 @@ static void ssDownloadJob() {
     static int last = -1;
     if (total > 0) ssDlTotal = total;
     int pct = total > 0 ? (int)((long long)cur * 100 / total) : 0;
-    if (pct != last) ssProgress("Müzik oturumu indiriliyor", last = pct);
+    if (pct != last) ssProgress(ssKN() + " oturumu indiriliyor", last = pct);
     vTaskDelay(1);  // 4 KB'ta bir: çekirdek 0'ın boşta görevi çalışsın (görev bekçisi; sys/net.h checkOta)
   });
-  t_httpUpdate_return r = httpUpdate.update(dl, SS_MU_URL);
+  t_httpUpdate_return r = httpUpdate.update(dl, ssUrl());
   netPhase = "boşta";
   if (r != HTTP_UPDATE_OK) {
-    ssErr = "Müzik yazılımı indirilemedi: " + httpUpdate.getLastErrorString();
+    ssErr = ssKN() + " yazılımı indirilemedi: " + httpUpdate.getLastErrorString();
     sysLog("oturum", ssErr);
     esp_ota_set_boot_partition(esp_ota_get_running_partition());
     return;
@@ -280,7 +296,7 @@ static void ssDownloadJob() {
 // Müzik açılamadı: sebep günlüğe ve ekrana; bir sonraki açılış Araçlar'la (seçim ekranının varsayılanı)
 static void ssGiveUp() {
   ssWantDl = false;
-  if (!ssErr.length()) ssErr = "Müzik oturumu açılamadı";
+  if (!ssErr.length()) ssErr = ssKN() + " oturumu açılamadı";
   sysLog("oturum", ssErr);
   ssPut("son", SS_TOOLS);
 }
@@ -305,11 +321,12 @@ static void ssWaitClockThenLaunch() {
 
 // Çalışırken Müzik'e geçiş: istek yazılır, yeniden başlanır; açılışta ssLaunchLocal/ssDownloadJob açar.
 static void ssSwitchTo(uint8_t s) {
-  if (s != SS_MUSIC) return;
+  if (s != SS_MUSIC && s != SS_FUTBOL) return;
   ssErr = "";
-  ssSetOnce(SS_MUSIC);
+  ssKind = s;
+  ssSetOnce(s);
   ssNoteWifiCh();
-  sysLog("oturum", "Müzik oturumu istendi, yeniden başlatılıyor");
+  sysLog("oturum", ssKN() + " oturumu istendi, yeniden başlatılıyor");
   sysRestart();
 }
 
@@ -330,7 +347,9 @@ static void ssBoot(bool haveWifi) {
   // Müzik'ten dönüldü: bu yazılım geçişten önce sağlamdı (ssBootSlot işaretledi); geçiş açılış kaydını
   // yeniden yazdığı için hemen yeniden işaretlenir (45 sn beklemeden)
   if (ssOnceUsed == SS_TOOLS) esp_ota_mark_app_valid_cancel_rollback();
-  if (pick != SS_MUSIC) return;
+  if (pick != SS_MUSIC && pick != SS_FUTBOL) return;
+  ssKind = pick;
   ssWantMusic = true;
-  if (ssClockKnown() || !haveWifi) ssAfterWifi();
+  // Futbolun saate ihtiyacı yok: beklemeden açılır
+  if (pick == SS_FUTBOL || ssClockKnown() || !haveWifi) ssAfterWifi();
 }

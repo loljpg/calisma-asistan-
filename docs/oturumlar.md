@@ -4,6 +4,10 @@ Kart iki ayrı yazılımla çalışabilir. Açılışta hangisini istediğin sor
 kullandığın açılır. Bluetooth kulaklık (klasik Bluetooth, A2DP) ile Wi-Fi'li araçlar aynı yazılıma ve
 aynı belleğe sığmadığı için ikiye ayrıldı: her oturum yalnızca kendi işine gerekeni yükler.
 
+Üçüncü bir yazılım daha var: **Futbol** (`src/futbol/futbol_main.cpp`, `DX_FUTBOL`). Açılışta
+sorulmaz; Araçlar → Oyunlar → Futbol'dan açılır, çıkınca Araçlar'a döner. Müzik gibi boştaki yuvada
+çalışır (yuva bir seferde birini tutar). Ayrıntı: [futbol.md](futbol.md).
+
 | | Araçlar | Müzik |
 | --- | --- | --- |
 | Yazılım | `src/main.cpp` | `src/music/music_main.cpp` (`DX_MUSIC`) |
