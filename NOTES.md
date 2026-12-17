@@ -172,6 +172,18 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - Bilinmeyen: kartta kare hızı (yakın kamera daha çok oyuncu çizer), telefonda kol görünümü (bilgisayarda
     benzetimle kontrol edildi, APK CI'da derlenir).
 
+- **PFE 13 düzeltmeleri (17.12.2026, fw-v174 / futbol-kumanda-v3 denemesinden sonra, dev'de).** Kullanıcı: omuz
+  tuşlarına basmak zor, kolda oynanış mantıklı olmadı → "kumandayı omuzsuz yap, mobil PES kontrolleri gibi";
+  kontrol edilen oyuncunun üstündeki imleç kötü; renkler soluk, aşırı parlak, beyaz gibi parlıyor.
+  - Kumanda: omuz tuşu yok; solda sabit çubuk, sağ altta 5 büyük tuş. Duruma göre değişir: top bizde/duran
+    top: ŞUT PAS ARA PAS ORTA KOŞ; top rakipte: KAY BASKI DEĞİŞ KALECİ KOŞ (kart 'T' paketine FBT_PLAY ekledi).
+    Yeni: KALECİ (topsuzken ORTA basılı) kaleciyi topa çıkarır (`fbGkRush`).
+  - İmleç: eski işaret oyuncu satırı dışında kalıyordu (neredeyse hiç çizilmiyordu); şimdi başın üstünde büyük,
+    koyu kenarlı, hafif oynayan ok; 1. telefon camgöbeği, 2. turuncu (`fbCursorRow`).
+  - Renk: Gölge Kılıcı'ndaki gibi ton eğrisi; menüde **Ton** (Koyu varsayılan γ1,8 / Orta γ1,45 / Canlı γ1,2 +
+    doygunluk), ayarlarda saklanır (eski kayıt da okunur). Başlık yazısı okunur hale getirildi.
+  - Kartta bakılacak: Koyu yeterince koyu mu (değilse γ artır), imleç görünüyor mu, tuş yerleri başparmağa uyuyor mu.
+
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).
 - Kartta kare hızı (deneme ekranında güven gösteriliyor; oyunda kare hızı KC->fps'te ama ekrana yazılmıyor).

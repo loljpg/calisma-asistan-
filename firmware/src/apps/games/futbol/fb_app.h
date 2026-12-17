@@ -26,6 +26,7 @@ struct FbApp {
   uint8_t minIdx = 1, diff = 1, mode = FM_SOLO;
   uint8_t size = 1;           // 0 → 5'e 5, 1 → 7'ye 7, 2 → 11'e 11
   uint8_t zoom = FBZ_NEAR;
+  uint8_t tone = 0;  // renk tonu (fbSetTone)
   bool dirty = true;          // ekran yeniden çizilecek (menüde; maçta her kare)
   bool wantExit = false;      // Araçlar'a dön (futbol_main.cpp yapar)
   bool settingsDirty = false;
@@ -65,6 +66,17 @@ static void fbAppColors() {
   FBC_TEXT2 = fbRgb(150, 172, 156), FBC_ACC = fbRgb(250, 200, 40), FBC_GOOD = fbRgb(90, 210, 120), FBC_BAR = fbRgb(8, 12, 10);
   FBC_BAD = fbRgb(230, 60, 60), FBC_YEL = fbRgb(250, 220, 40);
 }
+// Ton değişince bütün hazır renkler yeniden kurulur
+static void fbApplyTone() {
+  fbSetTone(FA.tone);
+  fbAppColors();
+  fbPalInit();
+}
+static void fbToneNext() {
+  FA.tone = (uint8_t)((FA.tone + 1) % 3);
+  fbApplyTone();
+  FA.dirty = true;
+}
 static int fbPadCount() { return (fbPads[0].port ? 1 : 0) + (fbPads[1].port ? 1 : 0); }
 static uint16_t fbRoleC(int r) {
   return r == FP_GK ? fbRgb(240, 170, 40) : r == FP_DF ? fbRgb(70, 150, 240) : r == FP_MF ? fbRgb(80, 200, 110) : fbRgb(240, 80, 80);
@@ -72,13 +84,16 @@ static uint16_t fbRoleC(int r) {
 
 static void fbSettingsLoad() {
   FbSettings st;
-  if (fbStoreLoad && fbStoreLoad("set", &st, sizeof st) == sizeof st && st.ver == 1) {
+  size_t got = fbStoreLoad ? fbStoreLoad("set", &st, sizeof st) : 0;
+  if (got == sizeof st - 1) st.tone = 0, got = sizeof st;  // ton eklenmeden önceki kayıt
+  if (got == sizeof st && st.ver == 1) {
     if (st.team[0] < FB_TEAM_N && st.team[1] < FB_TEAM_N && st.team[0] != st.team[1]) FA.team[0] = st.team[0], FA.team[1] = st.team[1];
     if (st.minIdx < sizeof FB_MINUTES) FA.minIdx = st.minIdx;
     if (st.diff < 3) FA.diff = st.diff;
     if (st.mode < FM_N) FA.mode = st.mode;
     if (st.size < 3) FA.size = st.size;
     if (st.zoom < 3) FA.zoom = st.zoom;
+    if (st.tone < 3) FA.tone = st.tone;
   }
 }
 static void fbSettingsSave() {
@@ -86,7 +101,7 @@ static void fbSettingsSave() {
   FA.settingsDirty = false;
   FbSettings st;
   st.team[0] = FA.team[0], st.team[1] = FA.team[1];
-  st.minIdx = FA.minIdx, st.diff = FA.diff, st.mode = FA.mode, st.size = FA.size, st.zoom = FA.zoom;
+  st.minIdx = FA.minIdx, st.diff = FA.diff, st.mode = FA.mode, st.size = FA.size, st.zoom = FA.zoom, st.tone = FA.tone;
   if (fbStoreSave) fbStoreSave("set", &st, sizeof st);
 }
 
@@ -230,6 +245,7 @@ static void fbSendState(uint32_t now, bool force) {
     memcpy(t + FBT_COL, a.c1, 3), memcpy(t + FBT_OPP, o.c1, 3);
     fbAscii3(FB_TEAMS[FA.team[0]].abbr, t + FBT_ABA), fbAscii3(FB_TEAMS[FA.team[1]].abbr, t + FBT_ABB);
     t[FBT_NUM] = inMatch && FM->ctrl[c] >= 0 ? FM->pl[FM->ctrl[c]].num : 0;
+    t[FBT_PLAY] = FA.screen == FA_MATCH && FM->phase == FBP_PLAY;
     fbSendTo(p, t, sizeof t);
   }
 }
@@ -284,9 +300,13 @@ static const int FBM_CARD_Y = 28, FBM_CARD_H = 74, FBM_CHIP_Y = 106, FBM_CHIP2_Y
                  FBM_BTN_H = 34;
 // Başlık: PFE 13 (kendi çizimimiz: eğik vurgu şeridi üstünde kalın harfler)
 static void fbTitle(int x, int y) {
-  for (int k = 0; k < 6; k++) fbUiRect(x + 2 + k * 2, y + 20 - k * 4, 66, 4, k & 1 ? fbRgb(200, 150, 20) : FBC_ACC);
-  fbUiText(x + 6, y - 1, "PFE", FBC_BAR, FBF_L);
-  fbUiText(x + 76, y - 1, "13", FBC_TEXT, FBF_L);
+  // altta eğik hız şeritleri, üstte turuncu "PFE" ve beyaz "13"
+  for (int k = 0; k < 3; k++) {
+    int len = 88 - k * 18, yy = y + 20 + k * 3, x0 = x + 2 + k * 6;
+    for (int j = 0; j < 2; j++) fbUiRect(x0 + 2 - j, yy + j, len, 1, k == 1 ? fbRgb(200, 150, 20) : FBC_ACC);
+  }
+  fbUiText(x + 4, y - 3, "PFE", FBC_ACC, FBF_L);
+  fbUiText(x + 4 + fbTextW("PFE", FBF_L) + 6, y - 3, "13", FBC_TEXT, FBF_L);
 }
 static void fbTeamCard(int x, int side) {
   int td = FA.team[side];
@@ -332,8 +352,9 @@ static void fbBuildMenu() {
   fbChipAt(84, FBM_CHIP_Y, 72, "Zorluk", FB_DIFF_NAME[FA.diff]);
   fbChipAt(160, FBM_CHIP_Y, 74, "Oyuncu", FB_SIZE_NAME[FA.size]);
   fbChipAt(238, FBM_CHIP_Y, 74, "Kamera", FB_ZOOM_NAME[FA.zoom]);
-  fbChipAt(8, FBM_CHIP2_Y, 148, "Kumanda", FB_MODE_NAME[FA.mode]);
-  fbChipAt(160, FBM_CHIP2_Y, 152, "Kadro ve diziliş", "Kadro kur ›");
+  fbChipAt(8, FBM_CHIP2_Y, 100, "Kumanda", FB_MODE_NAME[FA.mode]);
+  fbChipAt(112, FBM_CHIP2_Y, 72, "Ton", FB_TONE_NAME[FA.tone]);
+  fbChipAt(188, FBM_CHIP2_Y, 124, "Kadro ve diziliş", "Kadro kur ›");
   for (int c = 0; c < 2; c++) {
     char s[40];
     snprintf(s, sizeof s, "Telefon %d: %s", c + 1, fbPads[c].port ? "bağlı" : "bekleniyor");
@@ -547,7 +568,7 @@ static void fbBuildHud(uint32_t now) {
     char n[28];
     snprintf(n, sizeof n, "%d %s", p.num, p.name ? p.name : "");
     fbFit(n, FBF_S, m.ctrl[1 - c] >= 0 ? 52 : 100);
-    fbUiText(x, 2, n, c == 0 ? fbRgb(110, 170, 255) : fbRgb(255, 110, 110), FBF_S, FA_R);
+    fbUiText(x, 2, n, fbHumC[c], FBF_S, FA_R);
     int w = fbTextW(n, FBF_S);
     fbUiRect(x - w, 15, w, 2, FBC_LINE);
     fbUiRect(x - w, 15, (int)(w * (1 - p.fatigue)), 2, p.fatigue > 0.5f ? FBC_BAD : FBC_GOOD);
@@ -567,9 +588,9 @@ static void fbBuildHud(uint32_t now) {
   const char* hint = nullptr;
   for (int c = 0; c < 2 && !hint; c++) {
     if (m.ctrl[c] < 0) continue;
-    if (m.phase == FBP_PENALTY && m.ctrl[c] == m.taker) hint = "ŞUT'u basılı tut: güç · kol yukarı/aşağı: köşe";
-    else if (m.phase == FBP_PENALTY && m.pl[m.ctrl[c]].slot == 0) hint = "Kaleci: kolla yön seç, o yana atlar";
-    else if (m.phase == FBP_FREEKICK && m.ctrl[c] == m.taker && m.wallN && !m.indirect) hint = "ŞUT: kaleye · PAS: kısa · kol: falso yönü";
+    if (m.phase == FBP_PENALTY && m.ctrl[c] == m.taker) hint = "ŞUT basılı: güç · çubuk yukarı/aşağı: köşe";
+    else if (m.phase == FBP_PENALTY && m.pl[m.ctrl[c]].slot == 0) hint = "Kaleci: çubukla yön seç, o yana atlar";
+    else if (m.phase == FBP_FREEKICK && m.ctrl[c] == m.taker && m.wallN && !m.indirect) hint = "ŞUT: kaleye · PAS: kısa · çubuk: falso";
     else if (m.phase == FBP_FREEKICK && m.ctrl[c] == m.taker && m.indirect) hint = "Endirekt serbest vuruş: pas ver";
   }
   if (hint) {
@@ -689,7 +710,8 @@ static void fbMenuTap(int x, int y, uint32_t now) {
     else if (x < 236) FA.size = (uint8_t)((FA.size + 2) % 3);  // 7 → 5 → 11 → 7
     else FA.zoom = (uint8_t)((FA.zoom + 1) % 3);
   } else if (y >= FBM_CHIP2_Y && y < FBM_CHIP2_Y + FBM_CHIP_H) {
-    if (x < 158) FA.mode = (uint8_t)((FA.mode + 1) % FM_N);
+    if (x < 110) FA.mode = (uint8_t)((FA.mode + 1) % FM_N);
+    else if (x < 186) fbToneNext();
     else return fbOpenSquad(0, FA_MENU);
   } else if (y >= FBM_BTN_Y - 4) {
     if (x < 114) {
@@ -824,7 +846,6 @@ static void fbAppInit() {
   FA.team[0] = 0, FA.team[1] = 1;
   fbSettingsLoad();
   fbMatchMem.teamDef[0] = FA.team[0], fbMatchMem.teamDef[1] = FA.team[1];
-  fbPalInit();
-  fbAppColors();
+  fbApplyTone();
   fbCamInit();
 }

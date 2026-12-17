@@ -25,7 +25,8 @@ ticari oyundan alınmadı; motor ve çizim bu proje için yazıldı.
   telefon 2 rakibi seçer. Kartta takımın gücü ve kayıtlı dizilişi görünür.
 - **Süre** (3/5/8/10 dk gerçek zaman; maç saati 90 dakikaya ölçeklenir), **Zorluk** (Kolay/Normal/Zor),
   **Oyuncu** (7'ye 7 → 5'e 5 → 11'e 11; saha ve kale boyu buna göre küçülür), **Kamera** (Yakın/Orta/Uzak;
-  varsayılan Yakın).
+  varsayılan Yakın), **Ton** (Koyu varsayılan / Orta / Canlı: CYD paneli ara tonları soluk ve beyazımsı
+  gösterdiği için bütün renkler bir γ eğrisinden ve doygunluk çarpanından geçer, `fb_draw.h` fbSetTone).
 - **Kumanda**: 1 kişi (telefon 1 ev sahibi, rakip bilgisayar), 2 kişi karşı (telefon 1 ev, telefon 2
   deplasman), 2 kişi birlikte (iki telefon aynı takımda, bilgisayara karşı).
 - **Kadro kur ›**: kadro ekranı (aşağıda). Telefon 1'de PAS ya da "Maça başla": maç başlar.
@@ -38,34 +39,32 @@ ticari oyundan alınmadı; motor ve çizim bu proje için yazıldı.
   dokun, sonra başka birine: yer değiştirirler. Üstte taraf (ev/deplasman), diziliş düğmesi
   (11'e 11: 4-4-2, 4-2-3-1, 4-3-3, 3-5-2, 4-5-1; 7'ye 7: 2-3-1, 3-2-1, 2-2-2; 5'e 5: 2-1-1, 1-2-1, 2-2),
   "Varsayılan" ve "Tamam".
-- Telefondan: kol yukarı/aşağı satır, sağa/sola sütun, PAS seç/değiştir, ŞUT seçimi bırak, ARA diziliş,
-  BAŞLAT ya da DEĞİŞ bitir.
+- Telefondan: kol yukarı/aşağı satır, sağa/sola sütun, PAS seç/değiştir, ŞUT seçimi bırak, ARA PAS diziliş,
+  DURAKLAT bitir.
 - Maç öncesi kurulan kadro her takım ve oyuncu sayısı için ayrı saklanır.
 - Maçta oyuncu değişikliği: duraklatma ya da devre arasında "Değişiklik". En çok 5 değişiklik; oyundan
   çıkan geri giremez, kırmızı kart gören değiştirilemez. Bilgisayar da 55. dakikadan sonra yorulanları
   değiştirir.
 
-## Kumanda (telefon yatay, klasik oyun kolu)
+## Kumanda (telefon yatay, mobil düzen)
 
-Solda **sabit** analog çubuk (yuvası yerinden oynamaz; sol yarıda nereye dokunulursa yön yuvanın merkezine
-göre okunur), sağda dört renkli tuş elmas dizilişte, üstte omuz tuşları, ortada küçük ekran (skor, dakika,
-bağlantı), İSİMLER ve BAŞLAT.
+Omuz tuşu yok. Solda **sabit** analog çubuk (yuvası yerinden oynamaz; sol yarıda nereye dokunulursa yön
+yuvanın merkezine göre okunur), sağ alt köşede başparmağın altında beş büyük tuş. Tuşlar duruma göre değişir
+(kart her pakette "top bizde" ve "oyun akıyor" bilgisini yollar); basılı tuş bırakılana dek basıldığı andaki
+anlamını korur. Üstte İSİMLER, skor ve DURAKLAT.
 
-| Tuş | Top sendeyken | Top rakipteyken |
+| Yer | Top sende, duran top, menü | Top rakipte ya da boşta (oyun akarken) |
 |---|---|---|
-| Çubuk | koş, sür | koş |
-| PAS (alt, yeşil) | yerden pas (çubuğa göre alıcı) | basılı tut: baskı, ayakta müdahale |
-| ŞUT (üst, kırmızı) | basılı tut, bırak: güç çubuğu; çubuk yukarı/aşağı nişan | kayarak müdahale |
-| ARA (sağ, mavi) | ara pas (koşu yoluna) | — |
-| ORTA (sol, sarı) | havadan pas; kanattan ceza sahasına orta | — |
-| KOŞ (sağ omuz) | depar (yorar) | depar |
-| KAY (sağ iç omuz) | — | kayarak müdahale |
-| DEĞİŞ (sol omuz) | — | topa en yakın oyuncuya geç |
-| BAŞLAT | maçı durdurur; çubukla seç, PAS onayla | |
+| Köşe, en büyük (kırmızı) | **ŞUT**: basılı tut, bırak (güç); çubuk yukarı/aşağı nişan | **KAY**: kayarak müdahale |
+| Solunda (yeşil) | **PAS**: yerden pas (çubuğa göre alıcı) | **BASKI**: basılı tut, topa bas, ayakta müdahale |
+| Üstünde (sarı) | **ORTA**: havadan pas; kanattan orta | **KALECİ**: basılı tut, kaleci topa çıkar |
+| Arada (mavi) | **ARA PAS**: koşu yoluna | **DEĞİŞ**: topa en yakın oyuncuya geç |
+| En solda (gri) | **KOŞ**: depar (yorar) | **KOŞ** |
 
 Duran toplarda (serbest vuruş, penaltı, korner, taç) kontrol vurucuya geçer. Penaltıda kaleci sensen
 çubukla köşe seçip uzanırsın. Telefon titrer: vuruş, müdahale, direk, gol, yenilen gol, düdük; "titreşim"
-yazısına dokunarak kapatılır.
+yazısına dokunarak kapatılır. Kontrol ettiğin oyuncunun başının üstünde büyük, koyu kenarlı bir ok
+var (1. telefon camgöbeği, 2. telefon turuncu; üst şeritteki ad da aynı renkte).
 
 **İSİMLER**: takım seç → oyuncuya dokun → yeni adı yaz (en çok 19 bayt; Türkçe harf 2 bayt sayılır).
 "Varsayılan" asıl ada döndürür; takım adı da değiştirilebilir. Adlar kartta saklanır (en çok 96 değişiklik)

@@ -92,8 +92,29 @@ static void fbCamUpdate(float dt) {
 // ---------------------------------------------------------------------------------------------------------
 // Renkler
 // ---------------------------------------------------------------------------------------------------------
+// Ton: CYD paneli ara tonları açık ve soluk gösteriyor (beyazımsı). Bütün renkler bir γ eğrisinden ve doygunluk
+// çarpanından geçer: 0 Koyu (varsayılan), 1 Orta, 2 Canlı. fbSetTone'dan sonra renkler yeniden kurulmalı
+// (fbPalInit, fbAppColors). Kurulmadan önce renkler olduğu gibi kalır.
+static const char* const FB_TONE_NAME[3] = {"Koyu", "Orta", "Canlı"};
+static uint8_t fbToneT[256];
+static int fbToneSat = 16;  // doygunluk, /16
+static bool fbToneOn = false;
+static void fbSetTone(uint8_t lv) {
+  static const float GAM[3] = {1.8f, 1.45f, 1.2f};
+  static const int SAT[3] = {20, 19, 22};
+  if (lv > 2) lv = 0;
+  for (int i = 0; i < 256; i++) fbToneT[i] = (uint8_t)(255.0f * powf(i / 255.0f, GAM[lv]) + 0.5f);
+  fbToneSat = SAT[lv];
+  fbToneOn = true;
+}
 static inline uint16_t fbRgb(int r, int g, int b) {
   r = r < 0 ? 0 : r > 255 ? 255 : r, g = g < 0 ? 0 : g > 255 ? 255 : g, b = b < 0 ? 0 : b > 255 ? 255 : b;
+  if (fbToneOn) {
+    int l = (r * 77 + g * 150 + b * 29) >> 8;  // doygunluk: parlaklıktan uzaklaştır
+    r = l + ((r - l) * fbToneSat >> 4), g = l + ((g - l) * fbToneSat >> 4), b = l + ((b - l) * fbToneSat >> 4);
+    r = r < 0 ? 0 : r > 255 ? 255 : r, g = g < 0 ? 0 : g > 255 ? 255 : g, b = b < 0 ? 0 : b > 255 ? 255 : b;
+    r = fbToneT[r], g = fbToneT[g], b = fbToneT[b];
+  }
   uint16_t c = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 #ifdef FB_SWAP
   c = (uint16_t)(c >> 8 | c << 8);
@@ -137,6 +158,8 @@ static const uint8_t FB_SKIN[5][3] = {{246, 206, 176}, {226, 176, 132}, {196, 14
 static const uint8_t FB_HAIR[5][3] = {{28, 22, 20}, {92, 60, 34}, {222, 186, 110}, {170, 80, 34}, {60, 50, 46}};
 static uint16_t fbSkin[5], fbHair[5], fbBoot, fbWhite, fbLine, fbBallC, fbBallD, fbShadowK;
 static uint16_t fbGrass[2][32];  // iki şerit × 32 derinlik tonu
+static uint16_t fbStand[8], fbAd[5], fbHumC[2], fbCurEdge;  // tribün, reklam panosu, imleç (1. ve 2. kumanda)
+static const uint8_t FB_AD[5][3] = {{20, 60, 160}, {200, 30, 40}, {20, 20, 24}, {240, 200, 30}, {30, 140, 70}};
 
 static void fbPalInit() {
   for (int t = 0; t < 2; t++) {
@@ -151,6 +174,11 @@ static void fbPalInit() {
   fbLine = fbRgb(226, 236, 226);
   fbBallC = fbRgb(250, 250, 246);
   fbBallD = fbRgb(40, 40, 48);
+  for (int k = 0; k < 8; k++)
+    fbStand[k] = k == 0 ? fbRgb(200, 40, 40) : k == 1 ? fbRgb(230, 200, 60) : k == 2 ? fbRgb(230, 230, 230) : fbRgb(36 + k * 3, 38 + k * 3, 48 + k * 3);
+  for (int k = 0; k < 5; k++) fbAd[k] = fbRgbA(FB_AD[k]);
+  fbHumC[0] = fbRgb(40, 200, 255), fbHumC[1] = fbRgb(255, 120, 30);  // 1: camgöbeği, 2: turuncu
+  fbCurEdge = fbRgb(8, 10, 12);
   for (int k = 0; k < 32; k++) {
     float f = 0.70f + 0.30f * k / 31.0f;  // uzak koyu, yakın açık
     fbGrass[0][k] = fbRgb((int)(46 * f), (int)(122 * f), (int)(52 * f));
@@ -222,10 +250,12 @@ static FbObj fbObjs[2 * FB_NP + 4];
 static int fbObjN = 0;
 static float fbPlSX[2 * FB_NP], fbPlSY[2 * FB_NP], fbPlS[2 * FB_NP];
 static float fbBallSX, fbBallSY, fbBallS, fbBallGY;
+static int fbFrameN = 0;  // çizilen kare sayısı (imleç oynaması)
 
 // Kare başı: nesnelerin ekran yerleri ve derinlik sırası
 static void fbFramePrep() {
   fbObjN = 0;
+  fbFrameN++;
   for (int i = 0; i < 2 * FB_NP; i++) {
     const FbPl& p = FM->pl[i];
     if (!p.on) {
@@ -293,7 +323,7 @@ static void fbGroundRow(int r, uint16_t* row) {
       uint32_t h = (uint32_t)(wx * 2246822519u) ^ h0;
       h ^= h >> 15;
       int k = (int)(h & 7);
-      row[x] = k == 0 ? fbRgb(200, 40, 40) : k == 1 ? fbRgb(230, 200, 60) : k == 2 ? fbRgb(230, 230, 230) : fbRgb(36 + k * 3, 38 + k * 3, 48 + k * 3);
+      row[x] = fbStand[k];
     }
     return;
   }
@@ -303,10 +333,9 @@ static void fbGroundRow(int r, uint16_t* row) {
       float wx = wx0 + x / s;
       int blk = (int)floorf(wx / 8.0f);
       int kind = ((blk * 7) % 5 + 5) % 5;
-      static const uint8_t AD[5][3] = {{20, 60, 160}, {200, 30, 40}, {20, 20, 24}, {240, 200, 30}, {30, 140, 70}};
       float fr = wx / 8.0f - blk;
       bool letter = fr > 0.15f && fr < 0.85f && y > -4.6f && y < -3.6f && ((int)(fr * 16) % 3 != 0);
-      row[x] = letter ? fbWhite : fbRgbA(AD[kind]);
+      row[x] = letter ? fbWhite : fbAd[kind];
     }
     return;
   }
@@ -437,14 +466,36 @@ static void fbDrawPlayerRow(int i, int r, uint16_t* row) {
     uint16_t c = fbSprPix(p, frame, uu, v, gk);
     if (c) fbPut(row, x0 + x, c);
   }
-  // kontrol edilen oyuncunun başında işaret (1: mavi, 2: kırmızı)
-  if (p.human >= 0) {
-    int my = topY - 5;
-    if (r >= my && r < my + 4) {
-      int k = r - my, cxm = (int)(fbPlSX[i] + 0.5f);
-      uint16_t c = p.human == 0 ? fbRgb(60, 170, 255) : fbRgb(255, 80, 70);
-      fbHSpan(row, cxm - (3 - k), cxm + (3 - k) + 1, c);
+}
+
+// Kontrol edilen oyuncunun başının üstünde büyük, koyu kenarlı aşağı ok (1. kumanda camgöbeği, 2. turuncu);
+// hafifçe yukarı aşağı oynar. Bütün oyuncuların üstüne çizilir.
+static void fbCursorGeom(int i, int& cx, int& apex, int& th) {
+  float s = fbPlS[i];
+  int H = (int)(FB_PLH * s * FB_ZK + 0.5f);
+  if (H < 8) H = 8;
+  th = std::max(6, std::min(12, H / 2));
+  int bob = (fbFrameN / 6) % 4;
+  bob = bob == 3 ? 1 : bob;  // 0 1 2 1
+  cx = (int)(fbPlSX[i] + 0.5f);
+  apex = (int)(fbPlSY[i] + 0.5f) - H - 2 - bob;  // okun ucu (alt) bu satırda
+}
+static void fbCursorRow(int r, uint16_t* row) {
+  for (int c = 0; c < 2; c++) {
+    int i = FM->ctrl[c];
+    if (i < 0 || !FM->pl[i].on || FM->pl[i].human != c) continue;
+    int cx, apex, th;
+    fbCursorGeom(i, cx, apex, th);
+    int top = apex - th;
+    if (r < top - 1 || r > apex) continue;
+    if (r == top - 1) {  // üst kenar
+      fbHSpan(row, cx - th, cx + th + 1, fbCurEdge);
+      continue;
     }
+    int k = r - top;              // 0 (geniş) … th (uç)
+    int hw = th - k;              // yarı genişlik
+    fbHSpan(row, cx - hw - 1, cx + hw + 2, fbCurEdge);
+    if (hw > 0 && r < apex) fbHSpan(row, cx - hw + (k == 0 ? 0 : 0), cx + hw + 1, fbHumC[c]);
   }
 }
 
@@ -537,7 +588,7 @@ static void fbMapRow(int r, uint16_t* row) {
     if (!p.on) continue;
     int px = (int)(p.x / FB_L * (FB_MAP_W - 2)) + 1, py = (int)(p.y / FB_W * (FB_MAP_H - 2)) + 1;
     if (py == my || py + 1 == my) {
-      uint16_t c = p.human >= 0 ? (p.human == 0 ? fbRgb(60, 170, 255) : fbRgb(255, 80, 70)) : fbPal[p.team].c1;
+      uint16_t c = p.human >= 0 ? fbHumC[p.human & 1] : fbPal[p.team].c1;
       fbPut(row, FB_MAP_X + px, c), fbPut(row, FB_MAP_X + px + 1, c);
     }
   }
@@ -559,6 +610,7 @@ static void fbRenderBand(int y0, int h, uint16_t* buf) {
       else if (ob.kind == 1) fbDrawBallRow(r, row);
       else fbDrawGoalRow(ob.idx, r, row);
     }
+    fbCursorRow(r, row);
     fbMapRow(r, row);
   }
 }

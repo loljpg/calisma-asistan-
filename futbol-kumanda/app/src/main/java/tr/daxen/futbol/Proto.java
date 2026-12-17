@@ -14,7 +14,7 @@ final class Proto {
     static final String[] POS = {"K", "D", "O", "F"};
     // 'T' paketinde yerler
     static final int T_SLOT = 4, T_SCREEN = 5, T_SIDE = 6, T_SA = 7, T_SB = 8, T_MIN = 9, T_BALL = 10, T_EVSEQ = 11, T_EV = 12,
-            T_COL = 13, T_OPP = 16, T_ABA = 19, T_ABB = 22, T_NUM = 25, T_LEN = 26;
+            T_COL = 13, T_OPP = 16, T_ABA = 19, T_ABB = 22, T_NUM = 25, T_PLAY = 26, T_LEN = 26;  // T_PLAY yeni yazılımda (paket 27 bayt)
 
     private Proto() {}
 }

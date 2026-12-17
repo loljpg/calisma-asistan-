@@ -1473,6 +1473,16 @@ static void fbAiCarrier(int i) {  // topa sahip yapay zekâ oyuncusu: şut, pas,
   // yoksa sürmeye devam (fbAiTarget yönü verir)
 }
 
+// Kaleci çıkışı: savunmadaki insan ORTA tuşunu basılı tutuyor (topsuzken ORTA = kaleci topa çıksın)
+static bool fbGkRush(int team) {
+  FbMatch& m = *FM;
+  for (int c = 0; c < 2; c++) {
+    int k = m.ctrl[c];
+    if (k >= 0 && m.pl[k].team == team && m.pl[k].slot != 0 && (m.in[c].held & FB_B_LOB)) return true;
+  }
+  return false;
+}
+
 // Her oyuncunun hedef yeri ve hızı
 static void fbAiTarget(int i, float& tx, float& ty, float& speed) {
   FbMatch& m = *FM;
@@ -1498,6 +1508,10 @@ static void fbAiTarget(int i, float& tx, float& ty, float& speed) {
     if (m.penShot) {  // penaltı: kaleci yalnız plonjonla (fbRestartShot) gider
       tx = p.x, ty = p.y;
       return;
+    }
+    if (!attacking && b.owner >= 0 && fbTeamOf(b.owner) != p.team && fbGkRush(p.team)) {  // topa çık
+      tx = b.x - atk * 0.4f, ty = b.y;
+      speed = fbTopSpeed(p);
     }
     if (b.shotT > 0 && b.vx * atk < -3) {
       float t = (own - b.x) / b.vx;
@@ -1734,6 +1748,7 @@ static void fbHumanPlayer(int c, int i) {
     }
   }
   if (in.pressed & (FB_B_SHOT | FB_B_SLIDE)) fbStartSlide(i);  // kayarak müdahale (ŞUT ya da KAY tuşu)
+  // ORTA basılı: kaleci topa çıkar (fbGkRush, fbAiTarget)
   if (in.pressed & FB_B_SWITCH) {
     int r = fbAutoSwitch(p.team);
     if (r >= 0 && r != i) {

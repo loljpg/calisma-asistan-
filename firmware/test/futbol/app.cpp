@@ -98,6 +98,20 @@ static void testMenuAndSettings(uint32_t& now) {
   FA = FbApp();
   fbAppInit();  // yeniden açılış: ayarlar geri gelir
   CHECK(FA.size == 2 && FA.zoom == FBZ_MID && FA.team[0] == t0);
+  // Ton: Koyu → Orta; renkler yeniden kurulur ve saklanır
+  CHECK(FA.tone == 0);
+  uint16_t txt0 = FBC_TEXT, grass0 = fbGrass[0][31];
+  fbAppTap(150, FBM_CHIP2_Y + 10, now);
+  CHECK(FA.screen == FA_MENU && FA.tone == 1 && FBC_TEXT != txt0 && fbGrass[0][31] != grass0);
+  fbAppTap(130, FBM_BTN_Y + 10, now);
+  FA = FbApp();
+  fbAppInit();
+  CHECK(FA.tone == 1 && fbGrass[0][31] != grass0);
+  // tondan önceki (bir bayt kısa) kayıt da okunur
+  store["set"].pop_back();
+  FA = FbApp();
+  fbAppInit();
+  CHECK(FA.size == 2 && FA.tone == 0 && fbGrass[0][31] == grass0);
   // bozuk kayıt yok sayılır
   store["set"][0] = 99;  // tanınmayan sürüm
   FA = FbApp();
@@ -439,12 +453,46 @@ static void testFreeKick(uint32_t& now) {
   CHECK(FM->phase == FBP_PLAY && FM->b.shotT > 0 && FM->shots[0] == 1);
 }
 
+// --- 7b) Kaleci çıkışı: topsuzken ORTA basılı → kaleci topa çıkar ---
+static float gkRushRun(bool hold) {
+  fbMatchInit(fbMatchMem, 0, 1, 5, 21, 11);
+  FM->in[0].team = 0;
+  FM->phase = FBP_PLAY;
+  float own = fbOwnGoalX(0), d = fbAtkDir(0);
+  int opp = FB_NP + 9, gk = 0;
+  FM->b.owner = (int8_t)opp, FM->b.x = own + d * 30, FM->b.y = FB_W / 2, FM->b.z = 0;  // rakip forvet topla, kaleye 30 m
+  FM->poss = 1;
+  float x0 = FM->pl[gk].x;
+  for (int f = 0; f < 90; f++) {
+    fbFeed(FM->in[0], 0, 0, hold ? FB_B_LOB : 0);
+    FM->b.owner = (int8_t)opp, FM->pl[opp].vx = FM->pl[opp].vy = 0;  // top rakipte kalsın
+    FM->pl[opp].x = own + d * 30, FM->pl[opp].y = FB_W / 2;
+    fbStep(), FM->evN = 0;
+  }
+  return fabsf(FM->pl[gk].x - x0);
+}
+static void testGkRush() {
+  float still = gkRushRun(false), rush = gkRushRun(true);
+  printf("kaleci çıkışı: tuşsuz %.1f m, ORTA basılı %.1f m\n", still, rush);
+  CHECK(rush > still + 3);
+}
+
 // --- 8) Kondisyon ---
 static void testStamina() {
   fbMatchInit(fbMatchMem, 0, 1, 5, 7, 11);
   FM->in[0].team = 0;
   FM->phase = FBP_PLAY;
-  for (int f = 0; f < 60 * 60; f++) fbFeed(FM->in[0], 1, 0, FB_B_RUN), fbStep(), FM->evN = 0;
+  fbFeed(FM->in[0], 1, 0, FB_B_RUN), fbStep();
+  int c0 = FM->ctrl[0];
+  for (int f = 0; f < 60 * 60; f++) {  // hep aynı oyuncu koşsun (kontrol başkasına geçmesin)
+    if (c0 >= 0 && FM->ctrl[0] != c0) {
+      if (FM->ctrl[0] >= 0) FM->pl[FM->ctrl[0]].human = -1;
+      FM->ctrl[0] = (int8_t)c0, FM->pl[c0].human = 0;
+    }
+    FM->phase = FBP_PLAY;  // oyun durmasın: rakip kaleci topu tutuyor
+    FM->b.owner = (int8_t)FB_NP, FM->pl[FB_NP].holdBall = 3;
+    fbFeed(FM->in[0], f % 1200 < 600 ? 1 : -1, 0, FB_B_RUN), fbStep(), FM->evN = 0;  // 10 sn'de bir dön
+  }
   int c = FM->ctrl[0];
   CHECK(c >= 0);
   float fRun = c >= 0 ? FM->pl[c].fatigue : 0, top = c >= 0 ? fbTopSpeed(FM->pl[c]) : 0;
@@ -691,6 +739,7 @@ int main(int argc, char** argv) {
   testOffside();
   testPenalty(now);
   testFreeKick(now);
+  testGkRush();
   testStamina();
   testNames();
   testSizes(now);

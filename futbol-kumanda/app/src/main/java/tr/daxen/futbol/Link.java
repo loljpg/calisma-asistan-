@@ -57,7 +57,7 @@ final class Link {
     volatile boolean connected;
     volatile long lastRx;
     volatile int slot = -1, screen = -1, side = 255, sa, sb, minute, num, fw;
-    volatile boolean ball;
+    volatile boolean ball, play;  // play: maçta top oyunda (savunma tuşları)
     volatile int col = 0xFF2A7A3A, opp = 0xFF888888;
     volatile String abA = "", abB = "";
     private int lastEvSeq = -1;
@@ -339,6 +339,7 @@ final class Link {
                 abA = new String(buf, Proto.T_ABA, 3).trim();
                 abB = new String(buf, Proto.T_ABB, 3).trim();
                 num = buf[Proto.T_NUM] & 0xFF;
+                play = n > Proto.T_PLAY ? buf[Proto.T_PLAY] != 0 : screen == Proto.S_MATCH;
                 int es = buf[Proto.T_EVSEQ] & 0xFF;
                 if (lastEvSeq >= 0 && es != lastEvSeq) ls.onVibe(buf[Proto.T_EV] & 0xFF);
                 lastEvSeq = es;
