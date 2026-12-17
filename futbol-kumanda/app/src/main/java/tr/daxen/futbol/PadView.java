@@ -31,7 +31,7 @@ final class PadView extends View {
 
     private final Link link;
     private final Host host;
-    boolean vibeOn = true;
+    boolean vibeOn = true, soundOn = true;
 
     /** Bir tuş yeri: iki anlamı (hücum / savunma). */
     private static final class Btn {
@@ -54,13 +54,13 @@ final class PadView extends View {
     }
 
     private final Btn bShot = new Btn(Proto.B_SHOT, "ŞUT", "basılı: güç", Proto.B_SLIDE, "KAY", "kayarak", Color.rgb(232, 70, 58));
-    private final Btn bPass = new Btn(Proto.B_PASS, "PAS", "yerden", Proto.B_PASS, "BASKI", "basılı tut", Color.rgb(64, 200, 104));
+    private final Btn bPass = new Btn(Proto.B_PASS, "PAS", "basılı: uzağa", Proto.B_PASS, "BASKI", "basılı tut", Color.rgb(64, 200, 104));
     private final Btn bThru = new Btn(Proto.B_THRU, "ARA PAS", "koşu yoluna", Proto.B_SWITCH, "DEĞİŞ", "oyuncu", Color.rgb(64, 140, 240));
     private final Btn bLob = new Btn(Proto.B_LOB, "ORTA", "havadan", Proto.B_LOB, "KALECİ", "basılı: çık", Color.rgb(244, 196, 48));
     private final Btn bRun = new Btn(Proto.B_RUN, "KOŞ", "depar", Proto.B_RUN, "KOŞ", "depar", Color.rgb(200, 206, 210));
     private final Btn[] btns = {bShot, bPass, bThru, bLob, bRun};
 
-    private final RectF pauseR = new RectF(), namesR = new RectF(), lcdR = new RectF(), vibeR = new RectF();
+    private final RectF pauseR = new RectF(), namesR = new RectF(), lcdR = new RectF(), vibeR = new RectF(), soundR = new RectF();
     private int pausePtr = -1, namesPtr = -1, joyPtr = -1;
     private float joyCx, joyCy, joyR, joyX, joyY, u, top;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -104,6 +104,7 @@ final class PadView extends View {
         pauseR.set(w - h * 0.04f - w * 0.13f, h * 0.025f, w - h * 0.04f, top - h * 0.025f);
         lcdR.set(w * 0.3f, h * 0.015f, w * 0.7f, top);
         vibeR.set(namesR.right + h * 0.04f, h * 0.025f, namesR.right + h * 0.04f + w * 0.1f, top - h * 0.025f);
+        soundR.set(pauseR.left - h * 0.04f - w * 0.1f, h * 0.025f, pauseR.left - h * 0.04f, top - h * 0.025f);
     }
 
     private static void place(Btn b, float x, float y, float r) {
@@ -156,6 +157,11 @@ final class PadView extends View {
         }
         if (in(vibeR, 0, x, y)) {
             vibeOn = !vibeOn;
+            return;
+        }
+        if (in(soundR, 0, x, y)) {
+            soundOn = !soundOn;
+            invalidate();
             return;
         }
         // tuşlar: en yakın tuş (dokunma alanı tuşun 1,3 katı)
@@ -264,6 +270,7 @@ final class PadView extends View {
         t.setTextSize(u * 0.36f);
         t.setColor(Color.argb(150, 255, 255, 255));
         c.drawText(vibeOn ? "titreşim açık" : "titreşim kapalı", vibeR.centerX(), vibeR.centerY() + u * 0.13f, t);
+        c.drawText(soundOn ? "ses açık" : "ses kapalı", soundR.centerX(), soundR.centerY() + u * 0.13f, t);
         drawLcd(c);
 
         boolean def = defending();

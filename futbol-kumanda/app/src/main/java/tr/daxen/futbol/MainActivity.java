@@ -20,6 +20,7 @@ public class MainActivity extends Activity implements Link.Listener, PadView.Hos
     private NamesView names;
     private boolean namesOpen;
     private Vibrator vib;
+    private final Stadium stadium = new Stadium();
 
     static int versionCode(Context c) {
         try {
@@ -58,12 +59,15 @@ public class MainActivity extends Activity implements Link.Listener, PadView.Hos
     protected void onResume() {
         super.onResume();
         link.start();
+        stadium.on = pad.soundOn;
+        stadium.start();
     }
 
     @Override
     protected void onPause() {
         pad.releaseAll();
         link.stop();
+        stadium.stop();
         super.onPause();
     }
 
@@ -87,7 +91,16 @@ public class MainActivity extends Activity implements Link.Listener, PadView.Hos
     }
 
     @Override
+    public void onSound(int kind, int param, int us) {
+        stadium.event(kind, param, us);
+    }
+
+    @Override
     public void onState() {
+        stadium.hype = link.hype / 255f;
+        stadium.attacking = link.atk;
+        stadium.active = link.connected && (link.screen == Proto.S_MATCH || link.screen == Proto.S_PAUSE);
+        stadium.on = pad.soundOn;
         pad.postInvalidate();
         if (namesOpen) runOnUiThread(() -> {
             if (namesOpen) names.tick();

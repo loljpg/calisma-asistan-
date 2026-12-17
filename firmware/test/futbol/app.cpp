@@ -477,6 +477,111 @@ static void testGkRush() {
   CHECK(rush > still + 3);
 }
 
+// --- 7c) Gol anı: ses paketleri, sevinç (atan köşeye), ağır çekim tekrarı, PAS ile geçme, santra ---
+static int goalMomentRun(uint32_t& now, bool skip) {
+  FA.screen = FA_MENU, FA.size = 2;
+  pkt({'F', 'B', FB_VER, 'H', 1, 0}, 100, 5000, now);  // telefon (yeniden) bağlı
+  fbStartMatch(77);
+  FA.screen = FA_MATCH, FA.lastMs = now;
+  FM->phase = FBP_PLAY;
+  for (int f = 0; f < 200; f++) input(0, 0, 0, 0, now), fbAppFrame(now += 16);  // kayıt dolsun (3 sn oyun)
+  FM->phase = FBP_PLAY;
+  int sh = 9;  // forvet topu kaleye vurur
+  float gx = fbOppGoalX(0), d = fbAtkDir(0);
+  FbPl& st = FM->pl[sh];
+  st.x = gx - d * 11, st.y = FB_W / 2 + 2;
+  FM->pl[FB_NP].x = gx - d * 0.5f, FM->pl[FB_NP].y = FB_W / 2 - 3.3f;  // kaleci uzak köşede
+  FM->b.owner = -1, FM->b.x = st.x + d * 0.6f, FM->b.y = st.y, FM->b.z = 0;
+  FM->b.vx = d * 24, FM->b.vy = 0.2f, FM->b.vz = 0.5f, FM->b.last = FM->b.kicker = (int8_t)sh, FM->b.shotT = 2;
+  fbHostSent.clear();
+  int phases = 0, rpFrames = 0;
+  bool sawGoalS = false, rpMoved = false;
+  float celebD0 = -1, celebD = -1;
+  for (int f = 0; f < 60 * 14 && FM->phase != FBP_KICKOFF; f++) {
+    input(0, 0, 0, skip && rpFrames == 30 ? FB_B_PASS : 0, now);
+    fbAppFrame(now += 16 + (f % 3 == 0));
+    if (FM->phase == FBP_GOAL && !fbRp.on && FM->celeb >= 0) {
+      float dd = fbLen(FM->pl[FM->celeb].x - FM->celebX, FM->pl[FM->celeb].y - FM->celebY);
+      if (celebD0 < 0) celebD0 = dd;
+      celebD = dd;
+    }
+    if (fbRp.on) {
+      rpFrames++;
+      if (rpFrames == 1) shot("tekrar", now);
+      if (fabsf(FM->pl[sh].x - fbRp.plBak[sh].x) > 3) rpMoved = true;
+    }
+    phases |= 1 << FM->phase;
+  }
+  for (auto& b : fbHostSent)
+    if (b.size() == 7 && b[3] == 'S' && b[4] == FBSN_GOAL && b[6] == 1) sawGoalS = true;
+  printf("gol anı (%s): tekrar %d kare, sevinç köşeye %.1f → %.1f m, ses paketi %d\n", skip ? "geçildi" : "tam", rpFrames,
+         celebD0, celebD, sawGoalS);
+  CHECK(sawGoalS);
+  CHECK(FM->score[0] == 1);
+  CHECK(phases & (1 << FBP_GOAL));
+  CHECK(FM->phase == FBP_KICKOFF && !fbRp.on);
+  CHECK(rpMoved);  // tekrarda oyuncular golden önceki yerlerinde
+  CHECK(celebD0 > 0 && celebD < celebD0 - 3);
+  return rpFrames;
+}
+static void testGoalMoment(uint32_t& now) {
+  int full = goalMomentRun(now, false), skipped = goalMomentRun(now, true);
+  CHECK(full > 60 * 4 && full < 60 * 6);  // ~1,8 sn gerçek hız + ~3 sn ağır çekim
+  CHECK(skipped >= 30 && skipped < 40);
+  // heyecan baytı: top kale önünde dolu
+  FM->phase = FBP_PLAY, FM->b.x = fbOppGoalX(0) - fbAtkDir(0) * 8, FM->b.y = FB_W / 2, FM->b.shotT = 0;
+  fbSendState(now += 200, true);
+  int hype = -1;
+  for (auto& b : fbHostSent)
+    if (b.size() == FBT_LEN && b[3] == 'T') hype = b[FBT_HYPE];
+  CHECK(hype > 200);
+  FM->b.x = FB_L / 2;
+  fbSendState(now += 200, true);
+  for (auto& b : fbHostSent)
+    if (b.size() == FBT_LEN && b[3] == 'T') hype = b[FBT_HYPE];
+  CHECK(hype < 80);
+}
+
+// --- 7d) Pas gücü: kısa dokunuş yakındakine yumuşak, basılı tutmak uzaktakine sert; alıcı topu karşılar ---
+static int passPowRun(int holdFrames, float& speed, int& frames) {
+  fbMatchInit(fbMatchMem, 0, 1, 5, 31, 11);
+  FM->in[0].team = 0;
+  FM->phase = FBP_PLAY;
+  float d = fbAtkDir(0), x0 = FB_L / 2 - d * 20, y0 = 14;
+  for (int k = 1; k < 2 * FB_NP; k++) {  // herkes uzakta (karşı kanatta)
+    FM->pl[k].x = FB_L / 2 + (k % 7) * 3, FM->pl[k].y = FB_W - 3 - (k % 3);
+  }
+  int me = 6, nearT = 7, farT = 10;
+  FM->pl[me].x = x0, FM->pl[me].y = y0, FM->pl[me].dir = d > 0 ? 0 : 3.14159f;
+  FM->pl[nearT].x = x0 + d * 9, FM->pl[nearT].y = y0 + 1;
+  FM->pl[farT].x = x0 + d * 32, FM->pl[farT].y = y0 - 1;
+  FM->b.owner = (int8_t)me, FM->b.x = x0 + d * 0.5f, FM->b.y = y0, FM->b.z = 0, FM->b.vx = FM->b.vy = 0;
+  FM->pl[me].human = 0, FM->ctrl[0] = (int8_t)me;
+  FM->poss = 0;
+  speed = 0;
+  for (int f = 0; f < holdFrames; f++) fbFeed(FM->in[0], d, 0, FB_B_PASS), fbStep(), FM->evN = 0;
+  bool shot;
+  float shown = fbHeldPow(0, shot);
+  fbFeed(FM->in[0], d, 0, 0), fbStep(), FM->evN = 0;  // bırak: pas
+  speed = fbLen(FM->b.vx, FM->b.vy);
+  CHECK(shown >= 0 && !shot);
+  for (frames = 0; frames < 60 * 5; frames++) {
+    fbFeed(FM->in[0], 0, 0, 0), fbStep(), FM->evN = 0;  // kol boşta: alıcı topu karşılar
+    if (FM->b.owner >= 0) return FM->b.owner == nearT ? 1 : FM->b.owner == farT ? 2 : 0;
+  }
+  return -1;
+}
+static void testPassPower() {
+  float vs, vl;
+  int fs, fl;
+  int rs = passPowRun(4, vs, fs), rl = passPowRun(45, vl, fl);
+  printf("pas gücü: kısa dokunuş → %s %.1f m/sn (%d kare), basılı → %s %.1f m/sn (%d kare)\n", rs == 1 ? "yakın" : "?", vs, fs,
+         rl == 2 ? "uzak" : "?", vl, fl);
+  CHECK(rs == 1 && rl == 2);
+  CHECK(vl > vs + 4);
+  CHECK(fl < 60 * 3);  // uzak pas da kısa sürede alınır (alıcı karşılar)
+}
+
 // --- 8) Kondisyon ---
 static void testStamina() {
   fbMatchInit(fbMatchMem, 0, 1, 5, 7, 11);
@@ -682,7 +787,11 @@ int main(int argc, char** argv) {
   CHECK(kicks > 0);
   CHECK(FM->clock > 60);
   // durum paketi doğru uzunlukta
-  CHECK(fbHostSent.back().size() == FBT_LEN && fbHostSent.back()[3] == 'T');
+  {
+    size_t k = fbHostSent.size();
+    while (k > 0 && fbHostSent[k - 1][3] == 'S') k--;  // arada ses olayları
+    CHECK(k > 0 && fbHostSent[k - 1].size() == FBT_LEN && fbHostSent[k - 1][3] == 'T');
+  }
   // dokununca duraklar, dakika ilerlemez
   if (FA.screen == FA_MATCH) {
     fbAppTap(160, 120, now);
@@ -742,6 +851,8 @@ int main(int argc, char** argv) {
   testGkRush();
   testStamina();
   testNames();
+  testGoalMoment(now);
+  testPassPower();
   testSizes(now);
   printf("%d denetim, %d hata\n", checks, fails);
   return fails ? 1 : 0;

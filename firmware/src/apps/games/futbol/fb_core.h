@@ -145,7 +145,7 @@ struct FbEvent {  // ekrana ve telefona giden olaylar (gol, faul, titreşim)
 };
 enum : uint8_t {
   FBE_GOAL = 1, FBE_POST, FBE_SAVE, FBE_FOUL, FBE_OUT, FBE_HALF, FBE_END, FBE_KICK, FBE_TACKLE, FBE_WHISTLE,
-  FBE_YELLOW, FBE_RED, FBE_OFFSIDE, FBE_PENALTY, FBE_SUB, FBE_BLOCK
+  FBE_YELLOW, FBE_RED, FBE_OFFSIDE, FBE_PENALTY, FBE_SUB, FBE_BLOCK, FBE_MISS
 };
 
 struct FbMatch {
@@ -161,6 +161,8 @@ struct FbMatch {
   float timeScale;         // maç saati / gerçek saniye (ör. 5 dk'lık maç: 18)
   int8_t restartTeam;      // duran topu kullanan takım
   int8_t taker;            // duran topu kullanacak oyuncu
+  int8_t celeb;            // gol sevinci yapan (golü atan; kendi kalesine golde −1)
+  float celebX, celebY;    // sevinç köşesi
   float rx, ry;            // duran top yeri
   int8_t kickoffTeam;      // ilk yarıyı başlatan
   uint8_t difficulty;      // 0 kolay 1 normal 2 zor (yapay zekâ karar hızı ve isabeti)
@@ -390,6 +392,7 @@ static void fbMatchInit(FbMatch& m, int teamA, int teamB, float matchMinutes, ui
     m.formation[t] = m.lu[t].form;
   }
   m.offTeam = -1;
+  m.celeb = -1;
   m.timeScale = 90.0f * 60.0f / (matchMinutes * 60.0f);
   m.half = 1;
   m.difficulty = 1;
@@ -654,7 +657,8 @@ static float fbLaneSafety(float ax, float ay, float bx, float by, int team) {
   return best;
 }
 
-static int fbPickReceiver(int i, float dirx, float diry, bool through) {
+// prefD > 0: istenen pas uzaklığı (insan: tuşu basılı tutma süresi); yoksa yakın olan yeğlenir
+static int fbPickReceiver(int i, float dirx, float diry, bool through, float prefD = -1) {
   const FbPl& p = FM->pl[i];
   float dl = fbLen(dirx, diry);
   bool hasDir = dl > 0.3f;
@@ -676,7 +680,7 @@ static int fbPickReceiver(int i, float dirx, float diry, bool through) {
       s += c * 40;
     } else
       s += dx * atk * 0.6f;
-    s -= d * 0.35f;
+    s -= prefD > 0 ? fabsf(d - prefD) * 0.6f : d * 0.35f;
     float safe = fbLaneSafety(p.x, p.y, q.x, q.y, p.team);
     s += fminf(safe, 5) * 5;
     if (safe < 1.2f) s -= 25;
@@ -690,7 +694,8 @@ static int fbPickReceiver(int i, float dirx, float diry, bool through) {
 }
 
 // Pas türleri (insan ve yapay zekâ aynı yoldan)
-static void fbDoPass(int i, int recv, int kind) {  // kind: 0 yerden, 1 ara pas, 2 havadan
+// pw ≥ 0 (insan): pasın sertliği 0 … 1 (tuşu basılı tutma); yapay zekâ −1 (uzaklığa göre)
+static void fbDoPass(int i, int recv, int kind, float pw = -1) {  // kind: 0 yerden, 1 ara pas, 2 havadan
   FbPl& r = FM->pl[recv];
   FbPl& p = FM->pl[i];
   float dx = r.x - p.x, dy = r.y - p.y, d = fbLen(dx, dy);
@@ -698,21 +703,23 @@ static void fbDoPass(int i, int recv, int kind) {  // kind: 0 yerden, 1 ara pas,
   FM->passes[p.team]++;
   FM->passFrom = (int8_t)i;
   if (kind == 1) {  // ara pas: alıcının önündeki boşluğa (kaleye doğru)
-    float lead = 6 + d * 0.15f;
+    float lead = pw < 0 ? 6 + d * 0.15f : (4 + d * 0.12f + 7 * pw) * fmaxf(0.6f, FB_SC);
     float tx = fbClamp(r.x + atk * lead, 2, FB_L - 2), ty = fbClamp(r.y + r.vy * 0.5f, 2, FB_W - 2);
-    fbKickGround(i, tx, ty, 6.5f, 1.1f);
+    fbKickGround(i, tx, ty, pw < 0 ? 6.5f : 5.0f + 3.5f * pw, 1.1f);
     r.tx = tx, r.ty = ty;
     FM->aiT[recv] = 0.9f + d / 20;  // koşu sürsün
   } else if (kind == 2) {
     float t = d / 16 + 0.15f;
     float tx = r.x + r.vx * (0.9f + t), ty = r.y + r.vy * (0.9f + t);
-    fbKickAir(i, tx, ty, fbClamp(0.7f + d / 30, 0.8f, 2.2f), 1.0f);
+    float fl = fbClamp(0.7f + d / 30, 0.8f, 2.2f);
+    if (pw >= 0) fl *= 1.15f - 0.35f * pw;  // sert: daha düz ve çabuk
+    fbKickAir(i, tx, ty, fbClamp(fl, 0.6f, 2.2f), 1.0f);
     r.tx = tx, r.ty = ty;
     FM->aiT[recv] = 1.0f;
   } else {
     float t = d / 14;  // alıcının hızına göre önüne
     float tx = r.x + r.vx * t * 0.8f, ty = r.y + r.vy * t * 0.8f;
-    fbKickGround(i, tx, ty, d < 10 ? 6.0f : 8.5f, 1.0f);
+    fbKickGround(i, tx, ty, pw < 0 ? (d < 10 ? 6.0f : 8.5f) : 4.5f + 6.0f * pw + d * 0.04f, 1.0f);
     r.tx = tx, r.ty = ty;
     FM->aiT[recv] = 0.5f;
   }
@@ -815,8 +822,9 @@ static void fbTryControl(int i) {
     p.kickCd = 0.25f;
     return;
   }
-  // iyi dokunuş: top ayağın önüne, hızını kaybeder
-  b.vx = p.vx + rvx * 0.15f, b.vy = p.vy + rvy * 0.15f, b.vz = 0;
+  // iyi dokunuş: top hızını kaybeder ve koşu yönüne bir adım önüne açılır (oyuncu durmadan devam eder)
+  float ps = fbLen(p.vx, p.vy), push = fminf(1.8f, ps * 0.28f) * (0.6f + 0.4f * skill);
+  b.vx = p.vx + rvx * 0.12f + cosf(p.dir) * push, b.vy = p.vy + rvy * 0.12f + sinf(p.dir) * push, b.vz = 0;
 }
 
 // Top sürme: top ayağa yakınsa bakış yönüne küçük vuruşlarla ilerletilir
@@ -1225,7 +1233,9 @@ static void fbBallOut(int kind, int goalSide) {
     fbSetRestart(FBP_THROW, 1 - lastTeam, fbClamp(b.x, 1, FB_L - 1), b.y < FB_W / 2 ? 0 : FB_W);
     return;
   }
-  // kale çizgisi: son dokunan savunan takımsa korner, değilse aut
+  // kale çizgisi: kıl payı dışarı giden şut tribünü "ooo" dedirtir
+  if (b.shotT > 0 && fabsf(b.y - FB_W / 2) < FB_GOAL_W / 2 + 2.5f * fmaxf(0.5f, FB_SC)) fbEvent(FBE_MISS, lastTeam, b.last >= 0 ? b.last : 0);
+  // son dokunan savunan takımsa korner, değilse aut
   int defTeam = -1;
   for (int t = 0; t < 2; t++)
     if (fbOwnGoalX(t) == (goalSide ? FB_L : 0)) defTeam = t;
@@ -1535,6 +1545,28 @@ static void fbAiTarget(int i, float& tx, float& ty, float& speed) {
       if ((want - tx) * atk > 0) tx = want;
       speed = fbTopSpeed(p) * 0.85f;
     }
+    // top takım arkadaşında: en yakın iki arkadaş seçenek olur. Biri kısa pas için açıya (yana, biraz
+    // geriye) gelir, öteki savunmanın arkasındaki boşluğa koşar (takım cansız durmasın)
+    if (b.owner >= 0 && fbTeamOf(b.owner) == p.team && b.owner != i && p.pos != FP_FW) {
+      const FbPl& o = m.pl[b.owner];
+      float myD = fbLen(p.x - o.x, p.y - o.y), sc = fmaxf(0.6f, FB_SC);
+      int rank = 0;
+      for (int k = 1; k < FB_NP; k++) {
+        int j = p.team * FB_NP + k;
+        if (j == i || j == b.owner || !m.pl[j].on) continue;
+        if (fbLen(m.pl[j].x - o.x, m.pl[j].y - o.y) < myD) rank++;
+      }
+      bool build = (o.x - fbOwnGoalX(p.team)) * atk < FB_L * 0.62f;  // kurulum (son üçte birde değil)
+      if (rank == 0 && build && p.pos == FP_MF && myD < 25 * sc) {
+        float side = p.y > o.y ? 1.0f : -1.0f;
+        if (fabsf(o.y + side * 9 * sc - FB_W / 2) > FB_W / 2 - 2) side = -side;
+        tx = o.x - atk * 2 * sc, ty = o.y + side * 9 * sc;
+        speed = fbJogSpeed(p) * 1.1f;
+      } else if (rank == 1 && p.pos == FP_MF && myD < 30 * sc && (p.x - o.x) * atk > -8 * sc) {
+        tx = o.x + atk * 11 * sc, ty = p.y + (FB_W / 2 - p.y) * 0.15f;
+        speed = fbTopSpeed(p) * 0.8f;
+      }
+    }
     // ofsayta düşmesin: çizginin gerisinde bekle (koşu pas çıkınca)
     float off = fbOffsideLine(p.team) - atk * 0.3f;
     if ((tx - off) * atk > 0 && (tx - FB_L / 2) * atk > 0) tx = off;
@@ -1671,6 +1703,25 @@ static int fbAutoSwitch(int team) {  // topa en yakın (zamanca) oyuncu
   return bi;
 }
 
+// İnsan pası: tuşu basılı tutma süresi → güç (0,7 sn'de dolu) ve istenen uzaklık
+static const float FB_PASS_HOLD = 0.7f, FB_SHOT_HOLD = 0.9f;
+static inline float fbPassPow(float holdT) { return fbClamp(holdT / FB_PASS_HOLD, 0, 1); }
+static inline float fbPassDist(float pw) { return (7 + 33 * pw) * fmaxf(0.5f, FB_SC); }
+// Güç göstergesi (çizim): kontrolcünün basılı vuruş tuşu ve doluluk; yoksa −1
+static float fbHeldPow(int c, bool& shot) {
+  const FbMatch& m = *FM;
+  int i = m.ctrl[c];
+  shot = false;
+  if (i < 0 || m.b.owner != i || m.phase != FBP_PLAY) return -1;
+  const FbInput& in = m.in[c];
+  if (in.held & FB_B_SHOT) return shot = true, fbClamp(in.holdT[1] / FB_SHOT_HOLD, 0, 1);
+  static const uint8_t BIT[3] = {FB_B_PASS, FB_B_THRU, FB_B_LOB};
+  static const int K[3] = {0, 2, 3};
+  for (int k = 0; k < 3; k++)
+    if (in.held & BIT[k]) return fbPassPow(in.holdT[K[k]]);
+  return -1;
+}
+
 static void fbHumanPlayer(int c, int i) {
   FbMatch& m = *FM;
   FbInput& in = m.in[c];
@@ -1694,31 +1745,39 @@ static void fbHumanPlayer(int c, int i) {
     }
     return;
   }
-  fbMove(p, jl > 0.2f ? jx / jl * sp : 0, jl > 0.2f ? jy / jl * sp : 0);
+  // pas geliyor ve kol boşta: alıcı topa doğru (karşılamaya) gider
+  float ix, iy;
+  bool meet = jl < 0.3f && b.owner < 0 && m.passFrom >= 0 && m.passFrom != i && fbTeamOf(m.passFrom) == p.team &&
+              b.z < 1.6f && fbTimeToBall(p, ix, iy) < 3.0f;
+  if (meet) fbSeek(p, ix, iy, fbJogSpeed(p) * 1.15f);
+  else fbMove(p, jl > 0.2f ? jx / jl * sp : 0, jl > 0.2f ? jy / jl * sp : 0);
   if (b.owner == i) {
     fbDribble(i);
     // vuruşlar tuş bırakılınca (basılı kaldığı süre güç)
     float dx = jl > 0.2f ? jx : cosf(p.dir), dy = jl > 0.2f ? jy : sinf(p.dir);
     if (in.released & FB_B_SHOT) {
-      float pw = fbClamp(in.holdT[1] / 0.9f, 0.1f, 1.0f);
+      float pw = fbClamp(in.holdT[1] / FB_SHOT_HOLD, 0.1f, 1.0f);
       float aim = fbClamp(jy * 1.2f, -1, 1);
       if (jl < 0.2f) aim = (p.y < FB_W / 2 ? 0.5f : -0.5f);
       fbShoot(i, pw, aim, 0);
     } else if (in.released & FB_B_PASS) {
-      int r = fbPickReceiver(i, dx, dy, false);
-      if (r >= 0) fbDoPass(i, r, 0);
-      else fbKickGround(i, p.x + dx * 15 * fmaxf(0.5f, FB_SC), p.y + dy * 15 * fmaxf(0.5f, FB_SC), 3, 1);
+      float pw = fbPassPow(in.holdT[0]), sc = fmaxf(0.5f, FB_SC);
+      int r = fbPickReceiver(i, dx, dy, false, fbPassDist(pw));
+      if (r >= 0) fbDoPass(i, r, 0, pw);
+      else fbKickGround(i, p.x + dx * (8 + 25 * pw) * sc, p.y + dy * (8 + 25 * pw) * sc, 3, 1);
     } else if (in.released & FB_B_THRU) {
-      int r = fbPickReceiver(i, dx, dy, true);
-      if (r >= 0) fbDoPass(i, r, 1);
+      float pw = fbPassPow(in.holdT[2]);
+      int r = fbPickReceiver(i, dx, dy, true, fbPassDist(pw) + 6 * fmaxf(0.5f, FB_SC));
+      if (r >= 0) fbDoPass(i, r, 1, pw);
     } else if (in.released & FB_B_LOB) {
-      int r = fbPickReceiver(i, dx, dy, false);
+      float pw = fbPassPow(in.holdT[3]);
+      int r = fbPickReceiver(i, dx, dy, false, fbPassDist(pw) * 1.3f);
       float gx = fbOppGoalX(p.team);
       float sc = fmaxf(0.5f, FB_SC);
       bool cross = fabsf(p.y - FB_W / 2) > FB_W * 0.2f && fabsf(gx - p.x) < 30 * sc;
       if (cross) fbKickAir(i, gx - fbAtkDir(p.team) * 8 * sc, FB_W / 2 + fbRandS() * 3 * sc, 1.25f * sqrtf(sc), 1.0f);
-      else if (r >= 0) fbDoPass(i, r, 2);
-      else fbKickAir(i, p.x + dx * 30 * sc, p.y + dy * 30 * sc, 1.6f * sqrtf(sc), 1.0f);
+      else if (r >= 0) fbDoPass(i, r, 2, pw);
+      else fbKickAir(i, p.x + dx * (18 + 25 * pw) * sc, p.y + dy * (18 + 25 * pw) * sc, 1.6f * sqrtf(sc), 1.0f);
     }
     // pasın alıcısına geç (PES gibi)
     if (b.owner != i && b.kicker == i) {
@@ -1777,6 +1836,39 @@ static void fbFatigue(FbPl& p) {
   p.fatigue = fbClamp(p.fatigue + rate * gm, 0, 1);
 }
 
+// Gol sevinci: atan köşeye koşar (kollar açık, kamera onu izler), takım arkadaşları ona koşup etrafını sarar,
+// kaleci yerinde kalır; yiyen takım yavaşça durur, başlar öne
+static const float FB_GOAL_T = 4.0f;  // gol sevinci süresi (sonra santra)
+static void fbCelebrate() {
+  FbMatch& m = *FM;
+  int sc = m.celeb;
+  int st = sc >= 0 ? fbTeamOf(sc) : -1;
+  for (int i = 0; i < 2 * FB_NP; i++) {
+    FbPl& p = m.pl[i];
+    if (!p.on) continue;
+    if (i == sc) {
+      fbSeek(p, m.celebX, m.celebY, fbTopSpeed(p) * 0.9f);
+    } else if (p.team == st && p.slot != 0 && fbLen(p.x - m.pl[sc].x, p.y - m.pl[sc].y) < 45 * fmaxf(0.5f, FB_SC)) {
+      // sarılma halkası: her biri atanın çevresinde kendi açısında, biraz gecikmeyle
+      if (m.phaseT < 0.25f + 0.05f * p.slot) {
+        fbMove(p, 0, 0);
+        continue;
+      }
+      const FbPl& c = m.pl[sc];
+      float a = p.slot * 1.9f, r = 1.1f + 0.25f * (p.slot % 3);
+      float tx = c.x + cosf(a) * r, ty = c.y + sinf(a) * r;
+      fbSeek(p, fbClamp(tx, -1, FB_L + 1), fbClamp(ty, -1, FB_W + 1), fbTopSpeed(p) * 0.85f);
+    } else if (st >= 0 && p.team != st && p.slot != 0 && m.phaseT > 0.6f) {
+      // yiyenler: kendi yarılarına doğru ağır adım
+      float hx = FB_L / 2 - fbAtkDir(p.team) * 6 * fmaxf(0.5f, FB_SC);
+      float dx = hx - p.x;
+      if (fabsf(dx) > 3) fbMove(p, (dx > 0 ? 1 : -1) * 1.3f, 0);
+      else fbMove(p, 0, 0);
+    } else
+      fbMove(p, 0, 0);
+  }
+}
+
 static void fbStepInner() {
   FbMatch& m = *FM;
   m.ticks++;
@@ -1828,12 +1920,12 @@ static void fbStepInner() {
   for (int t = 0; t < 2; t++)  // kontrolcüsü olmayan takımın değişiklikleri
     if (m.in[0].team != t && m.in[1].team != t && m.phase != FBP_PLAY && m.phase != FBP_GOAL) fbAiSubs(t);
   if (m.phase == FBP_GOAL) {  // gol sevinci, sonra santra
-    for (int i = 0; i < 2 * FB_NP; i++) fbMove(m.pl[i], 0, 0);
+    fbCelebrate();
     int g;
     fbBallStep(b, g);
     if (b.x < -1.8f) b.x = -1.8f, b.vx = 0;
     if (b.x > FB_L + 1.8f) b.x = FB_L + 1.8f, b.vx = 0;
-    if (m.phaseT > 3.0f) fbKickoffSetup(m.restartTeam);
+    if (m.phaseT > FB_GOAL_T) fbKickoffSetup(m.restartTeam);
     return;
   }
   // saat
@@ -1974,6 +2066,12 @@ static void fbStepInner() {
         m.onTarget[scorer]++;
       }
       fbEvent(FBE_GOAL, scorer, b.last >= 0 ? b.last : 0);
+      m.celeb = (int8_t)(b.last >= 0 && m.pl[b.last].team == scorer ? b.last : -1);
+      if (m.celeb >= 0) {  // atan, kaleye yakın köşe bayrağına koşar
+        const FbPl& c = m.pl[m.celeb];
+        m.celebX = fbOppGoalX(scorer) - fbAtkDir(scorer) * 2.5f * fmaxf(0.5f, FB_SC);
+        m.celebY = c.y < FB_W / 2 ? 1.5f : FB_W - 1.5f;
+      }
       m.phase = FBP_GOAL, m.phaseT = 0;
       m.restartTeam = (int8_t)(1 - scorer);
       b.owner = -1;

@@ -198,6 +198,21 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
     Doğal / Canlı / Koyu (varsayılan Doğal).
   - Kartta doğrulanacak: renkler doğru mu (kırmızı forma kırmızı, saha yeşil, arayüz koyu). Panel partisi
     farklıysa "Renkleri ters çevir" yine elle düzeltir.
+- **PFE 13 3. tur: hissiyat (17.12.2026, dev'de).** Kullanıcı: "boş, soğuk, yapay hissettiriyor; benzer projeleri
+  incele, oynanışı ve fiziği maksimuma zorla". Türün bilinen ilkeleri uygulandı (geniş web taraması yapılmadı):
+  - Ses: kartta hoparlör yok sayılır; telefon stadyum sesini kendisi üretir (`Stadium.java`, AudioTrack 22 kHz):
+    heyecana göre tribün uğultusu, vuruş, düdük, direk, file, "ooo", yuhalama, gol coşkusu. Kart 'S' ses
+    olaylarını anında, T paketinde FBT_HYPE ve FBT_ATK baytlarını yollar (FBT_LEN 29; telefon 26'dan uzununu kabul eder).
+  - Gol anı: sevinç (atan köşeye, arkadaşlar sarılır), kamera atanı izler, ekran sarsıntısı (gol, direk),
+    tribün kıpırtısı ve flaşlar, ağır çekim tekrar (fb_app.h fbRp, ~12 KB statik; PAS/ŞUT geçer), "(k.k.)",
+    "Kıl payı!". Santra 3 → 4 sn sonra (FB_GOAL_T).
+  - Oynanış: pas tuşu basılı tutma = güç ve uzaklık (fbPassPow/fbPassDist, alıcı seçiminde |d − istenen|),
+    güç çubuğu okun üstünde; alıcı kol boşken topu karşılar; iyi ilk dokunuş koşu yönüne açılır; yapay zekâda
+    en yakın orta saha kısa pas açısına gelir (kurulumda), ikinci orta saha derine koşar.
+  - Sim (18 maç, 5 dk): 11'e 11 gol 1.56 → ~1.8, 7'ye 7 7.4 → 7.4, 5'e 5 7.3 → 6.8; NaN/takılma 0. Koşuların
+    ilk hali 7'ye 7'de 12,6 gole çıkarmıştı; kısa seçenek yalnız orta sahaya, derin koşu 11 m'ye indirildi.
+  - Kartta doğrulanacak: ses gecikmesi ve yüksekliği, tekrarın akıcılığı, flaşların fazla olup olmadığı,
+    güç çubuğunun okunurluğu; RAM (tekrar 12 KB) CI derleme çıktısında.
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).

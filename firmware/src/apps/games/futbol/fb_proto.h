@@ -15,7 +15,11 @@
 //   'T' durum      : FBT_* konumları: u8 yuva, u8 ekran (FBS_*), u8 taraf (0 ev, 1 deplasman, 255 yok),
 //                    u8 skor ev, u8 skor dep, u8 dakika, u8 top bizde, u8 olay sırası, u8 olay (FBV_*),
 //                    3 × u8 kendi forma rengi, 3 × u8 rakip, 3 harf ev, 3 harf dep, u8 kontrol edilen no,
-//                    u8 oyun akıyor (1: maçta top oyunda; telefon savunma tuşlarını buna ve "top bizde"ye göre gösterir)
+//                    u8 oyun akıyor (1: maçta top oyunda; telefon savunma tuşlarını buna ve "top bizde"ye göre gösterir),
+//                    u8 heyecan (0 … 255: top kaleye ne kadar yakın / şut havada; telefon tribün sesini buna göre açar),
+//                    u8 hücum (1: top bizim takımda ya da rakip yarı alanda)
+//   'S' ses olayı  : u8 tür (FBSN_*), u8 değer (vuruş gücü 0 … 255), u8 biz mi (1 biz, 0 rakip, 255 tarafsız).
+//                    Olduğu anda (10 Hz beklemeden) gider; telefon stadyum sesini kendisi üretir.
 //   'L' takımlar   : u8 sayı, her takım: u8 uzunluk, ad, 3 × u8 forma rengi
 //   'G' kadro      : u8 takım, u8 sonuç (0 reddedildi, 1 kaydedildi, 2 liste), u8 uzunluk, takım adı, u8 sayı,
 //                    her oyuncu: u8 sıra, u8 numara, u8 mevki (0 K 1 D 2 O 3 F), u8 değişti mi, u8 uzunluk, ad
@@ -29,4 +33,7 @@ enum : uint8_t { FBS_MENU, FBS_MATCH, FBS_PAUSE, FBS_HALF, FBS_END, FBS_SQUAD };
 enum : uint8_t { FBV_NONE, FBV_KICK, FBV_TACKLE, FBV_POST, FBV_GOAL_US, FBV_GOAL_THEM, FBV_WHISTLE, FBV_SAVE };
 enum : uint8_t { FBT_SLOT = 4, FBT_SCREEN = 5, FBT_SIDE = 6, FBT_SA = 7, FBT_SB = 8, FBT_MIN = 9, FBT_BALL = 10,
                  FBT_EVSEQ = 11, FBT_EV = 12, FBT_COL = 13, FBT_OPP = 16, FBT_ABA = 19, FBT_ABB = 22, FBT_NUM = 25,
-                 FBT_PLAY = 26, FBT_LEN = 27 };
+                 FBT_PLAY = 26, FBT_HYPE = 27, FBT_ATK = 28, FBT_LEN = 29 };
+// ses olayları ('S')
+enum : uint8_t { FBSN_KICK = 1, FBSN_POST, FBSN_SAVE, FBSN_GOAL, FBSN_WHISTLE, FBSN_WHISTLE_LONG, FBSN_TACKLE,
+                 FBSN_MISS, FBSN_CARD, FBSN_NET, FBSN_BLOCK };

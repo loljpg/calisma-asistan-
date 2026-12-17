@@ -14,7 +14,11 @@ final class Proto {
     static final String[] POS = {"K", "D", "O", "F"};
     // 'T' paketinde yerler
     static final int T_SLOT = 4, T_SCREEN = 5, T_SIDE = 6, T_SA = 7, T_SB = 8, T_MIN = 9, T_BALL = 10, T_EVSEQ = 11, T_EV = 12,
-            T_COL = 13, T_OPP = 16, T_ABA = 19, T_ABB = 22, T_NUM = 25, T_PLAY = 26, T_LEN = 26;  // T_PLAY yeni yazılımda (paket 27 bayt)
+            T_COL = 13, T_OPP = 16, T_ABA = 19, T_ABB = 22, T_NUM = 25, T_PLAY = 26, T_HYPE = 27, T_ATK = 28,
+            T_LEN = 26;  // en kısa kabul edilen (eski yazılım); T_PLAY, T_HYPE, T_ATK yenilerde
+    // ses olayları ('S' paketi: tür, değer, biz mi)
+    static final int SN_KICK = 1, SN_POST = 2, SN_SAVE = 3, SN_GOAL = 4, SN_WHISTLE = 5, SN_WHISTLE_LONG = 6, SN_TACKLE = 7,
+            SN_MISS = 8, SN_CARD = 9, SN_NET = 10, SN_BLOCK = 11;
 
     private Proto() {}
 }

@@ -57,6 +57,30 @@ struct FbApp {
 };
 static FbApp FA;
 static FbMatch fbMatchMem;
+
+// --- gol tekrarı: son 3,2 sn 20 Hz'de kaydedilir (~12 KB), golden sonra ağır çekim oynatılır ---
+struct FbSnapP {
+  int16_t x, y;      // metre × 256
+  uint8_t dir, anim;  // açı (256 = tam tur), adım evresi
+  uint8_t fl;         // 1 kayıyor, 2 yerde, 4 koşuyor
+};
+struct FbSnap {
+  FbSnapP p[2 * FB_NP];
+  int16_t bx, by, bz;
+};
+static const int FB_RP_N = 64, FB_RP_EVERY = 3;  // 60 Hz adımın her 3.sü
+static const float FB_RP_SLOW = 0.45f, FB_RP_AT = 2.6f;  // ağır çekim hızı; golden kaç sn sonra başlar
+static const int FB_RP_SLOWN = 28;  // son kaç kare ağır (golden ~0,7 sn önce başlar); öncesi gerçek hızda
+struct FbReplay {
+  FbSnap fr[FB_RP_N];
+  int head = 0, n = 0, sub = 0;  // halka: sonraki yazılacak, kayıtlı sayı, alt sayaç
+  bool on = false, done = false;
+  float t = 0;                   // oynatılan kare (kesirli)
+  FbPl plBak[2 * FB_NP];
+  FbBall bBak;
+  uint8_t held[2] = {0, 0};
+};
+static FbReplay fbRp;
 static inline int fbNOn() { return fbSizeOf(FA.size); }
 
 // --- yardımcılar ---
@@ -131,6 +155,7 @@ static void fbStartMatch(uint32_t seed) {
   fbMatchInit(fbMatchMem, FA.team[0], FA.team[1], FB_MINUTES[FA.minIdx], seed, n, &fbLineupFor(FA.team[0], n),
               &fbLineupFor(FA.team[1], n));
   FM->difficulty = FA.diff;
+  fbRp.on = false, fbRp.n = 0, fbRp.head = 0, fbRp.sub = 0, fbRp.done = false;
   fbCamSetup(FA.zoom);
   fbPalInit();
   fbAssignPads();
@@ -158,6 +183,17 @@ static void fbPadEvent(int team, uint8_t usKind, uint8_t themKind) {
     FA.ev[c] = k, FA.evSeq[c]++;
   }
 }
+// Ses olayı: hemen (10 Hz durumu beklemeden) her telefona; "biz mi" telefonun takımına göre
+static void fbSoundEv(uint8_t kind, int team, uint8_t param = 0) {
+  for (int c = 0; c < 2; c++) {
+    FbPad& p = fbPads[c];
+    if (!p.port) continue;
+    int t = FM->in[c].team;
+    uint8_t us = team < 0 || t < 0 ? 255 : (t == team ? 1 : 0);
+    uint8_t o[7] = {'F', 'B', FB_VER, 'S', kind, param, us};
+    fbSendTo(p, o, sizeof o);
+  }
+}
 static void fbHandleEvents(uint32_t now) {
   FbMatch& m = *FM;
   for (int i = 0; i < m.evN; i++) {
@@ -168,32 +204,41 @@ static void fbHandleEvents(uint32_t now) {
     snprintf(b, sizeof b, "%s %d", p.name ? p.name : "", p.num);
     switch (e.kind) {
       case FBE_GOAL:
+        if (p.team != e.team) snprintf(b + strlen(b), sizeof b - strlen(b), " (k.k.)");  // kendi kalesine
         fbBanner(now, "GOL!", b, fbRgbA(td.c1), 3200);
         fbPadEvent(e.team, FBV_GOAL_US, FBV_GOAL_THEM);
+        fbSoundEv(FBSN_NET, e.team), fbSoundEv(FBSN_GOAL, e.team);
+        fbCamShake(1.0f);
         break;
-      case FBE_POST: fbBanner(now, "Direk!", nullptr, FBC_TEXT, 1200); fbPadEvent(-1, FBV_POST, FBV_POST); break;
-      case FBE_SAVE: fbBanner(now, "Kurtarış", nullptr, FBC_TEXT, 1000); fbPadEvent(e.team, FBV_SAVE, FBV_NONE); break;
-      case FBE_FOUL: fbBanner(now, "Faul", td.abbr, FBC_ACC, 1400); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); break;
-      case FBE_YELLOW: fbBanner(now, "Sarı kart", b, FBC_YEL, 2200); break;
-      case FBE_RED: fbBanner(now, "Kırmızı kart!", b, FBC_BAD, 2600); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); break;
-      case FBE_OFFSIDE: fbBanner(now, "Ofsayt", td.abbr, FBC_ACC, 1600); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); break;
-      case FBE_PENALTY: fbBanner(now, "PENALTI", td.abbr, fbRgbA(td.c1), 2400); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); break;
+      case FBE_POST: fbBanner(now, "Direk!", nullptr, FBC_TEXT, 1200); fbPadEvent(-1, FBV_POST, FBV_POST); fbSoundEv(FBSN_POST, e.team); fbCamShake(0.6f); break;
+      case FBE_SAVE: fbBanner(now, "Kurtarış", nullptr, FBC_TEXT, 1000); fbPadEvent(e.team, FBV_SAVE, FBV_NONE); fbSoundEv(FBSN_SAVE, e.team); break;
+      case FBE_FOUL: fbBanner(now, "Faul", td.abbr, FBC_ACC, 1400); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); fbSoundEv(FBSN_WHISTLE, e.team); break;
+      case FBE_YELLOW: fbBanner(now, "Sarı kart", b, FBC_YEL, 2200); fbSoundEv(FBSN_CARD, e.team); break;
+      case FBE_RED: fbBanner(now, "Kırmızı kart!", b, FBC_BAD, 2600); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); fbSoundEv(FBSN_CARD, e.team, 1); break;
+      case FBE_OFFSIDE: fbBanner(now, "Ofsayt", td.abbr, FBC_ACC, 1600); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); fbSoundEv(FBSN_WHISTLE, e.team); break;
+      case FBE_PENALTY: fbBanner(now, "PENALTI", td.abbr, fbRgbA(td.c1), 2400); fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE); fbSoundEv(FBSN_WHISTLE, e.team, 1); break;
       case FBE_SUB: fbBanner(now, "Oyuncu değişikliği", b, fbRgbA(td.c1), 2000); break;
-      case FBE_BLOCK: fbPadEvent(e.team, FBV_TACKLE, FBV_NONE); break;
-      case FBE_TACKLE: fbPadEvent(e.team, FBV_TACKLE, FBV_TACKLE); break;
+      case FBE_BLOCK: fbPadEvent(e.team, FBV_TACKLE, FBV_NONE); fbSoundEv(FBSN_BLOCK, e.team); break;
+      case FBE_TACKLE: fbPadEvent(e.team, FBV_TACKLE, FBV_TACKLE); fbSoundEv(FBSN_TACKLE, e.team); break;
+      case FBE_MISS: fbBanner(now, "Kıl payı!", nullptr, FBC_TEXT, 1200); fbSoundEv(FBSN_MISS, e.team); break;
+      case FBE_WHISTLE: fbSoundEv(FBSN_WHISTLE, e.team); break;
       case FBE_KICK: {
         int who = e.who % (2 * FB_NP);
         for (int c = 0; c < 2; c++)
           if (m.pl[who].human == c) FA.ev[c] = FBV_KICK, FA.evSeq[c]++;
+        float v = sqrtf(m.b.vx * m.b.vx + m.b.vy * m.b.vy + m.b.vz * m.b.vz);
+        fbSoundEv(FBSN_KICK, e.team, (uint8_t)std::min(255.0f, v * 255 / 32));
         break;
       }
       case FBE_HALF:
         FA.screen = FA_HALF, FA.pauseSel = 0, FA.dirty = true;
         fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE);
+        fbSoundEv(FBSN_WHISTLE_LONG, -1);
         break;
       case FBE_END:
         FA.screen = FA_END, FA.pauseSel = 0, FA.dirty = true;
         fbPadEvent(-1, FBV_WHISTLE, FBV_WHISTLE);
+        fbSoundEv(FBSN_WHISTLE_LONG, -1, 1);
         break;
       default: break;
     }
@@ -246,6 +291,17 @@ static void fbSendState(uint32_t now, bool force) {
     fbAscii3(FB_TEAMS[FA.team[0]].abbr, t + FBT_ABA), fbAscii3(FB_TEAMS[FA.team[1]].abbr, t + FBT_ABB);
     t[FBT_NUM] = inMatch && FM->ctrl[c] >= 0 ? FM->pl[FM->ctrl[c]].num : 0;
     t[FBT_PLAY] = FA.screen == FA_MATCH && FM->phase == FBP_PLAY;
+    if (inMatch) {
+      // heyecan: topun en yakın kaleye uzaklığı (ceza sahası çevresinde dolu), havadaki şut ve gol anı
+      const FbBall& bb = FM->b;
+      float dg = fminf(fbLen(bb.x, bb.y - FB_W / 2), fbLen(FB_L - bb.x, bb.y - FB_W / 2));
+      float h = fbClamp(1.15f - dg / (0.4f * FB_L), 0, 1);
+      if (bb.shotT > 0) h = fmaxf(h, 0.9f);
+      if (FM->phase == FBP_GOAL) h = 1;
+      t[FBT_HYPE] = (uint8_t)(h * 255);
+      int ot = bb.owner >= 0 ? fbTeamOf(bb.owner) : (bb.last >= 0 ? fbTeamOf(bb.last) : -1);
+      t[FBT_ATK] = side >= 0 && ot == side;
+    }
     fbSendTo(p, t, sizeof t);
   }
 }
@@ -574,8 +630,16 @@ static void fbBuildHud(uint32_t now) {
     fbUiRect(x - w, 15, (int)(w * (1 - p.fatigue)), 2, p.fatigue > 0.5f ? FBC_BAD : FBC_GOOD);
     x -= w + 8;
   }
+  // tekrar: köşede yanıp sönen kırmızı nokta, altta ince şeritler
+  if (fbRp.on) {
+    fbUiRect(0, FB_TOP, FB_SW, 3, FBC_BAR), fbUiRect(0, FB_SH - 3, FB_SW, 3, FBC_BAR);
+    fbUiPanel(6, FB_TOP + 7, 74, 18, FBC_BAR, FBC_BAR);
+    if ((now / 400) & 1) fbUiRect(12, FB_TOP + 13, 6, 6, FBC_BAD);
+    fbUiText(24, FB_TOP + 9, "TEKRAR", FBC_TEXT, FBF_S);
+    fbUiText(FB_SW - 6, FB_SH - 18, "PAS: geç", FBC_TEXT2, FBF_S, FA_R);
+  }
   // olay yazısı
-  if (FA.bannerUntil && (int32_t)(FA.bannerUntil - now) > 0) {
+  if (!fbRp.on && FA.bannerUntil && (int32_t)(FA.bannerUntil - now) > 0) {
     bool big = !strcmp(FA.banner, "GOL!");
     int h = big ? (FA.banner2[0] ? 46 : 32) : FA.banner2[0] ? 38 : 22;
     int y = 60;
@@ -793,6 +857,86 @@ static void fbPadMenu(uint32_t now) {
   }
 }
 
+static void fbRpRecord() {
+  const FbMatch& m = *FM;
+  if (m.phase != FBP_PLAY && m.phase != FBP_GOAL) {  // duran topta kayıt baştan (tekrar sıçramasın)
+    fbRp.n = 0, fbRp.sub = 0, fbRp.done = false;
+    return;
+  }
+  if (m.phase == FBP_GOAL && m.phaseT > 0.7f) return;  // golden sonra 0,7 sn: file ve ilk sevinç
+  if (m.phase == FBP_PLAY) fbRp.done = false;
+  if (++fbRp.sub < FB_RP_EVERY) return;
+  fbRp.sub = 0;
+  FbSnap& f = fbRp.fr[fbRp.head];
+  for (int i = 0; i < 2 * FB_NP; i++) {
+    const FbPl& p = m.pl[i];
+    FbSnapP& q = f.p[i];
+    q.x = (int16_t)(fbClamp(p.x, -100, 120) * 256), q.y = (int16_t)(fbClamp(p.y, -100, 120) * 256);
+    q.dir = (uint8_t)(int)(p.dir * (256 / 6.2831853f));
+    q.anim = (uint8_t)(int)(fmodf(p.anim, 64) * 4);
+    q.fl = (p.slide > 0 ? 1 : 0) | (p.stun > 0.3f ? 2 : 0) | (fbLen(p.vx, p.vy) >= 0.6f ? 4 : 0);
+  }
+  f.bx = (int16_t)(fbClamp(m.b.x, -100, 120) * 256), f.by = (int16_t)(fbClamp(m.b.y, -100, 120) * 256);
+  f.bz = (int16_t)(fbClamp(m.b.z, 0, 100) * 256);
+  fbRp.head = (fbRp.head + 1) % FB_RP_N;
+  if (fbRp.n < FB_RP_N) fbRp.n++;
+}
+// Kayıttaki k. kareyi (kesirli: iki kare arası doğrusal) sahaya koyar
+static void fbRpApply(float k) {
+  FbMatch& m = *FM;
+  int a = (int)k;
+  if (a >= fbRp.n - 1) a = fbRp.n - 1, k = (float)a;
+  int b = a + 1 < fbRp.n ? a + 1 : a;
+  float u = k - a;
+  int base = (fbRp.head - fbRp.n + FB_RP_N) % FB_RP_N;
+  const FbSnap& A = fbRp.fr[(base + a) % FB_RP_N];
+  const FbSnap& B = fbRp.fr[(base + b) % FB_RP_N];
+  for (int i = 0; i < 2 * FB_NP; i++) {
+    FbPl& p = m.pl[i];
+    const FbSnapP &qa = A.p[i], &qb = B.p[i];
+    p.x = (qa.x + (qb.x - qa.x) * u) / 256.0f, p.y = (qa.y + (qb.y - qa.y) * u) / 256.0f;
+    const FbSnapP& q = u < 0.5f ? qa : qb;
+    p.dir = q.dir * (6.2831853f / 256);
+    p.anim = q.anim / 4.0f;
+    p.slide = (q.fl & 1) ? 0.1f : 0, p.stun = (q.fl & 2) ? 0.5f : 0;
+    float sp = (q.fl & 4) ? 3.0f : 0;
+    p.vx = cosf(p.dir) * sp, p.vy = sinf(p.dir) * sp;
+  }
+  m.b.x = (A.bx + (B.bx - A.bx) * u) / 256.0f, m.b.y = (A.by + (B.by - A.by) * u) / 256.0f;
+  m.b.z = (A.bz + (B.bz - A.bz) * u) / 256.0f;
+  m.b.vx = (B.bx - A.bx) / 256.0f * (60.0f / FB_RP_EVERY), m.b.vy = m.b.vz = 0;
+  m.b.owner = -1;
+}
+static void fbRpStart() {
+  fbRp.on = true, fbRp.done = true, fbRp.t = 0;
+  memcpy(fbRp.plBak, FM->pl, sizeof fbRp.plBak);
+  fbRp.bBak = FM->b;
+  for (int c = 0; c < 2; c++) fbRp.held[c] = fbPads[c].held;
+  FA.bannerUntil = 0;
+  fbRpApply(0);
+}
+static void fbRpEnd() {
+  fbRp.on = false;
+  memcpy(FM->pl, fbRp.plBak, sizeof fbRp.plBak);
+  FM->b = fbRp.bBak;
+  FA.acc = 0;
+}
+// Tekrar sürerken bir kare: ağır çekim ilerler; PAS ya da ŞUT ile geçilir
+static void fbRpFrame(float dt) {
+  bool skip = false;
+  for (int c = 0; c < 2; c++) {
+    uint8_t h = fbPads[c].held, e = h & ~fbRp.held[c];
+    if (e & (FB_B_PASS | FB_B_SHOT)) skip = true;
+    fbRp.held[c] = h;
+  }
+  fbRp.t += dt * (60.0f / FB_RP_EVERY) * (fbRp.t < fbRp.n - FB_RP_SLOWN ? 1.0f : FB_RP_SLOW);
+  if (skip || fbRp.t >= fbRp.n - 1) {
+    fbRpEnd();
+    return;
+  }
+  fbRpApply(fbRp.t);
+}
+
 // Bir kare: telefonlar, adımlar, olaylar. Dönüş: ekran çizilmeli mi
 static bool fbAppFrame(uint32_t now) {
   fbNetPoll(now);
@@ -807,18 +951,25 @@ static bool fbAppFrame(uint32_t now) {
     float dt = FA.lastMs ? (now - FA.lastMs) / 1000.0f : FB_DT;
     FA.lastMs = now;
     if (dt > 0.1f) dt = 0.1f;  // takılma: en çok 6 adım
-    FA.acc += dt;
-    while (FA.acc >= FB_DT && FA.screen == FA_MATCH) {
-      for (int c = 0; c < 2; c++)
-        if (FM->in[c].team >= 0) fbFeed(FM->in[c], fbPads[c].jx, fbPads[c].jy, fbPads[c].held);
-      fbStep();
-      FA.acc -= FB_DT;
-      fbHandleEvents(now);
+    if (fbRp.on) {
+      fbRpFrame(dt);
+    } else {
+      FA.acc += dt;
+      while (FA.acc >= FB_DT && FA.screen == FA_MATCH && !fbRp.on) {
+        for (int c = 0; c < 2; c++)
+          if (FM->in[c].team >= 0) fbFeed(FM->in[c], fbPads[c].jx, fbPads[c].jy, fbPads[c].held);
+        fbStep();
+        FA.acc -= FB_DT;
+        fbHandleEvents(now);
+        fbRpRecord();
+        if (FM->phase == FBP_GOAL && FM->phaseT >= FB_RP_AT && !fbRp.done && fbRp.n >= 20) fbRpStart();
+      }
     }
     fbCamUpdate(dt);
     fbSendState(now, false);
     return true;
   }
+  if (fbRp.on) fbRpEnd();  // duraklatınca tekrar biter (oyuncular yerine)
   FA.lastMs = now;
   fbSendState(now, false);
   bool d = FA.dirty;

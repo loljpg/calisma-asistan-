@@ -21,6 +21,7 @@ final class Link {
         void onVibe(int kind);   // alıcı görevinden
         void onState();          // ekran yenilensin
         void onNames();          // takım listesi ya da kadro adları geldi (alıcı görevinden)
+        void onSound(int kind, int param, int us);  // ses olayı ('S'), alıcı görevinden
     }
 
     // ad düzenleme (CYD'den 'L' ve 'G'): firmware/src/apps/games/futbol/fb_proto.h
@@ -58,6 +59,8 @@ final class Link {
     volatile long lastRx;
     volatile int slot = -1, screen = -1, side = 255, sa, sb, minute, num, fw;
     volatile boolean ball, play;  // play: maçta top oyunda (savunma tuşları)
+    volatile int hype;            // 0 … 255: tribün heyecanı (top kaleye yakın)
+    volatile boolean atk;         // top bizde ya da rakip yarıda
     volatile int col = 0xFF2A7A3A, opp = 0xFF888888;
     volatile String abA = "", abB = "";
     private int lastEvSeq = -1;
@@ -340,10 +343,14 @@ final class Link {
                 abB = new String(buf, Proto.T_ABB, 3).trim();
                 num = buf[Proto.T_NUM] & 0xFF;
                 play = n > Proto.T_PLAY ? buf[Proto.T_PLAY] != 0 : screen == Proto.S_MATCH;
+                hype = n > Proto.T_HYPE ? buf[Proto.T_HYPE] & 0xFF : 40;
+                atk = n > Proto.T_ATK && buf[Proto.T_ATK] != 0;
                 int es = buf[Proto.T_EVSEQ] & 0xFF;
                 if (lastEvSeq >= 0 && es != lastEvSeq) ls.onVibe(buf[Proto.T_EV] & 0xFF);
                 lastEvSeq = es;
                 ls.onState();
+            } else if (buf[3] == 'S' && n >= 7) {
+                ls.onSound(buf[4] & 0xFF, buf[5] & 0xFF, buf[6] & 0xFF);
             } else if (buf[3] == 'L' && n >= 5) {
                 parseTeams(buf, n);
             } else if (buf[3] == 'G') {

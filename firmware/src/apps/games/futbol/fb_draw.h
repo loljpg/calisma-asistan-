@@ -14,7 +14,9 @@ enum : uint8_t { FBZ_NEAR, FBZ_MID, FBZ_FAR };
 static const char* const FB_ZOOM_NAME[3] = {"Yakın", "Orta", "Uzak"};
 static const int FB_VR = 900;  // sanal satır (saha ekrana sığmazsa kamera aşağı yukarı da kayar)
 struct FbCam {
-  float x = 52.5f, vx = 0;
+  float x = 52.5f, vx = 0;  // x: bu karenin konumu (yay + sarsıntı)
+  float xs = 52.5f;          // yayın konumu
+  float shake = 0, shT = 0;  // sarsıntı gücü (0 … 1, söner) ve evresi
   float off = 0, voff = 0;  // dikey kayma (sanal satır)
   int o = 0;                // bu karenin tam sayı kayması
   int n = FB_SH;            // sanal satır sayısı
@@ -44,7 +46,7 @@ static void fbCamSetup(int zoomOpt) {
   }
   fbCam.n = n;
   for (int r = 0; r < n; r++) fbCam.rowY[r] = tmpY[n - 1 - r], fbCam.rowS[r] = fbScaleAt(fbCam.rowY[r]);
-  fbCam.x = FM ? FM->b.x : FB_L / 2, fbCam.vx = 0;
+  fbCam.x = fbCam.xs = FM ? FM->b.x : FB_L / 2, fbCam.vx = 0, fbCam.shake = 0;
   fbCam.off = (float)(n - FB_SH), fbCam.voff = 0, fbCam.o = n - FB_SH;
 }
 static void fbCamInit() { fbCamSetup(FBZ_FAR); }
@@ -69,24 +71,42 @@ static inline void fbProject(float x, float y, float z, float& sx, float& sy, fl
 }
 
 // Kamera topu izler (önüne biraz bakar), yumuşak; saha ekrana sığmıyorsa derinlikte de
+static inline void fbCamShake(float k) { fbCam.shake = fmaxf(fbCam.shake, k); }
 static void fbCamUpdate(float dt) {
   const FbBall& b = FM->b;
-  float lead = fbClamp(b.vx * 0.35f, -8, 8) * fmaxf(0.5f, FB_SC);
-  float want = b.x + lead;
+  // izlenen: top; gol sevincinde golü atan
+  float fx = b.x, fy = b.y, fz = b.z, fvx = b.vx;
+  if (FM->phase == FBP_GOAL && FM->celeb >= 0 && FM->phaseT > 0.5f) {
+    const FbPl& c = FM->pl[FM->celeb];
+    fx = c.x, fy = c.y, fz = 0, fvx = c.vx * 0.5f;
+  }
+  float lead = fbClamp(fvx * 0.35f, -8, 8) * fmaxf(0.5f, FB_SC);
+  float want = fx + lead;
   float halfNear = FB_SW / 2 / (FB_SN * fbCam.zoom);  // yakın kenarda görünen yarım genişlik
   want = fbClamp(want, halfNear - 6 * FB_SC, FB_L - halfNear + 6 * FB_SC);
-  float d = want - fbCam.x;
+  float d = want - fbCam.xs;
   fbCam.vx += (d * 6 - fbCam.vx * 4.5f) * dt;
-  fbCam.x += fbCam.vx * dt;
+  fbCam.xs += fbCam.vx * dt;
+  // sarsıntı (gol, direk): hızlı, sönümlü titreşim
+  float jx = 0, jy = 0;
+  if (fbCam.shake > 0.01f) {
+    fbCam.shT += dt;
+    float k = fbCam.shake * fbCam.shake;
+    jx = k * 0.9f * sinf(fbCam.shT * 71) / fmaxf(0.6f, fbCam.zoom);
+    jy = k * 4.0f * sinf(fbCam.shT * 53 + 1.3f);
+    fbCam.shake *= expf(-dt * 3.5f);
+  } else
+    fbCam.shake = 0, fbCam.shT = 0;
+  fbCam.x = fbCam.xs + jx;
   int maxOff = fbCam.n - FB_SH;
   if (maxOff > 0) {
-    float wantO = fbClamp(fbVRowOf(b.y) - b.z * fbScaleAt(b.y) * FB_ZK * 0.5f - FB_SH * 0.56f, 0, (float)maxOff);
+    float wantO = fbClamp(fbVRowOf(fy) - fz * fbScaleAt(fy) * FB_ZK * 0.5f - FB_SH * 0.56f, 0, (float)maxOff);
     float dv = wantO - fbCam.off;
     fbCam.voff += (dv * 6 - fbCam.voff * 4.5f) * dt;
     fbCam.off = fbClamp(fbCam.off + fbCam.voff * dt, 0, (float)maxOff);
   } else
     fbCam.off = 0;
-  fbCam.o = (int)(fbCam.off + 0.5f);
+  fbCam.o = (int)fbClamp(fbCam.off + jy + 0.5f, 0, (float)(maxOff > 0 ? maxOff : 0));
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -159,7 +179,7 @@ static const uint8_t FB_SKIN[5][3] = {{246, 206, 176}, {226, 176, 132}, {196, 14
 static const uint8_t FB_HAIR[5][3] = {{28, 22, 20}, {92, 60, 34}, {222, 186, 110}, {170, 80, 34}, {60, 50, 46}};
 static uint16_t fbSkin[5], fbHair[5], fbBoot, fbWhite, fbLine, fbBallC, fbBallD, fbShadowK;
 static uint16_t fbGrass[2][32];  // iki şerit × 32 derinlik tonu
-static uint16_t fbStand[8], fbAd[5], fbHumC[2], fbCurEdge;  // tribün, reklam panosu, imleç (1. ve 2. kumanda)
+static uint16_t fbStand[8], fbAd[5], fbHumC[2], fbCurEdge, fbPowC[3];  // tribün, reklam panosu, imleç (1. ve 2. kumanda)
 static const uint8_t FB_AD[5][3] = {{20, 60, 160}, {200, 30, 40}, {20, 20, 24}, {240, 200, 30}, {30, 140, 70}};
 
 static void fbPalInit() {
@@ -178,7 +198,8 @@ static void fbPalInit() {
   for (int k = 0; k < 8; k++)
     fbStand[k] = k == 0 ? fbRgb(200, 40, 40) : k == 1 ? fbRgb(230, 200, 60) : k == 2 ? fbRgb(230, 230, 230) : fbRgb(36 + k * 3, 38 + k * 3, 48 + k * 3);
   for (int k = 0; k < 5; k++) fbAd[k] = fbRgbA(FB_AD[k]);
-  fbHumC[0] = fbRgb(40, 200, 255), fbHumC[1] = fbRgb(255, 120, 30);  // 1: camgöbeği, 2: turuncu
+  fbHumC[0] = fbRgb(40, 200, 255), fbHumC[1] = fbRgb(255, 120, 30);
+  fbPowC[0] = fbRgb(80, 220, 90), fbPowC[1] = fbRgb(250, 210, 40), fbPowC[2] = fbRgb(240, 60, 40);  // güç: az, orta, tam  // 1: camgöbeği, 2: turuncu
   fbCurEdge = fbRgb(8, 10, 12);
   for (int k = 0; k < 32; k++) {
     float f = 0.70f + 0.30f * k / 31.0f;  // uzak koyu, yakın açık
@@ -252,11 +273,22 @@ static int fbObjN = 0;
 static float fbPlSX[2 * FB_NP], fbPlSY[2 * FB_NP], fbPlS[2 * FB_NP];
 static float fbBallSX, fbBallSY, fbBallS, fbBallGY;
 static int fbFrameN = 0;  // çizilen kare sayısı (imleç oynaması)
+static int fbFlashT = 0;  // tribünde flaş olasılığı (/1024; top kaleye yakınken ve golde artar)
+static bool fbCrowdJump = false;  // golde tribün kıpır kıpır
 
 // Kare başı: nesnelerin ekran yerleri ve derinlik sırası
 static void fbFramePrep() {
   fbObjN = 0;
   fbFrameN++;
+  {  // tribün canlılığı: top ceza sahası çevresindeyse flaşlar, golde coşku
+    const FbBall& b = FM->b;
+    float dg = fminf(fbLen(b.x, b.y - FB_W / 2), fbLen(FB_L - b.x, b.y - FB_W / 2));
+    float h = fbClamp(1.1f - dg / (0.3f * FB_L), 0, 1);
+    if (b.shotT > 0) h = fmaxf(h, 0.8f);
+    fbCrowdJump = FM->phase == FBP_GOAL;
+    if (fbCrowdJump) h = 1.6f;
+    fbFlashT = (int)(h * h * 5);
+  }
   for (int i = 0; i < 2 * FB_NP; i++) {
     const FbPl& p = FM->pl[i];
     if (!p.on) {
@@ -323,8 +355,10 @@ static void fbGroundRow(int r, uint16_t* row) {
       int wx = (int)((wx0 + x / s) * 3.0f);
       uint32_t h = (uint32_t)(wx * 2246822519u) ^ h0;
       h ^= h >> 15;
+      if (fbCrowdJump) h ^= (uint32_t)((fbFrameN >> 2) * 40503u) >> (h & 7);  // seyirci zıplıyor
       int k = (int)(h & 7);
-      row[x] = fbStand[k];
+      uint32_t f = (h * 2654435761u) ^ (uint32_t)(fbFrameN / 3) * 2246822519u;
+      row[x] = (int)((f >> 22) & 1023) < fbFlashT ? (uint16_t)0xFFFF : fbStand[k];  // fotoğraf flaşı
     }
     return;
   }
@@ -488,6 +522,21 @@ static void fbCursorRow(int r, uint16_t* row) {
     int cx, apex, th;
     fbCursorGeom(i, cx, apex, th);
     int top = apex - th;
+    // güç göstergesi (vuruş tuşu basılıyken): okun üstünde, dolan çubuk; şutta kırmızıya döner
+    bool shot;
+    float pw = fbHeldPow(c, shot);
+    if (pw >= 0 && r >= top - 8 && r < top - 3) {
+      int hw = 14, x0 = cx - hw;
+      if (r == top - 8 || r == top - 4) fbHSpan(row, x0 - 1, cx + hw + 1, fbCurEdge);
+      else {
+        fbPut(row, x0 - 1, fbCurEdge), fbPut(row, cx + hw, fbCurEdge);
+        int fw = (int)(pw * 2 * hw + 0.5f);
+        uint16_t col = fbPowC[pw < 0.5f ? 0 : (pw < 0.85f || !shot) ? 1 : 2];
+        if (fw > 0) fbHSpan(row, x0, x0 + fw, col);
+        fbHSpan(row, x0 + fw, cx + hw, fbCurEdge);
+      }
+      continue;
+    }
     if (r < top - 1 || r > apex) continue;
     if (r == top - 1) {  // üst kenar
       fbHSpan(row, cx - th, cx + th + 1, fbCurEdge);
