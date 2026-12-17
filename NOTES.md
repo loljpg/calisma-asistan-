@@ -198,7 +198,7 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
     Doğal / Canlı / Koyu (varsayılan Doğal).
   - Kartta doğrulanacak: renkler doğru mu (kırmızı forma kırmızı, saha yeşil, arayüz koyu). Panel partisi
     farklıysa "Renkleri ters çevir" yine elle düzeltir.
-- **PFE 13 3. tur: hissiyat (17.12.2026, dev'de).** Kullanıcı: "boş, soğuk, yapay hissettiriyor; benzer projeleri
+- **PFE 13 3. tur: hissiyat (17.12.2026; "yayınla" ile main 5e9e895 → fw-v178, futbol-v6).** Kullanıcı: "boş, soğuk, yapay hissettiriyor; benzer projeleri
   incele, oynanışı ve fiziği maksimuma zorla". Türün bilinen ilkeleri uygulandı (geniş web taraması yapılmadı):
   - Ses: kartta hoparlör yok sayılır; telefon stadyum sesini kendisi üretir (`Stadium.java`, AudioTrack 22 kHz):
     heyecana göre tribün uğultusu, vuruş, düdük, direk, file, "ooo", yuhalama, gol coşkusu. Kart 'S' ses
