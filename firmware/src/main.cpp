@@ -213,7 +213,7 @@ void setup() {
 
   tft.init();
   tft.setRotation(1);
-  tft.invertDisplay(cfg.invert);
+  tft.invertDisplay(panelInvert(cfg.invert));
   tft.setSwapBytes(true);  // bütün görüntü dizileri sayısal RGB565
   fillBg(0, 0, SCR_W, SCR_H);
   ledcSetup(0, 5000, 8);

@@ -101,7 +101,7 @@ struct FbSettings {
   uint8_t ver = 1;
   uint8_t team[2] = {0, 1};
   uint8_t minIdx = 1, diff = 1, mode = 0, size = 0, zoom = 0;  // size: 0 → 5'e 5, 1 → 7'ye 7, 2 → 11'e 11
-  uint8_t tone = 0;  // 0 Koyu, 1 Orta, 2 Canlı (sonradan eklendi: eski kayıtta yok)
+  uint8_t tone = 0;  // 0 Doğal, 1 Canlı, 2 Koyu (sonradan eklendi: eski kayıtta yok)
 };
 
 static void fbStoreInit() {

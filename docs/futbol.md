@@ -25,8 +25,8 @@ ticari oyundan alınmadı; motor ve çizim bu proje için yazıldı.
   telefon 2 rakibi seçer. Kartta takımın gücü ve kayıtlı dizilişi görünür.
 - **Süre** (3/5/8/10 dk gerçek zaman; maç saati 90 dakikaya ölçeklenir), **Zorluk** (Kolay/Normal/Zor),
   **Oyuncu** (7'ye 7 → 5'e 5 → 11'e 11; saha ve kale boyu buna göre küçülür), **Kamera** (Yakın/Orta/Uzak;
-  varsayılan Yakın), **Ton** (Koyu varsayılan / Orta / Canlı: CYD paneli ara tonları soluk ve beyazımsı
-  gösterdiği için bütün renkler bir γ eğrisinden ve doygunluk çarpanından geçer, `fb_draw.h` fbSetTone).
+  varsayılan Yakın), **Ton** (Doğal varsayılan / Canlı / Koyu: renkler bir γ eğrisinden ve doygunluk
+  çarpanından geçer, `fb_draw.h` fbSetTone).
 - **Kumanda**: 1 kişi (telefon 1 ev sahibi, rakip bilgisayar), 2 kişi karşı (telefon 1 ev, telefon 2
   deplasman), 2 kişi birlikte (iki telefon aynı takımda, bilgisayara karşı).
 - **Kadro kur ›**: kadro ekranı (aşağıda). Telefon 1'de PAS ya da "Maça başla": maç başlar.

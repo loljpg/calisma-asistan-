@@ -181,8 +181,23 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   - İmleç: eski işaret oyuncu satırı dışında kalıyordu (neredeyse hiç çizilmiyordu); şimdi başın üstünde büyük,
     koyu kenarlı, hafif oynayan ok; 1. telefon camgöbeği, 2. turuncu (`fbCursorRow`).
   - Renk: Gölge Kılıcı'ndaki gibi ton eğrisi; menüde **Ton** (Koyu varsayılan γ1,8 / Orta γ1,45 / Canlı γ1,2 +
-    doygunluk), ayarlarda saklanır (eski kayıt da okunur). Başlık yazısı okunur hale getirildi.
+    doygunluk), ayarlarda saklanır (eski kayıt da okunur). [Sonra: kök neden ekran terslemesiydi; tonlar
+    Doğal/Canlı/Koyu oldu, aşağıda.] Başlık yazısı okunur hale getirildi.
   - Kartta bakılacak: Koyu yeterince koyu mu (değilse γ artır), imleç görünüyor mu, tuş yerleri başparmağa uyuyor mu.
+
+- **Ekran rengi kök neden (17.12.2026, dev'de).** Kullanıcı: "ters çevir" kapalıyken PFE 13 sahası beyaz gibi;
+  açınca saha düzeliyor ama öbür renkler garip. Neden: iki USB'li kartın ST7789 paneli doğru renk için
+  tersleme (INVON) ister; TFT_eSPI açılışta INVON yollar ama bizim kod `invertDisplay(cfg.invert)` ile
+  varsayılan "kapalı"da INVOFF yolluyordu → bütün cihazda negatif görüntü (Gölge Kılıcı'nın soluk/beyazımsı
+  görüntüsü, temaların tuhaflığı da bu). Ayrıca renk sırası RGB'ydi, panel BGR (CYD2USB topluluk ayarı da
+  BGR): ters çevirince kırmızı-mavi yer değiştiriyordu.
+  - Düzeltme: ST7789 derlemelerine `-DTFT_RGB_ORDER=0` (BGR); `config.h` panelInvert: ayar doğru renge göre
+    (kapalı = doğru). Ayar yeni anahtarda "inv2" (yedekte "ters2"), eski değer okunmaz; herkes doğru renkle
+    başlar. Tek USB'li (ILI9341) kartta davranış değişmedi.
+  - Telafi için konan koyu tonlar geri alındı: Gölge Kılıcı Ton varsayılanı Açık (kayıt "tone2"), PFE 13 Ton
+    Doğal / Canlı / Koyu (varsayılan Doğal).
+  - Kartta doğrulanacak: renkler doğru mu (kırmızı forma kırmızı, saha yeşil, arayüz koyu). Panel partisi
+    farklıysa "Renkleri ters çevir" yine elle düzeltir.
 
 ## Bilinmeyenler (kartta ve telefonda denenmedi)
 - Gerçek savurmalarda tanıma oranı; eşikler `kl_motion.h` başında (onThr 3.2 rad/sn, decideAng 0.52 rad).

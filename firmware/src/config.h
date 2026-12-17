@@ -6,13 +6,20 @@
 #define FW_BUILD 0  // GitHub Actions derlerken çalıştırma numarasını yazar
 #endif
 
+// Ekran rengi. İki USB'li kartın ST7789 paneli doğru renk için tersleme (INVON) ister ve renk sırası BGR'dir
+// (platformio.ini: TFT_RGB_ORDER=0). TFT_eSPI açılışta INVON yollar; eskiden ayar "kapalı"yken INVOFF
+// gidiyordu ve görüntü negatif çıkıyordu (koyu sahne beyazımsı/soluk), "açık"ta da kırmızı ile mavi yer
+// değiştiriyordu. Şimdi "Ters çevir" doğru renge göredir: kapalı = kartın doğru rengi (panelInvert).
+// Ayar yeni anahtarda ("inv2"); eski "inv" değeri bu yüzden okunmaz.
 #ifdef FW_VARIANT_ST7789
 #define FW_VARIANT "cyd_st7789"
-#define DEFAULT_INVERT false  // iki USB'li kartta doğru renkler ters çevirmeden geliyor
+#define PANEL_INVON true
 #else
 #define FW_VARIANT "cyd"
-#define DEFAULT_INVERT false
+#define PANEL_INVON false
 #endif
+#define DEFAULT_INVERT false
+static inline bool panelInvert(bool userInvert) { return userInvert != PANEL_INVON; }
 
 #define GITHUB_REPO "loljpg/calisma-asistan-"
 

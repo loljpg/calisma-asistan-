@@ -48,7 +48,7 @@ __attribute__((noinline)) static String backupJson(bool secrets) {
   e["parlaklik"] = cfg.bright;
   e["gece"] = cfg.nightDim;
   e["otomatik"] = cfg.autoBright;
-  e["ters"] = cfg.invert;
+  e["ters2"] = cfg.invert;  // "ters" eski anlamdaydı (config.h panelInvert)
   e["hoparlor"] = cfg.speaker;
   d["pomodoro"] = cfg.pomodoro;
   d["kilit"] = cfg.lockOn;
@@ -89,7 +89,7 @@ __attribute__((noinline)) static bool backupApply(const String& json, String& er
     cfg.bright = constrain((int)(e["parlaklik"] | cfg.bright), 16, 255);
     cfg.nightDim = e["gece"] | cfg.nightDim;
     cfg.autoBright = e["otomatik"] | cfg.autoBright;
-    cfg.invert = e["ters"] | cfg.invert;
+    cfg.invert = e["ters2"] | cfg.invert;
     cfg.speaker = std::min<uint8_t>(e["hoparlor"] | cfg.speaker, 2);
   }
   cfg.pomodoro = d["pomodoro"] | cfg.pomodoro;

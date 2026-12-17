@@ -14,7 +14,7 @@ static void loadConfig() {
   cfg.apiKey = prefs.getString("key", "");
   cfg.email = prefs.getString("mail", "");
   cfg.password = prefs.getString("pass", "");
-  cfg.invert = prefs.getBool("inv", DEFAULT_INVERT);
+  cfg.invert = prefs.getBool("inv2", DEFAULT_INVERT);
   cfg.calibrated = prefs.getBool("cal", false);
   cfg.swapXY = prefs.getBool("cswap", false);
   cfg.x1 = prefs.getInt("cx1", cfg.x1);
@@ -80,7 +80,7 @@ static void saveConfig() {
   if (cfg.rtok.length()) prefs.putString("rtok", cfg.rtok);
   else prefs.remove("rtok");
   prefs.putBool("lock", cfg.lockOn);
-  prefs.putBool("inv", cfg.invert);
+  prefs.putBool("inv2", cfg.invert);
   prefs.putBool("cal", cfg.calibrated);
   prefs.putBool("cswap", cfg.swapXY);
   prefs.putInt("cx1", cfg.x1);

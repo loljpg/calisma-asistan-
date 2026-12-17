@@ -208,8 +208,9 @@ Kartta kare hızı ölçülmedi; duraklatma ekranı son oyun saniyesinin kare h�
 yazar (kartta ölçüm için). Sarsıntı ~16 Hz'de değişir (her değişim tam kare çizdirir; önceden ~30 Hz).
 
 **Ton (menüde sol üstte "Ton", kalıcı):** sahne renkleri bir koyulaştırma eğrisinden geçer
-(`tone[i] = 255·(i/255)^γ`; Koyu γ 1,8 varsayılan · Orta 1,4 · Açık 1,0 = eski görünüş). ST7789 paneli koyu ve orta
-tonları bilgisayar ekranından çok daha açık gösteriyor (kartta her şey beyazımsı görünüyordu). Kıvılcım, ateş, göz
+(`tone[i] = 255·(i/255)^γ`; Koyu γ 1,8 · Orta 1,4 · Açık 1,0 varsayılan = çizimin kendi renkleri). Kartta her
+şeyin beyazımsı görünmesinin asıl nedeni ekranın negatif göstermesiydi (`config.h` panelInvert); o düzeltilince
+varsayılan Açık oldu. Kıvılcım, ateş, göz
 ve ışımalar eğriden geçmez, parlak kalır. Sisler koyu (zindan {16,8,8}, orman {22,20,34}, buz {14,24,40},
 volkan {40,10,6}); buz malzemeleri de koyulaştı.
 

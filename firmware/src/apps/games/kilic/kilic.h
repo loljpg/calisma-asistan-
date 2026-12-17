@@ -109,15 +109,17 @@ static uint8_t klLoadDiff() {
 static void klSaveTone() {
   Lock l;
   prefs.begin("kilic", false);
-  prefs.putUChar("tone", KG->toneLv);
+  prefs.putUChar("tone2", KG->toneLv);
   prefs.end();
 }
 static uint8_t klLoadTone() {
   Lock l;
   prefs.begin("kilic", true);
-  uint8_t v = prefs.getUChar("tone", 0);
+  // varsayılan Açık (çizimin kendi renkleri). Eski "tone" kaydı okunmaz: Koyu, ekranın negatif gösterme
+  // hatasını (config.h panelInvert) örtmek için varsayılandı.
+  uint8_t v = prefs.getUChar("tone2", 2);
   prefs.end();
-  return v > 2 ? 0 : v;
+  return v > 2 ? 2 : v;
 }
 static const char* const KL_DIFF_NAME[3] = {"Kolay", "Normal", "Kâbus"};
 static void klLoadCal() {

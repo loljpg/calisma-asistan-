@@ -92,16 +92,17 @@ static void fbCamUpdate(float dt) {
 // ---------------------------------------------------------------------------------------------------------
 // Renkler
 // ---------------------------------------------------------------------------------------------------------
-// Ton: CYD paneli ara tonları açık ve soluk gösteriyor (beyazımsı). Bütün renkler bir γ eğrisinden ve doygunluk
-// çarpanından geçer: 0 Koyu (varsayılan), 1 Orta, 2 Canlı. fbSetTone'dan sonra renkler yeniden kurulmalı
-// (fbPalInit, fbAppColors). Kurulmadan önce renkler olduğu gibi kalır.
-static const char* const FB_TONE_NAME[3] = {"Koyu", "Orta", "Canlı"};
+// Ton: bütün renkler bir γ eğrisinden ve doygunluk çarpanından geçer: 0 Doğal (varsayılan, renkler olduğu gibi),
+// 1 Canlı (doygun), 2 Koyu. fbSetTone'dan sonra renkler yeniden kurulmalı (fbPalInit, fbAppColors). Kurulmadan
+// önce renkler olduğu gibi kalır. (Kartta soluk/beyazımsı görüntünün asıl nedeni ekranın negatif göstermesiydi:
+// config.h panelInvert.)
+static const char* const FB_TONE_NAME[3] = {"Doğal", "Canlı", "Koyu"};
 static uint8_t fbToneT[256];
 static int fbToneSat = 16;  // doygunluk, /16
 static bool fbToneOn = false;
 static void fbSetTone(uint8_t lv) {
-  static const float GAM[3] = {1.8f, 1.45f, 1.2f};
-  static const int SAT[3] = {20, 19, 22};
+  static const float GAM[3] = {1.0f, 1.12f, 1.45f};
+  static const int SAT[3] = {16, 21, 17};
   if (lv > 2) lv = 0;
   for (int i = 0; i < 256; i++) fbToneT[i] = (uint8_t)(255.0f * powf(i / 255.0f, GAM[lv]) + 0.5f);
   fbToneSat = SAT[lv];

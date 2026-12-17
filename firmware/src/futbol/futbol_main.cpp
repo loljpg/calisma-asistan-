@@ -129,7 +129,7 @@ void setup() {
 
   // Araçlar'ın ayarları: ekran rengi, parlaklık, dokunmatik ayarı
   prefs.begin("cs", true);
-  cfg.invert = prefs.getBool("inv", DEFAULT_INVERT);
+  cfg.invert = prefs.getBool("inv2", DEFAULT_INVERT);
   cfg.calibrated = prefs.getBool("cal", false);
   cfg.swapXY = prefs.getBool("cswap", false);
   cfg.x1 = prefs.getInt("cx1", cfg.x1);
@@ -142,7 +142,7 @@ void setup() {
 
   tft.init();
   tft.setRotation(1);
-  tft.invertDisplay(cfg.invert);
+  tft.invertDisplay(panelInvert(cfg.invert));
   tft.setSwapBytes(false);  // FB_SWAP: renkler zaten ekran sırasında
   tft.initDMA();
   tft.fillScreen(TFT_BLACK);

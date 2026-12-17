@@ -98,11 +98,11 @@ static void testMenuAndSettings(uint32_t& now) {
   FA = FbApp();
   fbAppInit();  // yeniden açılış: ayarlar geri gelir
   CHECK(FA.size == 2 && FA.zoom == FBZ_MID && FA.team[0] == t0);
-  // Ton: Koyu → Orta; renkler yeniden kurulur ve saklanır
+  // Ton: Doğal → Canlı; renkler yeniden kurulur ve saklanır
   CHECK(FA.tone == 0);
-  uint16_t txt0 = FBC_TEXT, grass0 = fbGrass[0][31];
+  uint16_t acc0 = FBC_GOOD, grass0 = fbGrass[0][31];
   fbAppTap(150, FBM_CHIP2_Y + 10, now);
-  CHECK(FA.screen == FA_MENU && FA.tone == 1 && FBC_TEXT != txt0 && fbGrass[0][31] != grass0);
+  CHECK(FA.screen == FA_MENU && FA.tone == 1 && FBC_GOOD != acc0 && fbGrass[0][31] != grass0);
   fbAppTap(130, FBM_BTN_Y + 10, now);
   FA = FbApp();
   fbAppInit();

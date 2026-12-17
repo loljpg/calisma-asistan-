@@ -266,7 +266,7 @@ static void klSetRegion(uint8_t rg) {
   G.full = true;
 }
 
-// Ton: 0 Koyu (varsayılan), 1 Orta, 2 Açık (3. turdaki renkler). Değişince bölge tabloları ve kolun paletleri
+// Ton: 0 Koyu, 1 Orta, 2 Açık (varsayılan; çizimin kendi renkleri). Değişince bölge tabloları ve kolun paletleri
 // yeniden kurulur. Kıvılcım, alev, ışıltı gibi parlak efektler eğriden geçmez.
 static const char* const KL_TONE_NAME[3] = {"Koyu", "Orta", "Açık"};
 static void klSetTone(uint8_t lv) {

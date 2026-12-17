@@ -556,7 +556,7 @@ static void setTap(int x, int y) {
       else if (i == 1) cfg.autoBright = !cfg.autoBright;
       else if (i == 2) {
         cfg.invert = !cfg.invert;
-        tft.invertDisplay(cfg.invert);
+        tft.invertDisplay(panelInvert(cfg.invert));
       } else if (i == 3) {
         dialog("Dokunmatik ayarı", "Ekranda çıkan üç artının ortasına sırayla dokun. Kalemle daha doğru olur.", {"Vazgeç", "Başla"},
                [](int c) {

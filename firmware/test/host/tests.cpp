@@ -866,7 +866,7 @@ static void testMigrate() {
   p.remove("mig");
   p.putBool("getmus", true);
   p.putBool("mdl", true);
-  p.putBool("inv", true);
+  p.putBool("inv2", true);
   p.putString("btok", "abc");
   p.putBool("bleoff", true);
   p.end();
@@ -879,7 +879,7 @@ static void testMigrate() {
   p.end();
   p.begin("cs", true);
   CHECK(!p.isKey("getmus") && !p.isKey("mdl") && !p.isKey("btok") && !p.isKey("bleoff"));
-  CHECK(p.getBool("inv", false));  // kullanıcı ayarı kalır
+  CHECK(p.getBool("inv2", false));  // kullanıcı ayarı kalır
   CHECK(p.getInt("mig", 0) == STORE_MIG);
   p.end();
   // İkinci açılışta hiçbir şey silinmez
