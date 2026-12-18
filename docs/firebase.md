@@ -40,6 +40,7 @@ users/{uid}/
     events/{id}   Cihaz ekler (PATCH), telefon işleyip siler
     status        Cihaz yazar, telefon okur
     timer         Ortak kronometre: ikisi de yazar, ikisi de okur
+    gesture       El Laboratuvarı (kamera) yazar, cihaz okur
 ```
 
 İki taraf da `users/{uid}/device.json` adresini **canlı akışla** (REST streaming, `Accept: text/event-stream`)
@@ -100,3 +101,33 @@ Cihaz bunu dakikada bir yazar. Telefon son 3 dakikada haber alırsa "Masa saati 
   diğer taraf yalnızca kronometresini kapatır, böylece süre iki kez sayılmaz.
 - `rev`: değişiklik zamanı. Her taraf yalnızca gördüğü en yeni `rev`'den büyük olanı uygular;
   kendi yazdığının yankısını böylece yok sayar.
+
+### device/gesture
+
+El Laboratuvarı sitesinin (el-laboratuvari.vercel.app) "DAXEN Kumanda" kipi her hareketi buraya `PUT` eder:
+
+```json
+{ "g": "sol", "at": 1795580000000, "rev": 1795580000000, "src": "el-lab" }
+```
+
+`tikla` ve `imlec` ayrıca `x`, `y` (0..1 oran) taşır. Cihaz yalnızca gördüğü en yeni `rev`'den büyük
+olanı uygular; bağlanırken gelen ilk görüntüdeki hareketi uygulamaz; saat biliniyorsa 15 sn'den eski
+olanı atlar. Kuyruk 4 hareket (`os/home.h` `gestPush` / `shellRemoteGesture`).
+
+| Hareket | Kartta |
+|---|---|
+| `sol` `sag` `yukari` `asagi` | Kaydırma (ekranın kendi kaydırma davranışı) |
+| `tikla` | (x, y) noktasına dokunma |
+| `onay` (başparmak) | İletişim kutusunda ana düğme; yoksa son 3 sn'deki `imlec` noktasına dokunma |
+| `yumruk` | Geri (menüyü kapat / uygulamada geri / başlatıcıdan ana ekrana). İletişim kutusunu kapatmaz |
+| `zafer` | Ana ekran |
+| `rock` | Oyunlar |
+| `agiz_ac` | Bildirimler |
+| `daire_saat` / `daire_ters` | Başlatıcıda sayfa değiştir |
+| `goz_kirp2` | Ekranı kapat / aç |
+| `gulumse` | Selam |
+| Gölge Kılıcı: `kes_<yön>`, `kalkan`, `daire_*` | Kesik (dalga 7'den önce çaprazlar yataya döner), 0,9 sn kalkan, döner kesik |
+
+PIN kilidi, gelen arama ve klavye açıkken hareketler uygulanmaz; ekran kapalıyken ilk hareket yalnızca uyandırır.
+`avuc` sitenin kendisince `device/timer`'a çevrilir.
+

@@ -357,8 +357,9 @@ static void svcTouch() {  // 10 ms: BOOT tuşu ve dokunmatik
   shellTouch(t, tx, ty);
 }
 
-static void svcData() {  // 50 ms: buluttan gelen kronometre ve plan
+static void svcData() {  // 50 ms: buluttan gelen kronometre, plan ve el hareketleri
   applyRemoteTimer();
+  applyRemoteGestures();
   if (dataDirty) {
     dataDirty = false;
     uiDataChanged();

@@ -1110,6 +1110,68 @@ static void testNet() {
 }
 
 // ---------------------------------------------------------------------------
+// El Laboratuvarı: Firebase device/gesture → kabuk (sys/net.h takeGesture, os/home.h shellRemoteGesture)
+// ---------------------------------------------------------------------------
+static void gest(const char* g, long long rev, float x = -1, float y = -1) {
+  gestPush(g, rev, 0, false, x, y);
+  applyRemoteGestures();
+}
+static void testGesture() {
+  group("el hareketleri (El Laboratuvarı)");
+  ov = Overlay();
+  homeShow();
+  gestN = 0, gestRevSeen = 0;
+  // akış açılınca gelen anlık görüntüdeki eski hareket uygulanmaz
+  gestPush("rock", 500, 0, true, -1, -1);
+  applyRemoteGestures();
+  CHECK(gestRevSeen == 500 && shScreen == SH_HOME);
+  gest("sol", 400);  // eski sıra
+  CHECK(shScreen == SH_HOME);
+  gest("sol", 501);  // ana ekrandan sola: başlatıcı
+  CHECK(shScreen == SH_LAUNCHER);
+  gest("yumruk", 502);  // geri
+  CHECK(shScreen == SH_HOME);
+  gest("rock", 503);
+  CHECK(shScreen == SH_APP && curApp == &APP_GAMES);
+  gest("yumruk", 504);
+  CHECK(shScreen != SH_APP);
+  openApp(AID_CALC);
+  openApp(AID_CLOCK);
+  gest("zafer", 505);  // ana ekran
+  CHECK(shScreen == SH_HOME && !curApp);
+  gest("rock", 505);  // aynı sıra iki kez gelmez
+  CHECK(shScreen == SH_HOME);
+  // iletişim kutusu: onay asıl seçeneği seçer, yumruk kapatmaz
+  int got = -9;
+  ov = Overlay();
+  ov.kind = OV_DIALOG, ov.opts = {"Vazgeç", "Tamam"}, ov.primary = 1, ov.cb = [&](int c) { got = c; };
+  gest("yumruk", 506);
+  CHECK(ov.kind == OV_DIALOG && got == -9);
+  gest("onay", 507);
+  CHECK(!ov.kind && got == 1);
+  // tıkla: ekranın sol üst köşesi uygulamada geri
+  openApp(AID_CALC);
+  gest("tikla", 508, 0.03f, 0.03f);
+  CHECK(shScreen != SH_APP);
+  // kilitliyken hiçbir şey açılmaz
+  homeShow();
+  lockActive = true;
+  gest("rock", 509);
+  CHECK(shScreen == SH_HOME);
+  lockActive = false;
+  // Gölge Kılıcı açık değilken oyun hareketi kabul edilmez
+  CHECK(!klGesture("kes_sag"));
+  gest("kes_sol", 510);  // oyun dışında sola kaydırma
+  CHECK(shScreen == SH_LAUNCHER);
+  homeShow();
+  gestPush("rock", 600, nowMs() - 60000, false, -1, -1);  // bir dakika önceki hareket (saat biliniyorsa atlanır)
+  applyRemoteGestures();
+  CHECK(timeOk() ? shScreen == SH_HOME : shScreen == SH_APP);
+  homeShow();
+  ov = Overlay();
+}
+
+// ---------------------------------------------------------------------------
 // Güvenlik: PIN, bekleme, geliştirici seviyesi, ekran kilidi (core/auth.h, os/authui.h)
 // ---------------------------------------------------------------------------
 static void typePin(const char* v, bool ok = true) {  // açık klavyeye yazıp onaylar
@@ -4353,6 +4415,7 @@ int main() {
   testOtaRoots();
   testCmd();
   testNet();
+  testGesture();
   testDesk();
   testChessUi();
   testAuth();

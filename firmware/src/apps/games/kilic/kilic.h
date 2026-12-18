@@ -49,6 +49,7 @@ struct KlCtx {
   uint8_t cineBar = 0;      // şövalye girişinde üst ve alt siyah şeritlerin yüksekliği
   bool cineText = false;
   uint32_t synAt = 0;
+  uint32_t gShieldUntil = 0;  // El Laboratuvarı "kalkan" hareketi: kalkan bu ana dek durur
   // ölçüm
   uint32_t fpsAt = 0, fpsN = 0, fps = 0, frameMax = 0, fmaxShow = 0, usSum = 0, usAvg = 0;
 };
@@ -1165,6 +1166,37 @@ static bool gkRaw(uint8_t ev, int x, int y) {
   }
   return true;
 }
+// El Laboratuvarı (telefon kamerası, Firebase üzerinden): "kes_<yön>" kesme, "kalkan" kısa kalkan,
+// "daire_saat"/"daire_ters" daire. Oyun ekranında ve oyun akarken; true: hareket oyunda kullanıldı.
+static bool klGesture(const char* name) {
+  if (!KC || KC->scr != KW_GAME || KC->ov != KO_NONE) return false;
+  KlGame& g = KC->g;
+  if (!strncmp(name, "kes_", 4)) {
+    static const char* const N[8] = {"sag", "sol", "yukari", "asagi", "sag_yukari", "sol_yukari", "sag_asagi", "sol_asagi"};
+    const char* d = name + 4;
+    int8_t dir = KD_NONE;
+    for (int k = 0; k < 8; k++)
+      if (!strcmp(d, N[k])) dir = (int8_t)k;
+    if (dir < 0) return false;
+    if (g.wave < 7 && dir >= 4) dir = (dir == KD_UR || dir == KD_DR) ? KD_RIGHT : KD_LEFT;  // çaprazlar sonra açılır
+    if (KC->gShieldUntil) g.shield(false), KC->gShieldUntil = 0;
+    KC->synDir = dir;
+    KC->synAt = millis();
+    g.swing(dir, false, true, nullptr);
+    return true;
+  }
+  if (!strcmp(name, "kalkan")) {
+    g.shield(true);
+    KC->gShieldUntil = millis() + 900;
+    return true;
+  }
+  if (!strcmp(name, "daire_saat") || !strcmp(name, "daire_ters")) {
+    g.circle(name[6] == 's' ? KD_CW : KD_CCW);
+    return true;
+  }
+  return false;
+}
+
 static void klTouchHold() {  // basılı ve kıpırdamıyorsa kalkan
   if (!KC->touch || !KC->tCap || KC->tShieldOn) return;
   if (millis() - KC->tDownAt >= 160) {
@@ -1225,6 +1257,7 @@ static void gkTick() {
       break;
     case KW_GAME: {
       if (KC->touch) klTouchHold();
+      if (KC->gShieldUntil && (int32_t)(now - KC->gShieldUntil) >= 0) g.shield(false), KC->gShieldUntil = 0;
       // telefon koptu: oyun durur
       if (!KC->touch && (g.phase == KP_PLAY || g.phase == KP_READY) && KC->ov != KO_PREP) {
         if (!klLinked()) {

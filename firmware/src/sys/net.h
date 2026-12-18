@@ -434,6 +434,14 @@ static bool liveConnect() {
   return false;
 }
 
+// El hareketi (El Laboratuvarı sitesi device/gesture'a {g, x?, y?, at, rev, src} yazar). Akış açılınca gelen
+// ilk anlık görüntüdeki hareket eskidir: yalnız sırası (rev) alınır, uygulanmaz. Saat biliniyorsa 15 sn'den
+// eski hareket de atlanır (kopukken birikenler).
+static void takeGesture(JsonVariantConst v, bool snapshot) {
+  if (!v.is<JsonObjectConst>()) return;
+  gestPush(v["g"] | "", v["rev"] | 0LL, v["at"] | 0LL, snapshot, v["x"] | -1.0f, v["y"] | -1.0f);
+}
+
 static void liveApply(bool patch, const String& path, JsonVariantConst v) {
   if (path == "/") {
     if (patch) {
@@ -442,6 +450,7 @@ static void liveApply(bool patch, const String& path, JsonVariantConst v) {
     }
     applyView(v["view"]);
     takeRemoteTimer(v["timer"]);
+    takeGesture(v["gesture"], true);
     return;
   }
   if (path == "/view") {
@@ -454,6 +463,8 @@ static void liveApply(bool patch, const String& path, JsonVariantConst v) {
     else takeRemoteTimer(v);
   } else if (path.startsWith("/timer/")) {
     wantTimer = true;
+  } else if (path == "/gesture" && !patch) {
+    takeGesture(v, false);
   }
   // events ve status bizim yazdıklarımız; yok sayılır.
 }

@@ -1015,6 +1015,131 @@ static void uiDataChanged() {
   }
 }
 
+// ============================================================================
+// El Laboratuvarı: telefon kamerasıyla el ve yüz hareketleri (Firebase device/gesture, sys/net.h)
+// ============================================================================
+// Yön savurma: kaydırma (ekranın ortasından; ana ekran → başlatıcı, sayfalar, uygulamaların kaydırması).
+// tikla: dokunuş (x, y ekran oranı); imlec: konum saklanır, "onay" orada dokunur. yumruk: geri, zafer: ana
+// ekran, onay: iletişim kutusunda asıl seçenek, rock: Oyunlar, agiz_ac: bildirimler, goz_kirp2: ekranı
+// kapat/aç, gulumse ve öbürleri: ekranı uyandırır. Gölge Kılıcı oynanırken kes_<yön>, kalkan ve daire oyuna
+// gider. Kilitliyken, alarm çalarken ve klavye açıkken yalnız ekran uyanır (PIN atlanmaz).
+// Ağ görevinden: sıra (rev) eskiyse ya da anlık görüntüdeyse yalnız sıra alınır; saat biliniyorsa 15 sn'den
+// eski hareket atlanır; kuyruk doluysa fazlası atılır
+static void gestPush(const char* g, long long rev, long long at, bool snapshot, float x, float y) {
+  Lock l;
+  if (snapshot) {
+    if (rev > gestRevSeen) gestRevSeen = rev;
+    return;
+  }
+  if (rev <= gestRevSeen || !g || !g[0]) return;
+  gestRevSeen = rev;
+  if (timeOk() && at > 0 && llabs(nowMs() - at) > 15000) return;
+  if (gestN >= sizeof gestQ / sizeof gestQ[0]) return;
+  RemoteGesture& q = gestQ[gestN++];
+  strlcpy(q.g, g, sizeof q.g);
+  q.x = x, q.y = y;
+}
+static float gestCurX = -1, gestCurY = -1;
+static uint32_t gestCurAt = 0;
+static void gestSwipe(int dir) {
+  static const int DX[4] = {-90, 90, 0, 0}, DY[4] = {0, 0, -80, 80};
+  gs = Gesture();
+  gs.sx = 160, gs.sy = 130, gs.lx = 160 + DX[dir], gs.ly = 130 + DY[dir];
+  gestureUp();
+}
+static void gestTap(int x, int y) {
+  gs = Gesture();
+  gs.sx = gs.lx = constrain(x, 0, SCR_W - 1), gs.sy = gs.ly = constrain(y, 0, SCR_H - 1);
+  gestureUp();
+}
+static void shellRemoteGesture(const RemoteGesture& q) {
+  String g = q.g;
+  lastInteract = millis();
+  if (g == "goz_kirp2") {
+    if (scrOff) sysScreenOn();
+    else sysScreenOff();
+    return;
+  }
+  if (scrOff) {  // kapalı ekranı ilk hareket yalnız açar
+    sysScreenOn();
+    return;
+  }
+  if (saverOn) {
+    saverStop();
+    shellRedraw(true);
+    return;
+  }
+  if (lockActive || ringOn || kbm.active || gs.down) return;
+  if (g == "imlec") {
+    gestCurX = q.x, gestCurY = q.y, gestCurAt = millis();
+    return;
+  }
+#ifndef DX_MUSIC
+  if (shScreen == SH_APP && curApp == &APP_KILIC && klGesture(q.g)) return;
+#endif
+  static const char* const DIRN[4] = {"sol", "sag", "yukari", "asagi"};
+  for (int d = 0; d < 4; d++)
+    if (g == DIRN[d] || g == String("kes_") + DIRN[d]) {
+      gestSwipe(d);
+      return;
+    }
+  if (g == "tikla") {
+    if (q.x >= 0 && q.y >= 0) gestTap((int)(q.x * SCR_W), (int)(q.y * SCR_H));
+  } else if (g == "onay") {
+    if (ov.kind == OV_DIALOG && ov.primary >= 0 && ov.primary < (int)ov.opts.size()) {
+      auto cb = ov.cb;
+      int c = ov.primary;
+      ov = Overlay();
+      shellRedraw(true);
+      if (cb) cb(c);
+    } else if (!ov.kind && gestCurAt && millis() - gestCurAt < 3000 && gestCurX >= 0) {
+      gestTap((int)(gestCurX * SCR_W), (int)(gestCurY * SCR_H));
+    }
+  } else if (g == "yumruk") {
+    if (ov.kind == OV_DIALOG) return;  // iletişim kutusu yalnız seçimle kapanır
+    if (ov.kind) {
+      auto cb = ov.cb;
+      bool menu = ov.kind != OV_PANEL;
+      ov = Overlay();
+      shellRedraw(true);
+      if (menu && cb) cb(-1);
+    } else if (shScreen == SH_APP) appBack();
+    else if (shScreen == SH_LAUNCHER) homeShow();
+  } else if (g == "zafer") {
+    if (ov.kind == OV_DIALOG) return;
+    if (ov.kind) ov = Overlay();
+    if (shScreen == SH_APP) {
+      while (shScreen == SH_APP && curApp) {  // iç içe açılanlar da kapanır
+        appStack.clear();
+        appExit();
+      }
+    }
+    if (shScreen != SH_HOME) homeShow();
+    else shellRedraw(true);
+  } else if (g == "rock") {
+    if (!ov.kind) openApp(AID_GAMES);
+  } else if (g == "agiz_ac") {
+    if (!ov.kind) noticeOpen();
+  } else if (g == "daire_saat" || g == "daire_ters") {
+    if (shScreen == SH_LAUNCHER && !ov.kind) launcherSwipe(g == "daire_saat" ? SW_LEFT : SW_RIGHT);
+  } else if (g == "gulumse") {
+    uiToast("Merhaba! :)");
+  }
+  // avuc: site kronometreyi kendisi duraklatır/sürdürür (device/timer); kalkan ve öbür kes_ yönleri
+  // oyun dışında yok sayılır
+}
+static void applyRemoteGestures() {
+  RemoteGesture q[4];
+  int n;
+  {
+    Lock l;
+    n = gestN;
+    for (int i = 0; i < n; i++) q[i] = gestQ[i];
+    gestN = 0;
+  }
+  for (int i = 0; i < n; i++) shellRemoteGesture(q[i]);
+}
+
 #include "desk.h"
 #include "look.h"  // Görünüm uygulaması
 #include "tour.h"  // ilk açılış turu, çökme ekranı

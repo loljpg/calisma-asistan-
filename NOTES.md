@@ -282,3 +282,13 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Masa modu sarı ön uyarı (puan ≥ 0,6, çıkış 0,45). Ölçüm CSV'sine uyum ve CSI hızı.
 - Gözcü: `RssiKf.java` (Q 0,5, R 16, hız ≥ 1,5 dB/sn 1,5 sn, taban + 4 dB, > -75). APP_VER 3.
 - Kartta denenmedi: 50/sn ping'in modemlerde tutması, uyum eşiği gerçek odada, ağırlıklamanın etkisi.
+
+## El Laboratuvarı hareketleri (dev/daxen)
+- Kullanıcı (Dec 18) "Evet ekle": kendi sitesi el-laboratuvari.vercel.app'in kamera el/yüz hareketleriyle
+  kart menüde gezinsin, onay/geri yapsın, Gölge Kılıcı'nda kes_ yönleri ve kalkan çalışsın.
+- Biçim sitenin kaynağından (Vercel): `users/{uid}/device/gesture` = `{g, x?, y?, dir?, at, rev, src:'el-lab'}`.
+- Kod: `sys/net.h` takeGesture → `os/home.h` gestPush (rev/eskilik/kuyruk 4) → svcData
+  `applyRemoteGestures` → `shellRemoteGesture` (sahte kaydırma/dokunma) ve `kilic.h` `klGesture`.
+- Eşleme ve kurallar: docs/firebase.md "device/gesture". Testler: tests.cpp `testGesture`.
+- Kartta / kamerayla denenmedi. main'e gitmedi ("yayınla" bekliyor).
+

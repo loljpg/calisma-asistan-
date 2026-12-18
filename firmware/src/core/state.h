@@ -30,6 +30,15 @@ static volatile bool wantWeather = false;
 static SharedTimer outTimer, remoteTimer;
 static bool outTimerPending = false, remoteTimerDirty = false;
 static long long timerRevSeen = 0;
+// El Laboratuvarı (telefon kamerasıyla el/yüz hareketi): ağ görevi users/{uid}/device/gesture'dan alır,
+// arayüz görevi sırayla uygular (os/home.h shellRemoteGesture)
+struct RemoteGesture {
+  char g[16];
+  float x, y;  // tikla / imlec: ekran oranı (0 … 1); yoksa −1
+};
+static RemoteGesture gestQ[4];
+static uint8_t gestN = 0;
+static long long gestRevSeen = 0;
 
 static bool sdOk = false;
 static volatile bool assetsFresh = false;  // varlık paketi yeni indi: ekran baştan çizilsin (sys/assets.h)
