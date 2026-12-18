@@ -290,5 +290,5 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Kod: `sys/net.h` takeGesture → `os/home.h` gestPush (rev/eskilik/kuyruk 4) → svcData
   `applyRemoteGestures` → `shellRemoteGesture` (sahte kaydırma/dokunma) ve `kilic.h` `klGesture`.
 - Eşleme ve kurallar: docs/firebase.md "device/gesture". Testler: tests.cpp `testGesture`.
-- Kartta / kamerayla denenmedi. main'e gitmedi ("yayınla" bekliyor).
+- Kartta / kamerayla denenmedi. Sinan "Yayınla" (kart onayıyla) → main 645cfc0, fw-v180.
 
