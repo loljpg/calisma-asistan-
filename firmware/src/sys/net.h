@@ -67,6 +67,15 @@ static String authErrorText(const String& resp) {
   return "Buluta giriş yapılamadı";
 }
 
+// El Laboratuvarı eşleşmesi için kimlik belgesinin kopyası (web sunucusu ve yayın, Lock ile)
+static void elabShareToken(int expSec) {
+  Lock l;
+  elabTok = idToken;
+  elabUid = fbUid;
+  elabTokExp = timeOk() ? nowMs() + (long long)expSec * 1000 : 0;
+  if (elabSid.length()) elabPubWant = true;
+}
+
 // Şifre yalnızca ilk girişte kullanılır: giriş başarılı olunca yenileme anahtarı saklanır, şifre
 // silinir. Sonraki girişler anahtarla (securetoken); anahtar geçersizse şifre yeniden istenir.
 static bool fbRefresh(const String& key, const String& rtok) {
@@ -101,6 +110,7 @@ static bool fbRefresh(const String& key, const String& rtok) {
   int exp = String((const char*)(r["expires_in"] | "3600")).toInt();
   tokenAt = millis();
   tokenLife = (uint32_t)std::max(300, exp - 300) * 1000UL;
+  elabShareToken(exp);
   return idToken.length() > 0 && fbUid.length() > 0;
 }
 
@@ -146,6 +156,7 @@ static bool fbSignIn() {
   int exp = String((const char*)(r["expiresIn"] | "3600")).toInt();
   tokenAt = millis();
   tokenLife = (uint32_t)std::max(300, exp - 300) * 1000UL;
+  elabShareToken(exp);
   return idToken.length() > 0 && fbUid.length() > 0;
 }
 
@@ -186,6 +197,50 @@ static bool fbFetchView() {
   applyView(d.as<JsonVariantConst>());
   lastViewBody = resp;
   return true;
+}
+
+// El Laboratuvarı: eşleşmiş siteye kartın güncel kimlik belgesi (device/elab). Site bununla
+// yazmayı sürdürür; eşleşme kesilince düğüm silinir, eldeki belge en çok 1 saat daha geçerli kalır.
+static uint32_t elabRetryAt = 0;
+static void elabPublish() {
+  if ((int32_t)(millis() - elabRetryAt) < 0) return;
+  bool pub, del;
+  String sid, tok;
+  long long exp;
+  {
+    Lock l;
+    pub = elabPubWant;
+    del = elabDelWant;
+    elabPubWant = elabDelWant = false;
+    sid = elabSid;
+    tok = elabTok;
+    exp = elabTokExp;
+  }
+  int code = 0;
+  if (del && !sid.length()) {
+    httpsRequest("DELETE", fbUrl("device/elab"), "", code);
+    if (code != 200) {
+      Lock l;
+      elabDelWant = true;
+      elabRetryAt = millis() + 30000;
+    }
+    return;
+  }
+  if (!pub || !sid.length() || !tok.length()) return;
+  JsonDocument d;
+  d["s"] = sid;
+  d["t"] = tok;
+  d["exp"] = exp;
+  d["rev"] = timeOk() ? nowMs() : (long long)millis();
+  d["by"] = "device";
+  String body;
+  serializeJson(d, body);
+  httpsRequest("PUT", fbUrl("device/elab"), body, code);
+  if (code != 200) {
+    Lock l;
+    elabPubWant = true;
+    elabRetryAt = millis() + 30000;
+  }
 }
 
 static void fbPushStatus() {
@@ -983,6 +1038,7 @@ static void netTask(void*) {
           netPhase = "durum";
           fbPushStatus();
         }
+        elabPublish();
         if (!live.c && idToken.length() && (int32_t)(millis() - live.retryAt) >= 0) {
           netPhase = "canlı akış bağlanıyor";
           liveConnect();

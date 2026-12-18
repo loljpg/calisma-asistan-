@@ -39,6 +39,16 @@ struct RemoteGesture {
 static RemoteGesture gestQ[4];
 static uint8_t gestN = 0;
 static long long gestRevSeen = 0;
+// El Laboratuvarı eşleştirmesi (docs/firebase.md "device/elab"). Lock ile.
+static String elabSid;             // eşleşmiş oturum (NVS "elab"/"sid"); boşsa eşleşme yok
+static char elabCode[11] = "";      // QR'daki tek kullanımlık kod; boşsa kod yok
+static uint32_t elabCodeUntil = 0;  // kodun bitişi (millis)
+static uint8_t elabCodeFails = 0;   // yanlış kod denemesi
+static String elabTok;              // kartın güncel kimlik belgesi (bulut girişinden)
+static String elabUid;              // bulut hesabının uid'i
+static long long elabTokExp = 0;    // belgenin bitişi (epoch ms; 0: saat bilinmiyor)
+static bool elabPubWant = false, elabDelWant = false;  // ağ görevi device/elab'ı yazsın / silsin
+static uint32_t elabPairedAt = 0;   // son eşleşme (millis; ekran "bağlandı" der)
 
 static bool sdOk = false;
 static volatile bool assetsFresh = false;  // varlık paketi yeni indi: ekran baştan çizilsin (sys/assets.h)

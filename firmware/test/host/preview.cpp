@@ -211,6 +211,17 @@ int main(int argc, char** argv) {
     shot("44-ekran");
     setGo(SP_ACCOUNT);
     shot("45-hesap");
+    setGo(SP_ELAB);
+    shot("45b-ellab");
+    elabTok = "t";
+    elabUid = "u";
+    setElabCode();
+    shot("45c-ellab-qr");
+    elabClaim(elabCode, nullptr);
+    elabQrUrl = "";
+    setDrawElab();
+    shot("45d-ellab-bagli");
+    elabUnpair();
     setGo(SP_STORAGE);
     shot("46-depolama");
     setGo(SP_UPDATE);

@@ -604,6 +604,23 @@ static void webProc(Proc* p) {
   webProcP = nullptr;
 }
 
+// El Laboratuvarı: QR'daki tek kullanımlık kodla gelen tarayıcıyı siteye yönlendirir (core/elab.h).
+// Giriş kodu istemez; kodun kendisi yetkidir. Adresin # sonrası sunucuya (Vercel) gönderilmez.
+static void webElab() {
+  webLastReq = millis();
+  String why, sid = elabClaim(web->arg("c"), &why);
+  web->sendHeader("Cache-Control", "no-store");
+  web->sendHeader("Referrer-Policy", "no-referrer");
+  if (!sid.length()) {
+    web->send(403, "text/html; charset=utf-8", String(FPSTR(WEB_HEAD)) + "<h2>El Laboratuvarı</h2><p>" + webEsc(why) + "</p></main></body></html>");
+    return;
+  }
+  String url = elabRedirectUrl(sid);
+  sysLog("web", "El Laboratuvarı eşleşti");
+  web->sendHeader("Location", url);
+  web->send(302, "text/html; charset=utf-8", String(FPSTR(WEB_HEAD)) + "<p><a href='" + webEsc(url) + "'>El Laboratuvarı'nı aç</a></p></main></body></html>");
+}
+
 static bool webStart() {
   if (web) return true;
   if (WiFi.status() != WL_CONNECTED) return false;
@@ -682,6 +699,7 @@ static bool webStart() {
   web->on("/gorunum.json", HTTP_GET, webLookJson);
   web->on("/gorunum", HTTP_POST, webLookPost);
   web->on("/wifi", HTTP_POST, webWifiPost);
+  web->on("/el", HTTP_GET, webElab);
   web->onNotFound([]() { web->send(404, "text/plain", "yok"); });
   web->begin();
   webSetMsg("");

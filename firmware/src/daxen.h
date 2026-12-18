@@ -10,6 +10,7 @@
 #include "core/migrate.h"
 #include "core/log.h"
 #include "core/auth.h"
+#include "core/elab.h"  // El Laboratuvarı eşleştirmesi (QR, tek kullanımlık kod)
 #include "core/netcalc.h"
 #include "core/miniscan.h"
 #include "ui/theme.h"

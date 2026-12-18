@@ -1116,6 +1116,47 @@ static void gest(const char* g, long long rev, float x = -1, float y = -1) {
   gestPush(g, rev, 0, false, x, y);
   applyRemoteGestures();
 }
+static void testElab() {
+  group("El Laboratuvarı eşleştirmesi");
+  elabUnpair();
+  elabTok = "";
+  elabUid = "";
+  String why;
+  CHECK(elabClaim("X", &why) == "" && why.indexOf("Kod yok") >= 0);
+  String c = elabNewCode();
+  CHECK(c.length() == 10 && elabCodeLeft() > 0);
+  CHECK(elabClaim(c, &why) == "" && why.indexOf("buluta") >= 0);  // bulut yokken kod harcanmaz
+  CHECK(elabCodeLeft() > 0);
+  elabTok = "eyJhbGciOi.eyJ1c2VyIn0.c2ln";
+  elabUid = "uid123";
+  elabTokExp = 1795580000000LL;
+  cfg.dbUrl = "https://ornek-default-rtdb.europe-west1.firebasedatabase.app";
+  cfg.apiKey = "AIzaTEST";
+  cfg.password = "gizli-sifre";
+  cfg.rtok = "YENILEME";
+  CHECK(elabClaim(c + "X", &why) == "" && why == "Kod yanlış.");
+  String sid = elabClaim(c, &why);
+  CHECK(sid.length() == 16 && elabPaired() && elabPubWant);
+  CHECK(elabCodeLeft() == 0 && elabClaim(c, &why) == "");  // tek kullanımlık
+  String u = elabRedirectUrl(sid);
+  CHECK(u.startsWith("https://el-laboratuvari.vercel.app/#daxen=1&db=https%3A%2F%2Fornek"));
+  CHECK(u.indexOf("&u=uid123&s=" + sid + "&exp=1795580000000&t=eyJhbGciOi.eyJ1c2VyIn0.c2ln") > 0);
+  CHECK(u.indexOf("gizli") < 0 && u.indexOf("YENILEME") < 0);  // şifre ve yenileme anahtarı yok
+  String c2 = elabNewCode();
+  CHECK(elabClaim(c2, &why) != sid);  // yeni eşleşme yeni kimlik: eski tablet bırakılır
+  String c3 = elabNewCode();
+  for (int i = 0; i < 5; i++) elabClaim("YANLIS", &why);
+  CHECK(elabClaim(c3, &why) == "");  // 5 yanlışta kod silinir
+  elabNewCode();
+  elabCodeUntil = millis() - 1;  // süresi doldu
+  CHECK(elabCodeLeft() == 0);
+  elabUnpair();
+  CHECK(!elabPaired() && elabDelWant);
+  elabDelWant = false;
+  cfg.password = "";
+  cfg.rtok = "";
+}
+
 static void testGesture() {
   group("el hareketleri (El Laboratuvarı)");
   ov = Overlay();
@@ -4434,6 +4475,7 @@ int main() {
   testSentry();
   testRadar();
   testInterface();
+  testElab();  // en sonda: esp_random dizisini kaydırır
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);  // her kullanım begin()/end() içinde
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

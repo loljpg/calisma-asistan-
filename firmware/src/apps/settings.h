@@ -1,15 +1,16 @@
 #pragma once
+#include "../ui/qr.h"  // El Laboratuvarı QR'ı
 // Ayarlar: Wi-Fi (tarama, şifre, kayıtlı ağlar; müzik oturumunda kulaklık), Oturum, Ekran, Bulut hesabı,
 // Depolama, Güncelleme, Sistem bilgisi, Güvenlik.
 #include "../os/shell.h"
 #include <SD.h>
 
-enum SetPage : uint8_t { SP_MAIN, SP_WIFI, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY };
+enum SetPage : uint8_t { SP_MAIN, SP_WIFI, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY, SP_ELAB };
 static uint8_t setPage = SP_MAIN;
 static bool setDirect = false;  // doğrudan bir sayfadan açıldı (geri: uygulamadan çık)
 static int wifiFirst = 0;
 static const int SET_ROW = 26;
-static const char* const SET_TITLES[] = {"Ayarlar", "Wi-Fi", "Ekran", "Bulut hesabı", "Depolama", "Güncelleme", "Sistem", "Güvenlik"};
+static const char* const SET_TITLES[] = {"Ayarlar", "Wi-Fi", "Ekran", "Bulut hesabı", "Depolama", "Güncelleme", "Sistem", "Güvenlik", "El Laboratuvarı"};
 
 // --- Ana liste ---
 struct SetRow {
@@ -245,7 +246,57 @@ static void setDrawAccount() {
     text(fit(rows[i][1], F_SM, 170), 290, y + 17, F_SM, C_TEXT2, C_BG, MR_DATUM);
     drawIcon(I_RIGHT, 294, y + 10, 12, C_TEXT3, C_BG);
   }
-  button(12, 210 - 4, 296, 30, "Telefon tarayıcısından gir", B_NORMAL, I_PHONE);
+  button(12, 210 - 4, 146, 30, "Tarayıcıdan gir", B_NORMAL, I_PHONE);
+  button(162, 210 - 4, 146, 30, "El Lab'a bağla", B_NORMAL, I_PHONE);
+}
+
+// --- El Laboratuvarı (core/elab.h): QR ile tablet/telefon bağlama ---
+static String elabQrUrl;
+static uint32_t elabShownPair = 0;
+static void setDrawElab() {
+  fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
+  uint32_t left = elabCodeLeft();
+  bool paired = elabPaired();
+  int tw = SCR_W - 24, y = HDR_H + 10;
+  if (left && elabQrUrl.length()) {
+    Qr q;
+    qrMake(q, elabQrUrl);
+    const int box = 160;
+    int w = q.size ? std::max(1, box / (q.size + 8)) * (q.size + 8) : 0;
+    qrDraw(q, SCR_W - 6 - w, HDR_H + (SCR_H - HDR_H - w) / 2, box);
+    tw = SCR_W - w - 22;
+    for (const String& l : wrapText("Tableti kartla aynı Wi-Fi'ye bağla, QR'ı kamerayla okut.", F_SM, tw, 5)) {
+      text(l, 10, y, F_SM, C_TEXT, C_BG);
+      y += 19;
+    }
+    y += 6;
+    char t[40];
+    snprintf(t, sizeof t, "Kalan süre %u:%02u", (unsigned)(left / 60000), (unsigned)(left / 1000 % 60));
+    for (const String& l : wrapText(String(t) + " · tek kullanımlık", F_XS, tw, 2)) {
+      text(l, 10, y, F_XS, C_TEXT2, C_BG);
+      y += 15;
+    }
+    text(fit(elabQrUrl.substring(7, elabQrUrl.indexOf('?')), F_XS, tw), 10, y + 4, F_XS, C_TEXT3, C_BG);
+    return;
+  }
+  drawIcon(I_PHONE, 12, y, 24, paired ? C_ACC : C_TEXT3, C_BG);
+  text(paired ? "Bir tablet bağlı" : "Bağlı tablet yok", 46, y + 2, F_MD, C_TEXT, C_BG);
+  y += 40;
+  for (const String& l : wrapText("El Laboratuvarı'nın el ve yüz hareketleri kartı yönetir. Bağlamak için yeni kod al; "
+                                  "kod 5 dakika geçerli ve bir kez kullanılır. Şifren paylaşılmaz.", F_SM, tw, 5)) {
+    text(l, 12, y, F_SM, C_TEXT2, C_BG);
+    y += 19;
+  }
+  button(12, 198, paired ? 146 : 296, 36, "Yeni kod al", B_PRIMARY, I_REFRESH);
+  if (paired) button(162, 198, 146, 36, "Ayır", B_NORMAL, I_POWER);
+}
+
+static void setElabCode() {
+  if (!wifiConnected()) return alertBox("Wi-Fi gerekli", "Tablet ve kart aynı Wi-Fi ağında olmalı.");
+  if (!hasCreds()) return alertBox("Bulut hesabı yok", "Önce Ayarlar → Bulut hesabı'nı gir.");
+  if (!webStart()) return alertBox("Bellek açılıyor", "Bulut bağlantısı duraklatıldı; birkaç saniye sonra yeniden dokun.");
+  elabQrUrl = "http://" + wifiIp() + "/el?c=" + elabNewCode();
+  setDrawElab();
 }
 
 static void setEditAccount(int i) {
@@ -472,6 +523,7 @@ static void setDrawPage() {
     case SP_UPDATE: setDrawUpdate(); break;
     case SP_SYSTEM: setDrawSystem(); break;
     case SP_SECURITY: setDrawSecurity(); break;
+    case SP_ELAB: setDrawElab(); break;
   }
 }
 
@@ -583,7 +635,10 @@ static void setTap(int x, int y) {
       break;
     }
     case SP_ACCOUNT:
-      if (y >= 200) {
+      if (y >= 200 && x >= 160) {
+        elabShownPair = elabPairedAtGet();
+        setGo(SP_ELAB);
+      } else if (y >= 200) {
         if (!wifiConnected()) {
           alertBox("Wi-Fi gerekli", "Tarayıcıdan girmek için kart ve telefon aynı Wi-Fi ağında olmalı.");
         } else if (!webStart()) {
@@ -595,6 +650,16 @@ static void setTap(int x, int y) {
         int i = (y - HDR_H - 50) / 32;
         if (i >= 0 && i < 4) setEditAccount(i);
       }
+      break;
+    case SP_ELAB:
+      if (elabCodeLeft()) break;
+      if (y >= 198 && (x < 160 || !elabPaired())) setElabCode();
+      else if (y >= 198 && elabPaired())
+        dialog("Bağlantıyı kes", "Tablet en geç 1 saat içinde kartı yönetemez olur.", {"Vazgeç", "Kes"}, [](int c) {
+          if (c != 1) return;
+          elabUnpair();
+          if (setPage == SP_ELAB) setDrawElab();
+        });
       break;
     case SP_STORAGE:
       if (y >= HDR_H + 104 && y < HDR_H + 144) {
@@ -667,10 +732,27 @@ static void setTick() {
     }
   } else if (setPage == SP_SYSTEM && millis() % 10000 < 700) {
     setDrawSystem();
+  } else if (setPage == SP_ELAB) {
+    uint32_t pa = elabPairedAtGet();
+    if (pa && pa != elabShownPair) {
+      elabShownPair = pa;
+      elabQrUrl = "";
+      toast("Tablet bağlandı");
+      setDrawElab();
+    } else if (elabQrUrl.length()) {
+      if (!elabCodeLeft()) elabQrUrl = "";
+      setDrawElab();
+    }
   }
 }
 
 static bool setBack() {
+  if (setPage == SP_ELAB) {
+    elabCodeClear();
+    elabQrUrl = "";
+    setGo(SP_ACCOUNT);
+    return true;
+  }
   if (setPage != SP_MAIN && !setDirect) {
     setGo(SP_MAIN);
     return true;
@@ -683,6 +765,8 @@ static void setOpen() {
 }
 static void setClose() {
   setDirect = false;
+  elabCodeClear();
+  elabQrUrl = "";
   webStop();  // Bulut hesabı → tarayıcıdan gir ile açıldıysa
 }
 

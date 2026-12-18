@@ -41,6 +41,7 @@ users/{uid}/
     status        Cihaz yazar, telefon okur
     timer         Ortak kronometre: ikisi de yazar, ikisi de okur
     gesture       El Laboratuvarı (kamera) yazar, cihaz okur
+    elab          Cihaz yazar: El Laboratuvarı'nın güncel kimlik belgesi
 ```
 
 İki taraf da `users/{uid}/device.json` adresini **canlı akışla** (REST streaming, `Accept: text/event-stream`)
@@ -130,4 +131,40 @@ olanı atlar. Kuyruk 4 hareket (`os/home.h` `gestPush` / `shellRemoteGesture`).
 
 PIN kilidi, gelen arama ve klavye açıkken hareketler uygulanmaz; ekran kapalıyken ilk hareket yalnızca uyandırır.
 `avuc` sitenin kendisince `device/timer`'a çevrilir.
+
+### El Laboratuvarı'nı QR ile bağlama (device/elab)
+
+Şifre yazmadan bağlamak için: kartta **Ayarlar → Bulut hesabı → El Lab'a bağla → Yeni kod al**.
+Kurallar değişmeden (`auth.uid === $uid`) çalışır; site, kartın kendi hesabının kimlik belgesiyle yazar.
+
+1. Kart QR gösterir: `http://<kartın IP'si>/el?c=<KOD>`. KOD 10 harf (`A-Z` ve `2-9`, karışan harfler yok),
+   5 dakika geçerli, tek kullanımlık; 5 yanlış denemede silinir. Tablet kartla aynı Wi-Fi'de olmalı.
+2. Doğru kodla gelen tarayıcıyı kart `302` ile siteye yönlendirir (`Cache-Control: no-store`, `Referrer-Policy: no-referrer`):
+
+```
+https://el-laboratuvari.vercel.app/#daxen=1&db=<veritabanı adresi>&k=<Web API anahtarı>&u=<uid>&s=<eşleşme kimliği>&exp=<ms>&t=<kimlik belgesi>
+```
+
+   Değerler URL kodlu (`URLSearchParams` ile okunur). `t` Firebase kimlik belgesidir (JWT, en çok 1 saat);
+   `exp` bitişi (epoch ms, saat bilinmiyorsa 0; asıl bitiş JWT'nin `exp` alanında). `s` 16 onaltılık karakter.
+   Şifre ve yenileme anahtarı hiçbir zaman verilmez. `#` sonrası Vercel'e gönderilmez.
+3. Site açılınca `#daxen=1` görürse değerleri saklar (localStorage), adres çubuğunu temizler
+   (`history.replaceState(null, '', location.pathname)`) ve `t` ile yazar/okur:
+   `PUT {db}/users/{u}/device/gesture.json?auth={t}`, `GET …/device/timer.json?auth={t}`.
+4. Kart belgesini yeniledikçe (yaklaşık 55 dakikada bir, bitişten en az 5 dk önce) yazar:
+
+```json
+{ "s": "9f2c…", "t": "<yeni kimlik belgesi>", "exp": 1795583600000, "rev": 1795580300000, "by": "device" }
+```
+
+   Site `GET …/device/elab.json?auth={t}` ile (ya da `device` canlı akışından) okur; `s` kendi
+   eşleşmesiyse `t`'yi yenisiyle değiştirir. `s` farklıysa ya da düğüm yoksa eşleşme bitmiştir: site
+   yazmayı bırakır ve "Kartta yeniden QR okut" der. Önerilen: 5 dakikada bir ve 401 alınca bak.
+5. Her yeni eşleşme yeni `s` üretir (önceki tablet bırakılır). Kartta **Ayır** düğümü siler. Elde kalan
+   belge Firebase'in sınırı yüzünden en çok 1 saat daha geçerlidir. Kart kapalıyken yenileme gelmez;
+   belge bitince site kartın açılmasını bekler (kart açılınca yenisini yazar).
+
+Güvenlik: QR yalnız 5 dakikalık, tek kullanımlık bir koddur; yetkiyi kart verir. Kimlik belgesi
+hesabın tüm verisine erişir (kurallar uid düzeyinde), bu yüzden tableti güvendiğin yerde bağla.
+Kart yerel sunucusu (`/el`) giriş kodu istemez ama kod olmadan bir şey vermez.
 

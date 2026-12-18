@@ -14,6 +14,7 @@ static void loadConfig() {
   cfg.apiKey = prefs.getString("key", "");
   cfg.email = prefs.getString("mail", "");
   cfg.password = prefs.getString("pass", "");
+  elabSid = prefs.getString("elab", "");
   cfg.invert = prefs.getBool("inv2", DEFAULT_INVERT);
   cfg.calibrated = prefs.getBool("cal", false);
   cfg.swapXY = prefs.getBool("cswap", false);
