@@ -292,7 +292,7 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Eşleme ve kurallar: docs/firebase.md "device/gesture". Testler: tests.cpp `testGesture`.
 - Kartta / kamerayla denenmedi. Sinan "Yayınla" (kart onayıyla) → main 645cfc0, fw-v180.
 
-## El Laboratuvarı QR eşleştirmesi (main, fw-v18x)
+## El Laboratuvarı QR eşleştirmesi (main 7fecb87, fw-v182)
 - Kullanıcı (Dec 18) telefonsuz, Google 2FA yüzünden Firebase bilgilerini alamıyor; "kartta El Lab'a bağla
   QR'ı" istedi, "Yayınlasın direkt". Kurallar konsolsuz değişemediği için kartın kimlik belgesi kullanıldı.
 - Kod: `core/elab.h` (kod, eşleşme, yönlendirme adresi), `sys/web.h` `/el`, `sys/net.h` `elabShareToken`/
