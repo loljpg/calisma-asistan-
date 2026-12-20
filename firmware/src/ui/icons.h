@@ -35,7 +35,7 @@ enum Icon : uint8_t {
   I_TILES, I_GRID, I_ROOK, I_BLOCKS, I_EYE, I_TEXT, I_PASTE, I_POWER, I_UPDATE,
   I_DISPLAY, I_LIST, I_STOPWATCH, I_ALARM, I_DICE, I_SPEAKER_OFF, I_PULSE, I_TERMINAL,
   I_LINE, I_RECT, I_OVAL, I_RECTF, I_OVALF, I_DROPPER, I_REDO, I_MIRROR, I_MORE, I_BALL,
-  I_INFINITY, I_HEART, I_STYLO, I_WAVE, I_SWORD, I_SENTRY, I_RADAR, I_COUNT
+  I_INFINITY, I_HEART, I_STYLO, I_WAVE, I_SWORD, I_SENTRY, I_RADAR, I_BITCOIN, I_COUNT
 };
 
 static const int8_t ICD_APPS[] = {R_ 8, 8, 13, 13, R_ 27, 8, 13, 13, R_ 8, 27, 13, 13, R_ 27, 27, 13, 13, E_};
@@ -163,6 +163,9 @@ static const int8_t ICD_SENTRY[] = {Q_ 6, 24, 5, 39, 11, 38, 27, 24, 42, 10, 27,
                                     P_ 6, 14, 25, 19, 25, 22, 18, 26, 31, 29, 25, 34, 25, E_};
 // Radar: iki halka, tarayan çizgi, iki nokta
 static const int8_t ICD_RADAR[] = {C_ 24, 24, 18, C_ 24, 24, 9, L_ 24, 24, 37, 11, D_ 31, 32, 2, D_ 14, 16, 2, D_ 24, 24, 2, E_};
+static const int8_t ICD_BITCOIN[] = {C_ 24, 24, 19, L_ 19, 13, 19, 35, P_ 6, 19, 13, 27, 13, 31, 16, 31, 20, 27, 23, 19, 23,
+                                     P_ 6, 19, 23, 28, 23, 32, 26, 32, 32, 28, 35, 19, 35, L_ 22, 9, 22, 13, L_ 27, 9, 27, 13,
+                                     L_ 22, 35, 22, 39, L_ 27, 35, 27, 39, E_};
 
 static const int8_t* const ICON_DEFS[I_COUNT] = {
     nullptr, ICD_APPS, ICD_SETTINGS, ICD_WIFI, ICD_WIFI_OFF, ICD_BT, ICD_SD, ICD_CHIP, ICD_CODE, ICD_NOTES, ICD_FOLDER,
@@ -173,7 +176,7 @@ static const int8_t* const ICON_DEFS[I_COUNT] = {
     ICD_LOCK, ICD_SEARCH, ICD_PHONE, ICD_FLAME, ICD_CHART, ICD_NOTE, ICD_GLOBE, ICD_FLAG, ICD_MINE, ICD_SNAKE,
     ICD_TILES, ICD_GRID, ICD_ROOK, ICD_BLOCKS, ICD_EYE, ICD_TEXT, ICD_PASTE, ICD_POWER, ICD_UPDATE,
     ICD_DISPLAY, ICD_LIST, ICD_STOPWATCH, ICD_ALARM, ICD_DICE, ICD_SPEAKER_OFF, ICD_PULSE, ICD_TERMINAL,
-    ICD_LINE, ICD_RECT, ICD_OVAL, ICD_RECTF, ICD_OVALF, ICD_DROPPER, ICD_REDO, ICD_MIRROR, ICD_MORE, ICD_BALL, ICD_INFINITY, ICD_HEART, ICD_STYLO, ICD_WAVE, ICD_SWORD, ICD_SENTRY, ICD_RADAR,
+    ICD_LINE, ICD_RECT, ICD_OVAL, ICD_RECTF, ICD_OVALF, ICD_DROPPER, ICD_REDO, ICD_MIRROR, ICD_MORE, ICD_BALL, ICD_INFINITY, ICD_HEART, ICD_STYLO, ICD_WAVE, ICD_SWORD, ICD_SENTRY, ICD_RADAR, ICD_BITCOIN,
 };
 
 #undef L_
@@ -284,6 +287,7 @@ static uint16_t iconTint(uint8_t id) {
     case I_GAMEPAD: case I_SWORD: case I_ROOK: case I_GRID: case I_TILES: case I_MINE: case I_SNAKE: case I_BLOCKS: case I_BALL: c = rgbn(235, 130, 60); break;
     case I_PENCIL: case I_PHOTO: case I_HEADPHONES: case I_STYLO: case I_WAVE: c = rgbn(225, 100, 160); break;
     case I_CHART: c = rgbn(220, 180, 60); break;
+    case I_BITCOIN: c = rgbn(245, 150, 40); break;
     case I_TERMINAL: case I_CODE: case I_PULSE: case I_FOLDER: case I_LIGHT: c = rgbn(150, 120, 230); break;
     case I_APPS: case I_DISPLAY: return C_ACC;
     default: return C_TEXT;  // Ayarlar, Sistem…

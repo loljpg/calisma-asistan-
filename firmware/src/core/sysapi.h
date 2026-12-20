@@ -103,6 +103,13 @@ static int webProgress();  // yükleme sürüyorsa yüzde, yoksa -1
 static int webUploadCount();
 #endif
 static String webCode();
+#ifndef DX_MUSIC
+// --- Satoshi (sys/satoshi.h) ---
+static bool satStart(String* why = nullptr);
+static void satStop();
+static bool satRunning();
+static void satSaveCfg();
+#endif
 
 // --- Ağ teşhisi (sys/netdiag.h) ---
 #ifndef DX_MUSIC  // müzik oturumunda ağ araçları yok

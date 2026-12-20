@@ -176,6 +176,17 @@ static String webStatus() { return "Alındı: Sezen Aksu - Gidiyorum.mp3 (3,3 MB
 static int webProgress() { return -1; }
 static int webUploadCount() { return 4; }
 static String webCode() { return webOn ? "482913" : ""; }
+static bool g_satOn = false;
+static bool satStart(String* why) {
+  if (!satAddrOk(satCfg.addr)) {
+    if (why) *why = "Önce geçerli bir Bitcoin adresi gir.";
+    return false;
+  }
+  return g_satOn = true;
+}
+static void satStop() { g_satOn = false; }
+static bool satRunning() { return g_satOn; }
+static void satSaveCfg() {}
 // Ağ teşhisi: bilgisayarda gerçek ağ yok; işler anında biter ve sabit, gerçekçi çıktı üretir
 static bool g_ndBusy = false;
 static String g_ndErr;

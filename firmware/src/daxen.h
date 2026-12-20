@@ -11,6 +11,7 @@
 #include "core/log.h"
 #include "core/auth.h"
 #include "core/elab.h"  // El Laboratuvarı eşleştirmesi (QR, tek kullanımlık kod)
+#include "core/satcalc.h"  // Satoshi: SHA-256d, stratum işi, zorluk, adres doğrulama
 #include "core/netcalc.h"
 #include "core/miniscan.h"
 #include "ui/theme.h"
@@ -63,6 +64,7 @@
 #include "apps/network.h"
 #include "apps/sentry.h"  // Oda Nöbetçisi: Wi-Fi CSI ile hareket, ışık değişimi
 #include "apps/radar.h"   // Ağ Radarı: aynı Wi-Fi'deki cihazlar, üretici ve ad
+#include "apps/satoshi.h"  // Satoshi: öğrenme amaçlı Bitcoin solo kazısı
 #else
 #include "apps/player.h"  // SD'den Bluetooth kulaklığa müzik
 #include "apps/focus.h"   // odak sesleri (kartta üretilen gürültüler)

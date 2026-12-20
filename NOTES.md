@@ -301,3 +301,12 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Site tarafı yapılmadı (başka oturum): biçim docs/firebase.md "El Laboratuvarı'nı QR ile bağlama".
 - Kartta ve tabletle denenmedi.
 
+## Satoshi: Bitcoin solo kazısı (dev/daxen)
+- Kullanıcı (Dec 20, fikirler kanalı) CYD'de öğrenme amaçlı solo kazı istedi (NerdMiner tarzı, piyango mantığı;
+  kazanç beklemiyor), adını kendisi seçti: "Satoshi". Ödül adresi kodda olmasın, kendisi girsin.
+- Araçlar içinde (uygulama ~20 KB; yer var). Kod: `core/satcalc.h`, `sys/satoshi.h`, `apps/satoshi.h`,
+  `sys/web.h` `/satoshi`, simge `I_BITCOIN`, AID_SATOSHI (AID_LOOK'tan önce; müzik tablosunda APP_SESSION).
+- Testler: tests.cpp `testSatoshi` (ilk blok, blok 125552, merkle, adresler Python başvurusuyla).
+- Kartta ve gerçek havuzda denenmedi: hız, ısı, public-pool.io'nun suggest_difficulty'yi kabulü. Belge: docs/satoshi.md.
+- main'e gitmedi ("yayınla" bekliyor).
+

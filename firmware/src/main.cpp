@@ -71,6 +71,7 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/hunt.h"    // tilki avı: dönerek yön bulma, sıcak-soğuk
 #include "sys/vanelink.h"  // DAXEN Gözcü telefon bağlantısı ve ev haritası
 #include "sys/services.h"
+#include "sys/satoshi.h"  // Satoshi: Bitcoin solo kazısı (stratum, kazı görevleri)
 #include "sys/session.h"  // oturumlar: Müzik oturumunun yazılımını hazırlar ve açar
 
 // ============================================================================
@@ -324,6 +325,7 @@ void setup() {
   sysLog("bellek", "açılış bitti (" + String(bootDoneMs / 100 / 10.0f, 1) + " sn): " + String(ESP.getFreeHeap() / 1024) +
                        " KB boş, en büyük blok " + String(ESP.getMaxAllocHeap() / 1024) + " KB");
   netGo = true;  // ağ görevi asıl döngüsüne geçer
+  satBoot();     // Satoshi: ayarlar; "açılışta başlat" açıksa kazı
   lastInteract = millis();
   noticeBootCheck();  // yeni sürüm kurulduysa bildirim (os/notify.h)
   homeShow();

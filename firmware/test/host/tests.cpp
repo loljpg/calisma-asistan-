@@ -1086,7 +1086,7 @@ static void testNet() {
   CHECK(at[AID_TRANSFER] == &APP_TRANSFER && at[AID_CALC] == &APP_CALC && at[AID_PLAYER] == &APP_SESSION);
   CHECK(at[AID_CLOCK] == &APP_CLOCK && at[AID_WEATHER] == &APP_WEATHER && at[AID_TODO] == &APP_TODO && at[AID_GAMES] == &APP_GAMES);
   CHECK(at[AID_PHOTOS] == &APP_PHOTOS && at[AID_READER] == &APP_READER && at[AID_DRAW] == &APP_DRAW && at[AID_CARDS] == &APP_CARDS);
-  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_MARKET] == &APP_MARKET && at[AID_SENTRY] == &APP_SENTRY && at[AID_RADAR] == &APP_RADAR && at[AID_SESSION] == &APP_SESSION && appTableCount() == 28);
+  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_MARKET] == &APP_MARKET && at[AID_SENTRY] == &APP_SENTRY && at[AID_RADAR] == &APP_RADAR && at[AID_SATOSHI] == &APP_SATOSHI && at[AID_SESSION] == &APP_SESSION && appTableCount() == 29);
   CHECK(at[AID_STYLO] == &APP_SESSION && at[AID_FOCUS] == &APP_SESSION);  // müzik uygulamaları Araçlar'da oturum geçişi
 
   group("terminal ağ komutları");
@@ -1116,6 +1116,98 @@ static void gest(const char* g, long long rev, float x = -1, float y = -1) {
   gestPush(g, rev, 0, false, x, y);
   applyRemoteGestures();
 }
+static String satHashHex(const uint8_t h[32]) {  // ekranda/kaşiflerde görülen sıra (ters)
+  uint8_t r[32];
+  for (int i = 0; i < 32; i++) r[i] = h[31 - i];
+  return satToHex(r, 32);
+}
+
+static void testSatoshi() {
+  group("Satoshi (SHA-256d, stratum, adres)");
+  uint8_t h[32];
+  satSha256((const uint8_t*)"abc", 3, h);
+  CHECK(satToHex(h, 32) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  std::vector<uint8_t> g;
+  CHECK(satFromHex("0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001d1dac2b7c", g));
+  satSha256d(g.data(), g.size(), h);
+  CHECK(satHashHex(h) == "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f");  // ilk blok
+  // Blok 125552'yi stratum işi gibi kur: merkle kökünü coinbase'siz vermek için dal yok, coinbase = kök değil;
+  // bunun yerine başlığı doğrudan sına (ara durum yolu genel SHA-256d ile aynı sonucu vermeli)
+  SatJob j;
+  j.version = "00000001";
+  j.prevhash = "ab02cd818b9e567ee21793cddef299feb29ad444a41b85b8000008a300000000";
+  j.ntime = "4dd7f5c7";  // 1305998791
+  j.nbits = "1a44b9f2";
+  j.coinb1 = "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff2003e8e10c";
+  j.coinb2 = "ffffffff0100f2052a010000001976a914000000000000000000000000000000000000000088ac00000000";
+  j.branch = {"1111111111111111111111111111111111111111111111111111111111111111", "2222222222222222222222222222222222222222222222222222222222222222"};
+  SatWork w;
+  CHECK(satBuildWork(j, "a1b2c3d4", "00000001", w));
+  CHECK(satToHex(w.header + 36, 32) == "5ced5befe07735776e7c49294d3e623ea4258fd9ac1a6cd7b7b5c3d8c5ed26d6");  // merkle (Python ile)
+  CHECK(satToHex(w.header + 4, 32) == "81cd02ab7e569e8bcd9317e2fe99f2de44d49ab2b8851ba4a308000000000000");  // önceki blok, iç sıra
+  // Gerçek blok 125552: merkle kökünü yerine koyup ara durumu yeniden hesapla, bilinen nonce'u dene
+  std::vector<uint8_t> mk;
+  satFromHex("e320b6c2fffc8d750423db8b1eb942ae710e951ed797f7affc8892b0f1fc122b", mk);
+  memcpy(w.header + 36, mk.data(), 32);
+  uint32_t wd[16];
+  memcpy(w.mid, SAT_H0, 32);
+  for (int k = 0; k < 16; k++) wd[k] = satBe32(w.header + k * 4);
+  satCompress(w.mid, wd);
+  for (int k = 0; k < 3; k++) w.tail[k] = satBe32(w.header + 64 + k * 4);
+  uint32_t out[8];
+  satHashNonce(w, 2504433986u, out);
+  for (int k = 0; k < 8; k++) satPutBe32(h + k * 4, out[k]);
+  CHECK(satHashHex(h) == "00000000000000001e8d6829a8a21adc5d38d0a473b144b6765798e61f98bd1d");
+  satPutLe32(w.header + 76, 2504433986u);
+  uint8_t h2[32];
+  satSha256d(w.header, 80, h2);
+  CHECK(memcmp(h, h2, 32) == 0);
+  double d = satHashDiff(out);
+  CHECK(d > 3.59e10 && d < 3.61e10);  // 0x1e8d68… ≈ 36 milyar zorluk (Python: 3,60e10)
+  double nd = satNbitsDiff(0x1a44b9f2);
+  CHECK(nd > 244000 && nd < 245200);  // o günün ağ zorluğu ≈ 244 112
+  CHECK(fabs(satNbitsDiff(0x1d00ffff) - 1.0) < 1e-9);
+  satHashNonce(w, 2504433987u, out);
+  CHECK(satHashDiff(out) < 1);  // komşu nonce: sıradan bir karma
+  uint32_t one[8] = {0, 0, 0, 0, 0, 0, satBswap(0xFFFF0000u), 0};
+  CHECK(fabs(satHashDiff(one) - 1.0) < 1e-6);
+  CHECK(satHeight(j.coinb1) == 844264);
+  CHECK(satEx2(1, 4) == "00000001" && satEx2(0x1234, 8) == "0000000000001234");
+  CHECK(satShort(38400) == "38,40 K" && satShort(2.5e12) == "2,50 T" && satShort(7) == "7");
+  CHECK(satYearsPerBlock(1e14, 40000) > 1e10);
+  // Adresler (Python başvuru kodlayıcısıyla üretildi)
+  CHECK(satAddrOk("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"));
+  CHECK(!satAddrOk("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"));
+  CHECK(satAddrOk("112D2adLM3UKy4Z4giRbReR6gjWuvHUqB") && satAddrOk("31h38a54tFMrR8kzBnP2241MFD2EUHtGha"));
+  CHECK(satAddrOk("bc1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysn4v0345"));
+  CHECK(satAddrOk("BC1QQQQSYQCYQ5RQWZQFPG9SCRGWPUGPZYSN4V0345"));
+  CHECK(!satAddrOk("bc1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysn4v0346"));
+  CHECK(!satAddrOk("bc1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysN4v0345"));  // karışık harf
+  CHECK(satAddrOk("bc1pqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sg5tmnz"));
+  CHECK(!satAddrOk("bc1pqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sagmhkq"));  // v1 Bech32 olmaz
+  CHECK(!satAddrOk("tb1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysn4v0345") && !satAddrOk("") && !satAddrOk("merhaba"));
+  // Ekran: adres yokken başlamaz, adresle başlar; i sayfası geri ile kapanır
+  homeShow();
+  satCfg.addr = "";
+  openApp(AID_SATOSHI);
+  CHECK(curApp == &APP_SATOSHI);
+  satToggle();
+  CHECK(!satRunning() && ov.kind == OV_DIALOG);
+  ov = Overlay();
+  satCfg.addr = "bc1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysn4v0345";
+  satToggle();
+  CHECK(satRunning());
+  satTap(hdrActX(2) + 10, 10);
+  CHECK(satView == SV_INFO);
+  satSwipe(SW_LEFT);
+  CHECK(satInfoPage == 1);
+  CHECK(satBack() && satView == SV_MAIN);
+  satToggle();
+  CHECK(!satRunning());
+  satCfg.addr = "";
+  homeShow();
+}
+
 static void testElab() {
   group("El Laboratuvarı eşleştirmesi");
   elabUnpair();
@@ -4475,6 +4567,7 @@ int main() {
   testSentry();
   testRadar();
   testInterface();
+  testSatoshi();
   testElab();  // en sonda: esp_random dizisini kaydırır
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);  // her kullanım begin()/end() içinde

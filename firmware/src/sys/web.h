@@ -621,6 +621,45 @@ static void webElab() {
   web->send(302, "text/html; charset=utf-8", String(FPSTR(WEB_HEAD)) + "<p><a href='" + webEsc(url) + "'>El Laboratuvarı'nı aç</a></p></main></body></html>");
 }
 
+// Satoshi ayarları (giriş kodlu): ödül adresi, işçi adı, havuz
+static void webSatoshiPage(const String& msg) {
+  if (!webGate()) return;
+  String h = String(FPSTR(WEB_HEAD)) + "<h2>Satoshi</h2>";
+  if (msg.length()) h += "<div class=box>" + webEsc(msg) + "</div>";
+  h += "<form method=post action='/satoshi'>Bitcoin adresi (bc1…, 1…, 3…)<input type=text name=addr value='" + webEsc(satCfg.addr) +
+       "' autocomplete=off spellcheck=false>İşçi adı<input type=text name=wrk value='" + webEsc(satCfg.worker) +
+       "'>Havuz (adres:port)<input type=text name=pool value='" + webEsc(satCfg.host + ":" + String(satCfg.port)) +
+       "'><button>Kaydet</button></form><p class=mut>Ödül adresi yalnızca kartta saklanır. Varsayılan havuz public-pool.io:21496 "
+       "(solo, ücretsiz); kazıyı kartta Satoshi uygulamasından başlat.</p></main></body></html>";
+  web->send(200, "text/html; charset=utf-8", h);
+}
+
+static void webSatoshiPost() {
+  if (!webGate()) return;
+  String a = web->arg("addr"), w = web->arg("wrk"), pool = web->arg("pool");
+  a.trim();
+  pool.trim();
+  if (!satAddrOk(a)) return webSatoshiPage("Adres geçersiz: ana ağ Bitcoin adresi olmalı (bc1q…, bc1p…, 1…, 3…).");
+  int c = pool.lastIndexOf(':');
+  String host = c > 0 ? pool.substring(0, c) : pool;
+  int port = c > 0 ? pool.substring(c + 1).toInt() : 0;
+  if (!host.length() || port <= 0 || port > 65535) return webSatoshiPage("Havuz geçersiz. Örnek: public-pool.io:21496");
+  String wk;
+  for (size_t i = 0; i < w.length() && wk.length() < 16; i++)
+    if (isalnum((uint8_t)w[i]) || w[i] == '-' || w[i] == '_') wk += w[i];
+  {
+    Lock l;
+    satCfg.addr = a;
+    satCfg.worker = wk.length() ? wk : String("daxen");
+    satCfg.host = host;
+    satCfg.port = port;
+  }
+  satSaveCfg();
+  sysLog("web", "Satoshi ayarları tarayıcıdan değiştirildi");
+  dataDirty = true;
+  webSatoshiPage(satRunning() ? "Kaydedildi. Yeni ayarlar kazı yeniden başlatılınca geçerli olur." : "Kaydedildi.");
+}
+
 static bool webStart() {
   if (web) return true;
   if (WiFi.status() != WL_CONNECTED) return false;
@@ -700,6 +739,8 @@ static bool webStart() {
   web->on("/gorunum", HTTP_POST, webLookPost);
   web->on("/wifi", HTTP_POST, webWifiPost);
   web->on("/el", HTTP_GET, webElab);
+  web->on("/satoshi", HTTP_GET, []() { webSatoshiPage(""); });
+  web->on("/satoshi", HTTP_POST, webSatoshiPost);
   web->onNotFound([]() { web->send(404, "text/plain", "yok"); });
   web->begin();
   webSetMsg("");
