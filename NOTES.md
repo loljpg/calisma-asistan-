@@ -308,5 +308,5 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   `sys/web.h` `/satoshi`, simge `I_BITCOIN`, AID_SATOSHI (AID_LOOK'tan önce; müzik tablosunda APP_SESSION).
 - Testler: tests.cpp `testSatoshi` (ilk blok, blok 125552, merkle, adresler Python başvurusuyla).
 - Kartta ve gerçek havuzda denenmedi: hız, ısı, public-pool.io'nun suggest_difficulty'yi kabulü. Belge: docs/satoshi.md.
-- main'e gitmedi ("yayınla" bekliyor).
+- Sinan "Yayınla" (Dec 20, bu oturumda) → main 2d6a931, fw-v184.
 
