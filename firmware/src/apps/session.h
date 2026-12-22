@@ -37,7 +37,23 @@ static void ssaTap(int x, int y) {
   }
 }
 
+// Araçlar'da: yazılım arka planda iniyorsa durum satırı canlı kalır
+static void ssaTick() {
+#ifndef DX_MUSIC
+  static uint32_t last = 0;
+  static bool was = false;
+  if (millis() - last < 1000) return;
+  last = millis();
+  bool on = ftActive() && ftGet().kind == SS_MUSIC;
+  if (on || was) {
+    fillBg(50, HDR_H + 28, SCR_W - 50, 18);
+    text(fit(on ? "İniyor: " + ftLine(ftGet()) : ssOtherInfo(), F_XS, 258), 50, HDR_H + 30, F_XS, C_TEXT2, C_BG);
+  }
+  was = on;
+#endif
+}
+
 static const App APP_SESSION = {SS_SELF == SS_MUSIC ? "Araçlar oturumu" : "Müzik oturumu", SS_SELF == SS_MUSIC ? "Araçlar" : "Müzik",
                                 SS_SELF == SS_MUSIC ? (uint8_t)I_TERMINAL : (uint8_t)I_HEADPHONES,
-                                nullptr, ssaDraw, ssaTap, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+                                nullptr, ssaDraw, ssaTap, nullptr, nullptr, nullptr, ssaTick, nullptr, nullptr};
 static void ssAppOpen() { appOpenChild(&APP_SESSION); }

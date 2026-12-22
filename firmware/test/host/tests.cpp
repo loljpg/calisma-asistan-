@@ -1122,6 +1122,263 @@ static String satHashHex(const uint8_t h[32]) {  // ekranda/kaşiflerde görüle
   return satToHex(r, 32);
 }
 
+// --- Yazılım indirme motoru (core/fetchplan.h): kopan, takılan, yanıltan sunucuya karşı ----------------
+struct FakeNet : FtIo {
+  std::vector<uint8_t> file, slot;
+  uint32_t t = 0;
+  bool up = true, roomy = true;
+  int findCode = 302, openCode = 0;     // openCode 0: normal
+  bool ignoreRange = false, wrongStart = false;
+  uint32_t dropAfter = 0;               // her bağlantı bu kadar bayttan sonra kopar (0: kopmaz)
+  uint32_t stallAt = 0;                 // bu yerde veri kesilir (bağlantı açık kalır)
+  int finds = 0, opens = 0, saves = 0, urlGood = 1000000;  // urlGood: imzalı adres bu kadar açılıştan sonra 403
+  uint32_t pos = 0, sent = 0, savedOff = 0;
+  bool wantYield = false, putFail = false, shutOk = true;
+  std::vector<int> stages;
+  std::vector<uint32_t> froms;
+  bool online() override { return up; }
+  bool room() override {
+    if (!roomy) why = "Bellek yetmiyor (30 KB boş)";
+    return roomy;
+  }
+  int find(const FtJob& j, String& url) override {
+    finds++;
+    if (findCode == 302) url = "https://dosya.sunucusu/imzali?" + String(finds);
+    if (findCode < 0) why = findCode == -100 ? "github.com" : "SSL - Connection reset";
+    return findCode;
+  }
+  int open(const String&, uint32_t from, uint32_t& start, uint32_t& total) override {
+    opens++;
+    froms.push_back(from);
+    if (opens > urlGood) {
+      urlGood = 1000000;
+      return 403;
+    }
+    if (openCode) return openCode;
+    sent = 0;
+    if (from && !ignoreRange) {
+      pos = start = wrongStart ? from - 10 : from;
+      total = file.size();
+      return 206;
+    }
+    pos = start = 0;
+    total = file.size();
+    return 200;
+  }
+  int read(uint8_t* b, int n) override {
+    if (stallAt && pos >= stallAt) return 0;
+    if (dropAfter && sent >= dropAfter) return -1;
+    if (pos >= file.size()) return -1;
+    int k = std::min<int>({n, 1360, (int)(file.size() - pos)});
+    memcpy(b, &file[pos], k);
+    pos += k;
+    sent += k;
+    t += 3;
+    return k;
+  }
+  void shut() override {}
+  bool put(uint32_t off, const uint8_t* b, uint32_t n) override {
+    if (putFail) {
+      why = "ESP_ERR_FLASH_OP_FAIL";
+      return false;
+    }
+    shutOk &= off % FT_CHUNK == 0 && n && n <= FT_CHUNK;
+    if (slot.size() < off + n) slot.resize(off + n);
+    memcpy(&slot[off], b, n);
+    return true;
+  }
+  void save(const FtJob& j) override {
+    saves++;
+    savedOff = j.off;
+  }
+  bool yield() override { return wantYield; }
+  void show(const FtJob& j) override {
+    if (stages.empty() || stages.back() != j.stage) stages.push_back(j.stage);
+  }
+  uint32_t now() override { return t; }
+  void nap(uint32_t ms) override { t += ms; }
+};
+
+static void testFetch() {
+  group("İndirme motoru: düz iniş");
+  std::vector<uint8_t> want(1000016);
+  for (size_t i = 0; i < want.size(); i++) want[i] = (uint8_t)(i * 31 + (i >> 9));
+  static uint8_t buf[FT_CHUNK];
+  const uint32_t MAX = 1966080;
+  auto run = [&](FakeNet& n, FtJob& j, int maxSteps) {
+    FtResult r = FTR_RETRY;
+    int s = 0;
+    for (; s < maxSteps && (r == FTR_RETRY || r == FTR_YIELD); s++) {
+      r = ftAttempt(n, j, buf, MAX);
+      n.t += ftBackoff(j.fails);
+    }
+    return r;
+  };
+  {
+    FakeNet n;
+    n.file = want;
+    FtJob j;
+    CHECK(run(n, j, 1) == FTR_DONE && n.slot == want && n.shutOk && j.off == want.size() && ftPct(j) == 100 && j.drops == 0);
+    CHECK((n.stages == std::vector<int>{FT_FIND, FT_OPEN, FT_DOWN}) && n.finds == 1 && n.opens == 1);
+    CHECK(n.saves == 1000016 / 65536 + 1);  // 64 KB'ta bir ve bitince
+  }
+  group("İndirme motoru: her 150 KB'ta kopan bağlantı");
+  {
+    FakeNet n;
+    n.file = want;
+    n.dropAfter = 150000;
+    FtJob j;
+    CHECK(run(n, j, 20) == FTR_DONE && n.slot == want && n.shutOk && j.drops == 6 && n.finds == 1);  // adres bir kez soruldu
+    CHECK(n.froms.size() == 7 && n.froms[0] == 0 && n.froms[1] == 147456 && n.froms[1] % FT_CHUNK == 0);  // kaldığı yerden
+    CHECK(j.fails == 0 && !j.err.length());
+  }
+  group("İndirme motoru: veri kesilince 12 sn'de bırakır, kart kapanınca oradan");
+  {
+    FakeNet n;
+    n.file = want;
+    n.stallAt = 300000;
+    FtJob j;
+    uint32_t t0 = n.t;
+    CHECK(ftAttempt(n, j, buf, MAX) == FTR_RETRY && j.err == "Veri gelmiyor (12 sn)" && j.fails == 1);
+    CHECK(n.t - t0 < 16000 && n.savedOff == 299008 / FT_CHUNK * FT_CHUNK);
+    FtJob k;  // kart yeniden başladı: yer NVS'den
+    const uint32_t at = n.savedOff;
+    k.off = at;
+    k.size = want.size();
+    n.stallAt = 0;
+    CHECK(run(n, k, 3) == FTR_DONE && n.slot == want && n.froms.back() == at);
+  }
+  group("İndirme motoru: imzalı adresin süresi dolarsa yeniden sorar");
+  {
+    FakeNet n;
+    n.file = want;
+    n.dropAfter = 400000;
+    n.urlGood = 1;
+    FtJob j;
+    CHECK(run(n, j, 20) == FTR_DONE && n.slot == want && n.finds == 2);
+  }
+  group("İndirme motoru: hatalar ve metinleri");
+  {
+    FakeNet n;
+    n.file = want;
+    n.up = false;
+    FtJob j;
+    for (int i = 0; i < 50; i++) CHECK(ftAttempt(n, j, buf, MAX) == FTR_YIELD);
+    CHECK(j.stage == FT_WIFI && j.fails == 0 && ftLine(j) == "Wi-Fi bağlantısı bekleniyor");  // Wi-Fi yokluğu hak yemez
+    n.up = true;
+    n.roomy = false;
+    CHECK(ftAttempt(n, j, buf, MAX) == FTR_YIELD && j.stage == FT_ROOM && j.err.startsWith("Bellek yetmiyor"));
+    n.roomy = true;
+    n.findCode = 404;
+    CHECK(ftAttempt(n, j, buf, MAX) == FTR_FAIL && j.err == "Bu sürümün dosyası GitHub'da yok (404)" && ftFailStep(j) == 1);
+    n.findCode = -100;
+    j = FtJob();
+    CHECK(ftAttempt(n, j, buf, MAX) == FTR_RETRY && j.err.startsWith("Ad çözülemedi (DNS): github.com"));
+    n.findCode = -1;
+    j = FtJob();
+    CHECK(run(n, j, 100) == FTR_FAIL && j.fails == FT_TRIES && j.err == "GitHub: SSL - Connection reset" && j.stage == FT_FAILED);
+    n.findCode = 302;
+    n.putFail = true;
+    j = FtJob();
+    CHECK(run(n, j, 3) == FTR_FAIL && j.err == "Flaşa yazılamadı: ESP_ERR_FLASH_OP_FAIL" && ftFailStep(j) == 2);
+  }
+  group("İndirme motoru: sunucu aralığı tanımazsa, yanlış yerden verirse, dosya büyükse");
+  {
+    FakeNet n;
+    n.file = want;
+    n.ignoreRange = true;
+    FtJob j;
+    j.off = 409600;
+    j.size = want.size();
+    n.slot.assign(409600, 0);
+    CHECK(run(n, j, 3) == FTR_DONE && n.slot == want);  // 200 geldi: baştan
+    FakeNet w;
+    w.file = want;
+    w.wrongStart = true;
+    j = FtJob();
+    j.off = 409600;
+    j.size = want.size();
+    CHECK(ftAttempt(w, j, buf, MAX) == FTR_RETRY && j.off == 0);
+    CHECK(run(w, j, 3) == FTR_DONE && w.slot == want);
+    j = FtJob();
+    CHECK(ftAttempt(w, j, buf, 500000) == FTR_RETRY && j.err.startsWith("Dosyanın boyu"));
+  }
+  group("İndirme motoru: ağ görevinin acele işi olunca yol verir");
+  {
+    FakeNet n;
+    n.file = want;
+    n.wantYield = true;
+    FtJob j;
+    int s = 0;
+    while (ftAttempt(n, j, buf, MAX) == FTR_YIELD) s++;
+    CHECK(s == 244 && n.slot == want && j.drops == 0);
+    uint32_t a = 0, b = 0;
+    CHECK(ftParseRange("bytes 1000000-1000099/1542624", a, b) && a == 1000000 && b == 1542624);
+    CHECK(!ftParseRange("bytes */1542624", a, b) && !ftParseRange("", a, b));
+  }
+}
+
+static void testPrep() {
+  group("Oturum hazırlama ekranı");
+  g_wifi = true;
+  g_ft = FtJob();
+  g_ftStarts = 0;
+  homeShow();
+  prepOpen(SS_MUSIC);
+  CHECK(curApp == &APP_PREP && g_ftStarts == 1);
+  shot("28c-hazirlik-github");
+  g_ft.stage = FT_DOWN;
+  g_ft.size = 1542624;
+  g_ft.off = 663552;
+  g_ft.rate = 118 * 1024;
+  g_ft.drops = 1;
+  step(300);
+  shot("28d-hazirlik-iniyor");
+  g_ft.stage = FT_WIFI;
+  g_wifi = false;
+  step(300);
+  shot("28e-hazirlik-wifi-koptu");
+  g_wifi = true;
+  g_ft.stage = FT_FAILED;
+  g_ft.fails = 8;
+  g_ft.err = "GitHub: X509 - Certificate verification failed, e.g. CRL, CA or signature check failed";
+  step(300);
+  shot("28f-hazirlik-hata");
+  tap(60, 220);  // yeniden dene
+  CHECK(g_ftStarts == 2 && g_ft.stage == FT_FIND);
+  g_ft.stage = FT_FAILED;
+  g_ftLow = true;
+  tap(60, 220);  // bellek yetmediyse: yeniden başlatıp açılışta indir
+  CHECK(g_ftRestart == SS_MUSIC);
+  g_ftLow = false;
+  tap(240, 220);  // telefondan yükle
+  CHECK(prepPhone && webRunning());
+  g_ft.stage = FT_IDLE;
+  step(300);
+  shot("28g-hazirlik-telefondan");
+  g_ft.stage = FT_DOWN;
+  step(300);
+  shot("28h-hazirlik-telefondan-geliyor");
+  appBack();
+  CHECK(curApp == &APP_PREP && !prepPhone && !webRunning());
+  g_ft.stage = FT_COPY;
+  g_ft.off = g_ft.size;
+  g_ft.sub = 60;
+  step(300);
+  shot("28i-hazirlik-sd");
+  g_ft.stage = FT_READY;
+  g_ft.err = "";
+  g_ssSwitch = -1;
+  step(300);
+  shot("28j-hazirlik-hazir");
+  CHECK(g_ssSwitch == -1);
+  step(2000);  // ekran açıkken hazır oldu: kendiliğinden geçer
+  CHECK(g_ssSwitch == SS_MUSIC);
+  ssTakeOnce();
+  homeShow();
+  g_ft = FtJob();
+}
+
 static void testSatoshi() {
   group("Satoshi (SHA-256d, stratum, adres)");
   uint8_t h[32];
@@ -4567,6 +4824,8 @@ int main() {
   testSentry();
   testRadar();
   testInterface();
+  testFetch();
+  testPrep();
   testSatoshi();
   testElab();  // en sonda: esp_random dizisini kaydırır
   group("kalıcı ayarlar");

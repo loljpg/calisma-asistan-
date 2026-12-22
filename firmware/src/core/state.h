@@ -69,10 +69,11 @@ static uint32_t bootDoneMs = 0;  // açılışın ana ekrana kadar sürdüğü s
 static int16_t dsTempQ = -32768;  // pilli saatin sıcaklık ölçümü, çeyrek °C (±3 °C); yoksa -32768
 static int8_t dsState = -1;      // DS3231 pilli saat: -1 bakılmadı, 0 yok, 1 var, 2 var ama saati ayarsız (pil?)
 static const char* volatile netPhase = "boşta";
-// Bulut bağlantısını geçici durduran kullanıcı işleri (bit: 1 ağ aracı, 2 web sunucusu, 4 kıyas testi).
+// Bulut bağlantısını geçici durduran kullanıcı işleri (bit: 1 ağ aracı, 2 web sunucusu, 4 kıyas testi,
+// 8 Gölge Kılıcı, 16 yazılım indirme).
 // Canlı akışın açık TLS bağlantısı on binlerce bayt tutar; kullanıcının başlattığı iş için bırakılır, iş
 // bitince döner.
-enum : uint8_t { HOLD_NETTOOL = 1, HOLD_WEB = 2, HOLD_BENCH = 4, HOLD_GAME = 8 };
+enum : uint8_t { HOLD_NETTOOL = 1, HOLD_WEB = 2, HOLD_BENCH = 4, HOLD_GAME = 8, HOLD_FETCH = 16 };
 static volatile uint8_t netHold = 0;  // ağ görevi o an ne yapıyor (bellek günlüğü için)
 static String diagLastCrash;  // önceki çökmenin özeti (açılışta çekirdek dökümünden)
 

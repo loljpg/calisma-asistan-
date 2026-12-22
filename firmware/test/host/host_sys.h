@@ -496,6 +496,25 @@ static void ssSwitchTo(uint8_t s) {
 static String g_ssInfo = "Müzik yazılımı hazır";
 static String ssOtherInfo() { return g_ssInfo; }
 static String ssKindInfo(uint8_t) { return g_ssInfo; }
+#ifndef DX_MUSIC
+// Yazılım indirme (gerçeği: sys/fetch.h): ekran g_ft'deki duruma bakar
+static FtJob g_ft;
+static bool g_ftLow = false;
+static int g_ftStarts = 0, g_ftStops = 0, g_ftRestart = -1;
+static FtJob ftGet() { return g_ft; }
+static bool ftActive() { return g_ft.stage != FT_IDLE && g_ft.stage != FT_READY && g_ft.stage != FT_FAILED; }
+static void ftStart(uint8_t kind, bool) {
+  g_ftStarts++;
+  g_ft.kind = kind;
+  g_ft.stage = FT_FIND;
+}
+static void ftStop() {
+  g_ftStops++;
+  g_ft.stage = FT_IDLE;
+}
+static bool ftLowMem() { return g_ftLow; }
+static void ftRestartFetch(uint8_t kind) { g_ftRestart = kind; }
+#endif
 
 // ---------------------------------------------------------------------------
 // Çıktı ve dokunma

@@ -17,7 +17,6 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
-#include <HTTPUpdate.h>
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <TFT_eSPI.h>
@@ -73,6 +72,7 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/services.h"
 #include "sys/satoshi.h"  // Satoshi: Bitcoin solo kazısı (stratum, kazı görevleri)
 #include "sys/session.h"  // oturumlar: Müzik oturumunun yazılımını hazırlar ve açar
+#include "sys/fetch.h"    // yazılım indirme: kaldığı yerden süren, tekrar deneyen; telefondan yükleme
 
 // ============================================================================
 // Başlangıç ve döngü
@@ -126,11 +126,9 @@ static void bootOtaCheck() {
     return;
   }
   uiSplash("Güncelleme denetleniyor…");
-  otaInSetup = true;
   netPhase = "güncelleme";
   checkOta(manual);
   netPhase = "boşta";
-  otaInSetup = false;
   otaProgress = -1;
 }
 
@@ -296,7 +294,7 @@ void setup() {
     sysLog("wifi", "Wi-Fi kapalı: " + String(((int32_t)ESP.getFreeHeap() - (int32_t)before) / 1024) + " KB geri alındı");
   }
   // Oturum (docs/oturumlar.md, sys/session.h): Müzik seçildiyse yazılımı yuvada ya da SD'de hazırsa oraya
-  // geçilir (saat bilinmiyorsa önce Wi-Fi'den saat alınır); değilse güncelleme denetiminden sonra indirilir.
+  // geçilir (saat bilinmiyorsa önce Wi-Fi'den saat alınır); değilse Araçlar açılınca iner (ssPrepKind).
   // Kurtarma kipinden sonra sorulmaz.
   if (!recovery) {
     ssBoot(haveWifi);
@@ -311,11 +309,15 @@ void setup() {
   xTaskCreatePinnedToCore(netTaskEntry, "net", NET_STACK, nullptr, 1, &netH, 0);
   ssWaitClockThenLaunch();  // müzik istendi, saat bilinmiyordu: Wi-Fi'den saat, sonra müzik (dönmez)
   if (haveWifi) netBootRun(bootOtaCheck, "güncelleme denetimi");
-  if (ssWantDl) {  // müzik oturumu istendi, yazılımı bu sürümün sayfasından
-    if (haveWifi) netBootRun(ssDownloadJob, "oturum indirme");
-    else ssErr = ssKN() + (wifiOff ? " yazılımını indirmek için Wi-Fi'yi aç (Ayarlar → Wi-Fi)" : " yazılımını indirmek için Wi-Fi gerekli");
-    if (ssDlOk) ssBootSlot(esp_ota_get_next_update_partition(nullptr));
-    ssGiveUp();
+  // Oturum yazılımı kartta yoksa Araçlar açılınca iner (sys/fetch.h, apps/prep.h). Çalışırken belleği yetmediyse
+  // ("hzr") açılışta, bellek boşken indirilir.
+  uint8_t bootFetch = ssGet("hzr", 0);
+  if (bootFetch) {
+    ssPut("hzr", 0);
+    ssKind = bootFetch;
+    if (haveWifi) netBootRun(ftBootFetchJob, "oturum indirme");
+    if (ftJ.stage == FT_READY) ssBootSlot(esp_ota_get_next_update_partition(nullptr));
+    ssPrepKind = ssKind;
     uiSplashDrawn = false;
     uiSplash("Araçlar açılıyor…");
   }
@@ -330,7 +332,8 @@ void setup() {
   noticeBootCheck();  // yeni sürüm kurulduysa bildirim (os/notify.h)
   homeShow();
   if (cfg.lockOn && authHasPin()) lockActive = true;  // ekran kilidi: açılışta kilitli
-  if (ssErr.length()) alertBox("Müzik oturumu açılamadı", ssErr + ". Araçlar oturumu açıldı.");
+  if (ssErr.length()) alertBox(ssKN() + " oturumu açılamadı", ssErr + ". Araçlar oturumu açıldı.");
+  else if (ssPrepKind >= 0) prepOpen(ssPrepKind);  // istenen oturum kartta yok: indirilir, sonra açılır
   else if (diagLastCrash.length()) crashShow();  // önceki açılış çöktü: özet ve QR kod (os/tour.h)
   else if (!cfg.tourDone) tourStart();            // ilk kurulum: tanıtım turu (Wi-Fi adımı içinde)
   else if (!haveWifi && !wifiOff) settingsOpenPage(SP_WIFI);

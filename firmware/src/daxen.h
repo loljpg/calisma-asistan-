@@ -28,6 +28,9 @@
 
 // Müzik oturumunun yazılımı (DX_MUSIC, music/music_main.cpp) Wi-Fi'li ve telefonlu uygulamaları içermez;
 // onların yerine "Araçlar" ekranı açılır (apps/session.h). Ayrıntı: docs/oturumlar.md.
+#ifndef DX_MUSIC
+static void prepOpen(uint8_t kind);  // apps/prep.h: oturum yazılımını indirip açma ekranı
+#endif
 #include "apps/yks.h"
 #include "apps/settings.h"
 #ifndef DX_MUSIC
@@ -69,6 +72,9 @@
 #include "apps/player.h"  // SD'den Bluetooth kulaklığa müzik
 #include "apps/focus.h"   // odak sesleri (kartta üretilen gürültüler)
 #include "apps/stylo.h"   // Stylophone (dokunmatik tuş şeridi)
+#endif
+#ifndef DX_MUSIC
+#include "apps/prep.h"  // oturum yazılımının hazırlanması: adımlar, hata, telefondan yükleme
 #endif
 #include "apps/session.h"  // öteki oturuma geçiş (Araçlar ↔ Müzik, docs/oturumlar.md)
 #ifdef DX_MUSIC

@@ -660,6 +660,54 @@ static void webSatoshiPost() {
   webSatoshiPage(satRunning() ? "Kaydedildi. Yeni ayarlar kazı yeniden başlatılınca geçerli olur." : "Kaydedildi.");
 }
 
+// --- Yazılımı telefondan yükleme (sys/fetch.h ftUp*, ekranı apps/prep.h) ---
+// Kartın kendi interneti GitHub'a ulaşamıyorsa dosyayı telefon (mobil veriyle de) indirir, buraya bırakır.
+static String webFwMsg;
+static bool webFwOk = false;
+static void webFwPage() {
+  if (!webGatePage()) return;
+  String base = "https://github.com/" GITHUB_REPO "/releases/download/fw-v" + String(FW_BUILD) + "/";
+  auto dl = [&](const char* name, const String& file) {
+    return "<p><a class=btn href='" + base + file + "'>" + name + " dosyasını indir</a><br><span class=mut>" + file + "</span></p>";
+  };
+  String h = String(FPSTR(WEB_HEAD)) + "<h2>Yazılım yükle</h2>"
+             "<p class=mut>Kart fw-v" + String(FW_BUILD) + " · model " FW_VARIANT "</p>"
+             "<div class=box><b>1.</b> Dosyayı telefona indir (inmezse mobil veriyi aç, inince Wi-Fi'ye dön)." +
+             dl("Müzik oturumu", ssFileName(SS_MUSIC)) + dl("PFE 13", ssFileName(SS_FUTBOL)) +
+             "</div><div class=box><b>2.</b> İnen dosyayı seç ve karta gönder."
+             "<input type=file id=f><button id=b>Karta gönder</button><p id=m class=mut></p></div>"
+             "<p class=mut>Araçlar'ın kendi güncellemesi de (firmware-" FW_VARIANT ".bin) buradan yüklenir. Dosya özetiyle "
+             "denetlenir; yanlış ya da eksik dosya kurulmaz.</p><p><a href='/'>&#8592; Dosyalar</a></p>"
+             "<script>const $=i=>document.getElementById(i);$('b').onclick=()=>{const f=$('f').files[0];if(!f){$('m').textContent='Önce dosya seç.';return}"
+             "$('b').disabled=true;const q=new XMLHttpRequest();q.open('PUT','/yazilim');"
+             "q.upload.onprogress=v=>{if(v.lengthComputable){const k=Math.floor(v.loaded*100/v.total);$('m').textContent=k<100?'Gönderiliyor: %'+k:'Denetleniyor…'}};"
+             "q.onload=()=>{$('m').textContent=q.responseText;$('b').disabled=false};"
+             "q.onerror=()=>{$('m').textContent='Bağlantı koptu, yeniden dene.';$('b').disabled=false};q.send(f)}</script></main></body></html>";
+  web->send(200, "text/html; charset=utf-8", h);
+}
+static void webFwChunk() {
+  HTTPRaw& r = web->raw();
+  if (r.status == RAW_START) {
+    webFwOk = false;
+    webFwMsg = "";
+    webUpDenied = !webAuthed();
+    if (webUpDenied) return;
+    webFwOk = ftUpBegin(web->clientContentLength());
+  } else if (webUpDenied) {
+    return;
+  } else if (r.status == RAW_WRITE) {
+    webLastReq = millis();
+    if (webFwOk) ftUpPut(r.buf, r.currentSize);
+    if (webProcP && webProcP->killReq) {
+      int fd = web->client().fd();
+      if (fd >= 0) lwip_shutdown(fd, SHUT_RDWR);
+    }
+  } else {
+    if (webFwOk) webFwOk = ftUpEnd(r.status == RAW_END, webFwMsg);
+    else webFwMsg = ftUpError();
+  }
+}
+
 static bool webStart() {
   if (web) return true;
   if (WiFi.status() != WL_CONNECTED) return false;
@@ -680,7 +728,15 @@ static bool webStart() {
   webTok[0] = 0;
   webFails = 0;
   web->on("/", HTTP_GET, webPage);
-  web->on("/giris", HTTP_GET, []() { webLoginPage(""); });
+  web->on("/giris", HTTP_GET, []() {  // QR ile: kod adreste gelir (apps/prep.h)
+    if (web->hasArg("k")) webLoginPost();
+    else webLoginPage("");
+  });
+  web->on("/yazilim", HTTP_GET, webFwPage);
+  web->on("/yazilim", HTTP_PUT, []() {
+    if (webUpDenied) web->send(403, "text/plain; charset=utf-8", "Giriş gerekli");
+    else web->send(webFwOk ? 200 : 400, "text/plain; charset=utf-8", webFwMsg);
+  }, webFwChunk);
   web->on("/giris", HTTP_POST, webLoginPost);
   web->on("/dl", HTTP_GET, []() {
     if (!webGate()) return;
@@ -781,7 +837,7 @@ static String webError() { return webErr; }
 // tamponu ve bağlantıları serbest kalır, bulutun canlı akışı geri gelir). Yükleme sürerken kapanmaz.
 static void webIdleTick() {
   if (!web) return;
-  if (curApp == &APP_TRANSFER || webUpFile) {
+  if (curApp == &APP_TRANSFER || curApp == &APP_PREP || webUpFile || ftUploading()) {
     webLastReq = millis();
     return;
   }

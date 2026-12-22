@@ -730,7 +730,9 @@ static void setOtaMsg(const String& m) {
   dataDirty = true;
 }
 
-static bool otaInSetup = false;  // açılıştaki denetimde ilerleme doğrudan çizilir
+static bool ftOtaRun(int build, String& err);  // sys/fetch.h
+static bool ftPump();
+static void ftOffline();
 
 // Sürüm listesinin tamamı (her sürümle büyüyor, 70 KB'ı geçti) yerine yalnızca fw-v etiketleri
 // sorulur (birkaç KB); dosya sürümün sabit adresinden indirilir. false: denetlenemedi.
@@ -778,32 +780,20 @@ static bool checkOta(bool manual) {
     if (manual) setOtaMsg("En güncel sürüm yüklü (fw-" + String(FW_BUILD) + ")");
     return true;
   }
-  String url = "https://github.com/" GITHUB_REPO "/releases/download/fw-v" + String(best) + "/firmware-" FW_VARIANT ".bin";
+  // İndirme motoru sys/fetch.h: kopunca kaldığı yerden sürer; yarım kalırsa açılıştan sonra arka planda biter
   sysLog("güncelleme", "fw-v" + String(best) + " bulundu, indiriliyor");
-  esp_ota_mark_app_valid_cancel_rollback();  // doğrulanmamış yazılım yeni güncelleme kuramaz
   otaProgress = 0;
   dataDirty = true;
-  WiFiClientSecure dl;
-  dl.setCACertBundle(OTA_ROOTS);
-  httpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-  httpUpdate.rebootOnUpdate(false);
-  // Her 4 KB'lık yazımdan sonra (Update bu geri çağrıyı çağırır) bir tık beklenir: çekirdek 0'ın boşta
-  // görevi uzun indirmede de çalışsın (görev bekçisi; asıl sebep şifreli bağlantı kurulumuydu: main.cpp setup).
-  httpUpdate.onProgress([](int cur, int total) {
-    if (total > 0) otaProgress = (int)((long long)cur * 100 / total);
-    if (otaInSetup) uiOtaProgress();
-    vTaskDelay(1);
-  });
-  t_httpUpdate_return r = httpUpdate.update(dl, url);
-  if (r == HTTP_UPDATE_OK) {
+  String err;
+  if (ftOtaRun(best, err)) {
     otaProgress = 100;
     sysLog("güncelleme", "fw-v" + String(best) + " yazıldı, yeniden başlıyor");
     delay(1500);
     ESP.restart();
   }
   otaProgress = -1;
-  sysLog("güncelleme", "başarısız: " + httpUpdate.getLastErrorString());
-  setOtaMsg("Güncelleme başarısız: " + httpUpdate.getLastErrorString());
+  sysLog("güncelleme", "başarısız: " + err);
+  setOtaMsg("fw-v" + String(best) + " inemedi: " + err);
   return false;
 }
 
@@ -960,6 +950,7 @@ static void netTask(void*) {
     if (WiFi.status() != WL_CONNECTED) {
       liveClose();
       setNet("Wi-Fi bağlantısı yok", false);
+      ftOffline();
       if (!downSince) downSince = millis();
       if (!wifiManualOff && !wifiConnStart && millis() - lastReconnect > 15000) {
         lastReconnect = millis();
@@ -979,6 +970,7 @@ static void netTask(void*) {
       continue;
     }
     downSince = 0;
+    if (ftPump()) continue;  // yazılım iniyor (sys/fetch.h): bulut bekler
     if (credsChanged) {
       credsChanged = false;
       idToken = "";

@@ -5,28 +5,30 @@
 // Müzik yazılımı (music/music_main.cpp) boştaki güncelleme yuvasında çalışır:
 //  1. Yuvada bu sürümün müzik yazılımı varsa (NVS "oturum": sha, lbl, bld) doğrudan oradan açılır (~1 sn).
 //  2. Yoksa SD karttaki kopyası (/daxen/sys/oturum-muzik-<model>.bin, sürümü aynıysa) yuvaya yazılır (~15 sn).
-//  3. O da yoksa bu sürümün GitHub sayfasından indirilir (Wi-Fi; güncellemeyle aynı yol ve kökler),
-//     sonra SD'ye de kopyalanır: bir dahaki sefere internet gerekmez.
-// Araçlar kendini güncelleyince yuva yeni Araçlar'la dolar; müzik yazılımı ilk geçişte yeni sürümüyle
-// yeniden yazılır. Müzik yazılımı kendini hiç "sağlam" işaretlemez: çökerse kart Araçlar'a döner.
+//  3. O da yoksa Araçlar çalışırken bu sürümün GitHub sayfasından doğrudan yuvaya iner (sys/fetch.h; ekranı
+//     apps/prep.h), sonra SD'ye de kopyalanır: bir dahaki sefere internet gerekmez. İnternet yolu tutmazsa
+//     dosya telefondan, kartın kendi sayfasından yüklenir (sys/web.h /yazilim).
+// Araçlar kendini güncelleyince yuva yeni Araçlar'la dolar; Müzik kullanılıyorsa yeni sürümü kart boştayken
+// kendiliğinden iner (ftPrefetch). Müzik yazılımı kendini hiç "sağlam" işaretlemez: çökerse kart Araçlar'a döner.
 #define SS_MU_DIR "/daxen/sys"
 // Boştaki yuvaya yazılan oturum: Müzik ya da Futbol (src/futbol/futbol_main.cpp). Yuva bir seferde
 // birini tutar; NVS "oturum"/"knd" hangisinin yazıldığını söyler.
 static uint8_t ssKind = SS_MUSIC;
 static const char* ssSlug(uint8_t k) { return k == SS_FUTBOL ? "futbol" : "muzik"; }
-static String ssFile(uint8_t k) { return String(SS_MU_DIR "/oturum-") + ssSlug(k) + "-" FW_VARIANT ".bin"; }
-static String ssTmp() { return String(SS_MU_DIR "/oturum-") + ssSlug(ssKind) + ".tmp"; }
-static String ssUrl() {
-  return String("https://github.com/" GITHUB_REPO "/releases/download/fw-v" STR(FW_BUILD) "/oturum-") + ssSlug(ssKind) + "-" FW_VARIANT ".bin";
+static String ssFileName(uint8_t k) {
+  return (k == SS_TOOLS ? String("firmware-") : String("oturum-") + ssSlug(k) + "-") + FW_VARIANT ".bin";
 }
+static String ssFile(uint8_t k) { return SS_MU_DIR "/" + ssFileName(k); }
+static String ssTmp() { return String(SS_MU_DIR "/oturum-") + ssSlug(ssKind) + ".tmp"; }
 static const char* ssMarkPat(uint8_t k) { return k == SS_FUTBOL ? "DXFB:" : "DXMU:"; }
 static String ssKN() { return SS_NAME[ssKind]; }  // "Müzik" / "Futbol"
 
 static String ssErr;  // son denemenin sorunu (açılışta ve Müzik ekranında gösterilir)
 static bool ssWantMusic = false;  // açılışta Müzik seçildi (henüz açılmadı)
 static bool ssWantDl = false;     // açılışta: müzik istendi, yazılımı internetten gelecek
+static int ssPrepKind = -1;       // açılış bitince hazırlık ekranı bu oturum için açılır (apps/prep.h)
+static volatile bool ssInfoStale = false;  // yuva değişti: ekrandaki durum yeniden hesaplansın
 static bool ssClockKnown() { return time(nullptr) > 1700000000; }
-static bool ssDlOk = false;
 static int ssSdCacheB[2] = {-2, -2};  // SD'deki kopyaların sürümü (-2: bakılmadı, -1: yok ya da başka model)
 static uint32_t ssSdCacheSize[2] = {0, 0};
 
@@ -90,14 +92,20 @@ static String ssKindInfo(uint8_t k) {
   static uint32_t at[2] = {0, 0};
   int i = k == SS_FUTBOL ? 1 : 0;
   if (ssErr.length() && k == ssKind) return ssErr;
+  if (ssInfoStale) {
+    ssInfoStale = false;
+    cache[0] = cache[1] = "";
+  }
   if (cache[i].length() && millis() - at[i] < 10000) return cache[i];
   at[i] = millis();
   cache[i] = ssSlotReady(k)                ? String(SS_NAME[k]) + " yazılımı hazır"
              : ssSdBuild(k) == FW_BUILD ? String("Geçişte SD karttan yazılacak (~15 sn)")
-                                        : String("İlk geçişte indirilecek (~1,5 MB, Wi-Fi gerekir)");
+                                        : String("Henüz kartta yok; önce indirilecek (~1,5 MB)");
   return cache[i];
 }
 static String ssOtherInfo() { return ssKindInfo(SS_MUSIC); }
+// Oturum yazılımı kartta (yuvada ya da SD'de) hazır mı; değilse önce indirilir
+static bool ssHaveLocal(uint8_t k) { return FW_BUILD == 0 || ssSlotReady(k) || ssSdBuild(k) == FW_BUILD; }
 
 static void ssProgress(const String& title, int pct) {
   static int last = -2;
@@ -142,6 +150,7 @@ static void ssBootSlot(const esp_partition_t* next) {
 }
 
 // SD'deki kopyayı yuvaya yazar; başarılıysa yuva işaretlenir
+static void ftForget();  // sys/fetch.h: yarım indirmenin yeri (yuva başka şeyle dolunca geçersiz)
 static bool ssFlashFromSd() {
   File f = SD.open(ssFile(ssKind), FILE_READ);
   if (!f) {
@@ -150,6 +159,7 @@ static bool ssFlashFromSd() {
   }
   size_t size = f.size();
   esp_ota_mark_app_valid_cancel_rollback();
+  ftForget();
   ssProgress(ssKN() + " oturumu hazırlanıyor", 0);
   if (!Update.begin(size)) {
     f.close();
@@ -200,11 +210,37 @@ static void ssLaunchLocal() {
   ssWantDl = true;
 }
 
-// Yuvaya yazılan yazılım müzik oturumunun bu sürümü mü; doğruysa SD'ye de kopyalanır (sonraki
+// Yuvada pat işaretini arar (model ve sürüm v, b'ye); out verilirse okuduğunu oraya da yazar (SD kopyası).
+// Yazılamazsa *out kapatılır. İşaret bulunduysa ve yuva sonuna dek okunduysa true.
+static bool ssScanSlot(const esp_partition_t* p, uint32_t size, const char* pat, String& v, int& b, File* out, void (*prog)(int pct)) {
+  const uint32_t N = 2048;
+  std::unique_ptr<uint8_t, void (*)(void*)> buf((uint8_t*)malloc(N), free);
+  if (!buf) return false;
+  FwMark mk(pat);
+  bool found = false;
+  int last = -1;
+  for (uint32_t off = 0; off < size; off += N) {
+    uint32_t n = std::min<uint32_t>(N, size - off);
+    if (esp_partition_read(p, off, buf.get(), n) != ESP_OK) return false;
+    if (out && *out && out->write(buf.get(), n) != n) out->close();
+    if (!found) found = mk.feed(buf.get(), n);
+    if (found && !(out && *out)) break;
+    int pct = (int)((uint64_t)off * 100 / size);
+    if (prog && pct / 4 != last) {
+      last = pct / 4;
+      prog(pct);
+    }
+    if (off % (32 * 1024) == 0) vTaskDelay(1);
+  }
+  v = mk.variant;
+  b = mk.build;
+  return found;
+}
+
+// Yuvaya yazılan yazılım istenen oturumun bu sürümü mü; doğruysa SD'ye de kopyalanır (sonraki
 // geçişler internetsiz). İşaret yoksa yuva bozuk sayılır.
-static bool ssCheckAndCache(const esp_partition_t* p, uint32_t size) {
+static bool ssCheckAndCache(const esp_partition_t* p, uint32_t size, void (*prog)(int pct)) {
   bool copy = sdOk && size > 100000 && size <= p->size;
-  if (size < 100000 || size > p->size) size = p->size;  // boyu bilinmiyorsa yuvanın tamamı taranır (kopyasız)
   File out;
   if (copy) {
     if (!SD.exists("/daxen")) SD.mkdir("/daxen");
@@ -212,23 +248,10 @@ static bool ssCheckAndCache(const esp_partition_t* p, uint32_t size) {
     out = SD.open(ssTmp(), FILE_WRITE);
     copy = (bool)out;
   }
-  static uint8_t buf[2048];
-  FwMark mk(ssMarkPat(ssKind));
-  bool found = false, readOk = true;
-  for (uint32_t off = 0; off < size; off += sizeof buf) {
-    uint32_t n = std::min<uint32_t>(sizeof buf, size - off);
-    if (esp_partition_read(p, off, buf, n) != ESP_OK) {
-      readOk = false;
-      break;
-    }
-    if (copy && out.write(buf, n) != n) copy = false;
-    if (!found) found = mk.feed(buf, n);
-    if (off % (64 * 1024) == 0)
-      ssProgress(ssKN() + (copy ? " oturumu SD karta kaydediliyor" : " oturumu denetleniyor"), (int)((uint64_t)off * 100 / size));
-  }
-  found = found && readOk;
-  String v = mk.variant;
-  int b = mk.build;
+  String v;
+  int b = -1;
+  bool found = ssScanSlot(p, size, ssMarkPat(ssKind), v, b, copy ? &out : nullptr, prog);
+  copy = copy && (bool)out;
   if (out) out.close();
   bool ok = found && v == FW_VARIANT && b == FW_BUILD;
   if (copy && ok) {
@@ -238,59 +261,10 @@ static bool ssCheckAndCache(const esp_partition_t* p, uint32_t size) {
     ssSdCacheB[ssKind == SS_FUTBOL ? 1 : 0] = -2;
   } else if (sdOk && SD.exists(ssTmp())) {
     SD.remove(ssTmp());
+    if (ok) sysLog("oturum", "SD karta kopyalanamadı (yer yok?); yazılım yuvada hazır");
   }
   if (!ok) ssErr = found ? "İndirilen dosya bu karta uymuyor (" + v + ", " + String(b) + ")" : "İndirilen dosya okunamadı";
   return ok;
-}
-
-// Ağ görevinde çalışır (main.cpp netBootRun; şifreli bağlantıya yığın orada yeter): bu sürümün müzik
-// yazılımını güncellemeyle aynı yoldan (GitHub, sys/ota_roots.h kökleri) doğrudan yuvaya indirir.
-static volatile uint32_t ssDlTotal = 0;
-static void ssDownloadJob() {
-  ssDlOk = false;
-  uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(100);
-  if (WiFi.status() != WL_CONNECTED) {
-    ssErr = ssKN() + " yazılımı indirilemedi: Wi-Fi yok";
-    return;
-  }
-  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
-  if (!next) {
-    ssErr = "Güncelleme yuvası bulunamadı";
-    return;
-  }
-  sysLog("oturum", ssKN() + " yazılımı indiriliyor: fw-v" + String(FW_BUILD));
-  netPhase = "oturum indirme";
-  esp_ota_mark_app_valid_cancel_rollback();
-  ssProgress(ssKN() + " oturumu indiriliyor", 0);
-  ssDlTotal = 0;
-  WiFiClientSecure dl;
-  dl.setCACertBundle(OTA_ROOTS);
-  httpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-  httpUpdate.rebootOnUpdate(false);
-  httpUpdate.onProgress([](int cur, int total) {
-    static int last = -1;
-    if (total > 0) ssDlTotal = total;
-    int pct = total > 0 ? (int)((long long)cur * 100 / total) : 0;
-    if (pct != last) ssProgress(ssKN() + " oturumu indiriliyor", last = pct);
-    vTaskDelay(1);  // 4 KB'ta bir: çekirdek 0'ın boşta görevi çalışsın (görev bekçisi; sys/net.h checkOta)
-  });
-  t_httpUpdate_return r = httpUpdate.update(dl, ssUrl());
-  netPhase = "boşta";
-  if (r != HTTP_UPDATE_OK) {
-    ssErr = ssKN() + " yazılımı indirilemedi: " + httpUpdate.getLastErrorString();
-    sysLog("oturum", ssErr);
-    esp_ota_set_boot_partition(esp_ota_get_running_partition());
-    return;
-  }
-  // httpUpdate yuvayı açılış yuvası yaptı; dosya doğru değilse geri alınır
-  if (!ssCheckAndCache(next, ssDlTotal)) {
-    sysLog("oturum", ssErr);
-    esp_ota_set_boot_partition(esp_ota_get_running_partition());
-    return;
-  }
-  ssMarkSlot(next);
-  ssDlOk = true;
 }
 
 // Müzik açılamadı: sebep günlüğe ve ekrana; bir sonraki açılış Araçlar'la (seçim ekranının varsayılanı)
@@ -306,7 +280,9 @@ static void ssAfterWifi() {
   if (!ssWantMusic) return;
   ssWantMusic = false;
   ssLaunchLocal();
-  if (!ssWantDl) ssGiveUp();
+  if (!ssWantDl) return ssGiveUp();
+  ssPrepKind = ssKind;  // kartta yok: Araçlar açılır, hazırlık ekranında iner (sys/fetch.h)
+  ssPut("son", SS_TOOLS);
 }
 
 // Açılışta Wi-Fi başladıktan sonra: saat bekleniyorsa en çok 10 sn beklenir, sonra müzik açılır
@@ -319,11 +295,24 @@ static void ssWaitClockThenLaunch() {
   ssAfterWifi();
 }
 
-// Çalışırken Müzik'e geçiş: istek yazılır, yeniden başlanır; açılışta ssLaunchLocal/ssDownloadJob açar.
+// Çalışırken oturuma geçiş. Yazılım yuvada hazırsa doğrudan oradan açılır; SD'deyse istek yazılır, kart yeniden
+// başlar ve açılışta yuvaya yazılır (ssLaunchLocal); kartta yoksa hazırlık ekranı indirir, sonra geçer.
 static void ssSwitchTo(uint8_t s) {
   if (s != SS_MUSIC && s != SS_FUTBOL) return;
   ssErr = "";
+  bool slot = !ftActive() && ssSlotReady(s);
+  if (!slot && !ssHaveLocal(s)) {
+    prepOpen(s);
+    return;
+  }
   ssKind = s;
+  if (slot && (s == SS_FUTBOL || ssClockKnown())) {
+    uiSplashDrawn = false;
+    uiSplash(ssKN() + " oturumu açılıyor…");
+    ssBootSlot(esp_ota_get_next_update_partition(nullptr));  // dönerse açılamadı
+    alertBox(ssKN() + " açılamadı", ssErr);
+    return;
+  }
   ssSetOnce(s);
   ssNoteWifiCh();
   sysLog("oturum", ssKN() + " oturumu istendi, yeniden başlatılıyor");

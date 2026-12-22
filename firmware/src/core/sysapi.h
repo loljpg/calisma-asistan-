@@ -111,6 +111,23 @@ static bool satRunning();
 static void satSaveCfg();
 #endif
 
+#ifndef DX_MUSIC
+// --- Yazılım indirme (sys/fetch.h; saf mantık core/fetchplan.h; ekranı apps/prep.h) ---
+#include "fetchplan.h"
+static FtJob ftGet();                            // süren ya da son işin durumu
+static bool ftActive();
+static void ftStart(uint8_t kind, bool quiet);   // oturum yazılımını indirir (kaldığı yerden)
+static void ftStop();
+static bool ftLowMem();                          // çalışırken bellek yetmedi
+static void ftRestartFetch(uint8_t kind);        // yeniden başlatıp açılışta indirir
+static bool ftUpBegin(uint32_t total);           // telefondan yükleme (sys/web.h /yazilim)
+static bool ftUpPut(const uint8_t* d, size_t n);
+static bool ftUpEnd(bool ok, String& msg);
+static String ftUpError();
+static bool ftUploading();
+static String ssFileName(uint8_t kind);          // sürüm sayfasındaki dosya adı (sys/session.h)
+#endif
+
 // --- Ağ teşhisi (sys/netdiag.h) ---
 #ifndef DX_MUSIC  // müzik oturumunda ağ araçları yok
 static bool ndStart(uint8_t job, const String& host, int arg);  // false: iş sürüyor ya da bellek yok (ndError)
