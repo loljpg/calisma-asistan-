@@ -151,12 +151,12 @@ static void siMakeArt(uint8_t* t, uint32_t key, float h1, float h2) {
   siArtBegin(*a, t);
   uint32_t k = svHash(key);
   int kind = k % 5;
-  float a0 = (k >> 8 & 255) / 40.f, s0 = 1.2f + (k >> 16 & 7) * 0.3f;
+  float a0 = (k >> 8 & 255) / 40.f, s0 = 1.2f + (k >> 16 & 7) * 0.3f, ca = cosf(a0), sa = sinf(a0);
   uint16_t c0 = svHsv(h1, 0.72f, 0.22f), c1 = svHsv(h1, 0.60f, 0.86f), c2 = svHsv(h2, 0.62f, 0.88f), c3 = rgbn(222, 218, 208);
   for (int v = 0; v < 64; v++)
     for (int u = 0; u < 64; u++) {
       float x = (u - 31.5f) / 32, y = (v - 31.5f) / 32, r = sqrtf(x * x + y * y);
-      float rx = x * cosf(a0) + y * sinf(a0), ry = y * cosf(a0) - x * sinf(a0);
+      float rx = x * ca + y * sa, ry = y * ca - x * sa;
       uint16_t c = mix565(c0, c1, svClamp(0.5f - y * 0.5f, 0, 1));
       switch (kind) {
         case 0:  // güneş ve dalgalar
@@ -193,7 +193,9 @@ struct SiJpg {
   File* f;
   uint32_t left;
   SiArt* a;
+  uint32_t t0;  // çok büyük resim ekranı dondurmasın: SI_JPG_MS'de bırakılır, kapak addan üretilir
 };
+static const uint32_t SI_JPG_MS = 1800;
 static UINT siJpgIn(JDEC* jd, BYTE* buf, UINT n) {
   SiJpg* j = (SiJpg*)jd->device;
   if (n > j->left) n = j->left;
@@ -204,6 +206,7 @@ static UINT siJpgIn(JDEC* jd, BYTE* buf, UINT n) {
 }
 static UINT siJpgOut(JDEC* jd, void* bmp, JRECT* r) {
   SiArt& a = *((SiJpg*)jd->device)->a;
+  if (millis() - ((SiJpg*)jd->device)->t0 > SI_JPG_MS) return 0;
   const uint8_t* p = (const uint8_t*)bmp;
   for (int y = r->top; y <= r->bottom; y++)
     for (int x = r->left; x <= r->right; x++, p += 3) {
@@ -222,7 +225,7 @@ static bool siJpgArt(File& f, uint32_t off, uint32_t len, uint8_t* t) {
   SiArt* a = &siArt();
   if (!work || !f.seek(off)) return false;
   JDEC jd;
-  SiJpg j{&f, len, a};
+  SiJpg j{&f, len, a, millis()};
   if (jd_prepare(&jd, siJpgIn, work.get(), WORK, &j) != JDR_OK) return false;
   uint8_t sc = 0;
   while (sc < 3 && (std::min(jd.width, jd.height) >> (sc + 1)) >= CV_N) sc++;
