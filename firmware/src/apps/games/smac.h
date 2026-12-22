@@ -46,6 +46,7 @@ static bool smSprOk = false;
 // nesnelerin bir önceki çizimdeki kutuları: 0-2 potalar, 3 top, 4.. noktalar, sonda yazı
 static const int SM_NOBJ = 3 + 1 + SM_DOTS + 1;
 static SmRect smPrev[SM_NOBJ];
+static float smPrevAng[3], smPrevBall[3], smPrevX[3], smPrevY[3];
 static std::vector<SmRect> smDirty;
 
 static float smSY(float y) { return y - smCam; }
@@ -154,11 +155,13 @@ static void smFlush(bool all = false) {
   } else {
     for (int i = 0; i < SM_NOBJ; i++) {
       const SmRect &a = smPrev[i], &b = now[i];
-      if (a.ok == b.ok && (!a.ok || (a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1))) continue;
+      // pota yerine dönüyor ya da bir pikselden az kaydı (kenarları yumuşak çizildiğinden belli olur)
+      bool turn = i < 3 && b.ok && (smPrevAng[i] != smH[i].ang || fabsf(smPrevY[i] - smSY(smH[i].y)) > 0.01f || fabsf(smPrevX[i] - smH[i].x) > 0.25f);
+      if (!turn && a.ok == b.ok && (!a.ok || (a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1))) continue;
       smMark(a);
       smMark(b);
     }
-    if (smSt == SM_AIM || smSt == SM_FLY || smSt == SM_SETTLE) smMark(now[3]);  // top döner
+    if (smPrevBall[0] != smBx || smPrevBall[1] != smBy || smPrevBall[2] != smSpin) smMark(now[3]);  // top döner ya da az kayar
     for (int pass = 0; pass < 2; pass++)  // birleşmeler yeni çakışmalar doğurabilir
       for (size_t i = 0; i < smDirty.size(); i++)
         for (size_t j = i + 1; j < smDirty.size(); j++) {
@@ -171,12 +174,17 @@ static void smFlush(bool all = false) {
   }
   for (auto& d : smDirty) smRender(d);
   memcpy(smPrev, now, sizeof now);
+  for (int i = 0; i < 3; i++)
+    if (all || smPrevAng[i] != smH[i].ang || fabsf(smPrevY[i] - smSY(smH[i].y)) > 0.01f || fabsf(smPrevX[i] - smH[i].x) > 0.25f)
+      smPrevAng[i] = smH[i].ang, smPrevX[i] = smH[i].x, smPrevY[i] = smSY(smH[i].y);
+  smPrevBall[0] = smBx, smPrevBall[1] = smBy, smPrevBall[2] = smSpin;
 }
 
 static void smDrawScore() {
-  tft.fillRect(120, 0, 150, HDR_H - 1, C_BG);
+  fillBg(120, 0, 150, HDR_H - 1);
   text(String(smScore), 262, 15, F_MD, C_TEXT, C_BG, MR_DATUM);
   text("En iyi " + String(smBest), 226, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
+  heroRefresh();
 }
 
 static void smSetPop(const String& s, float x, float y, uint16_t col, uint32_t ms) {
@@ -296,6 +304,7 @@ static void smCatch(int slot) {
     smScore += pts;
     smSetPop(msg, h.x, h.y - 46, smRimHit ? C_TEXT : SM_RIM, 900);
     smCur = slot;
+    heroCheer(!smRimHit || smWall ? HC_GREAT : HC_GOOD);
     smDrawScore();
   } else {
     smPerfect = 0;
@@ -308,6 +317,7 @@ static void smCatch(int slot) {
 
 static void smOver() {
   smSt = SM_OVER;
+  heroCheer(smScore && smScore >= smBest ? HC_WIN : HC_LOSE);
   smSaveBest();
   smDrawScore();
   smDrawOver();
@@ -423,6 +433,7 @@ static bool smRaw(uint8_t ev, int x, int y) {
   if (smSt == SM_OVER) {
     if (ev == TE_DOWN && x >= 100 && x < 220 && y >= 138 && y < 174) {
       smNew();
+      heroCheer(HC_START);
       smDraw(false);
     }
     return true;
@@ -456,4 +467,4 @@ static void smClose() {
   std::vector<SmRect>().swap(smDirty);
 }
 
-static const App APP_SMAC = {"Smaç", "Smaç", I_BALL, nullptr, smDraw, nullptr, nullptr, nullptr, smRaw, smTick, nullptr, smClose};
+static const App APP_SMAC = {"Smaç", "Smaç", I_BALL, heroGameOpen, smDraw, nullptr, nullptr, nullptr, smRaw, smTick, nullptr, smClose};

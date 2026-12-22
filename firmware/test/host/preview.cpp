@@ -104,8 +104,8 @@ int main(int argc, char** argv) {
     lookSwipe(SW_UP);
     shot("u8-gorunum-2");
     appExit();
-    catCardOpen();
-    shot("u9-kedi-karti");
+    heroCardOpen();
+    shot("u9-kahraman-karti");
     ov = Overlay();
     cfg = keep;
     cfg.iconColor = true;

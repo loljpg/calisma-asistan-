@@ -83,21 +83,24 @@ static void fxZoom(int x, int y, int w, int h) {
 // Dokunma geri bildirimi
 // ---------------------------------------------------------------------------
 
-// Basılı düğme: button()/iconButton() çizdiklerini kaydeder (ui/widgets.h btnReg); dokunulan düğmenin
+// Basılı düğme: button()/iconButton() çizdiklerini kaydeder (ui/theme.h btnReg); dokunulan düğmenin
 // kenarı bırakılana dek vurgu renginde
-static int fxPressed = -1;
+static bool fxPressed = false;
+static BtnRect fxBtn;  // basılan düğme
 static void fxPressDown(int x, int y) {
-  fxPressed = btnFind(x, y);
-  if (fxPressed < 0) return;
-  const BtnRect& b = btnRects[fxPressed];
+  int i = btnFind(x, y);
+  fxPressed = i >= 0;
+  if (!fxPressed) return;
+  const BtnRect& b = fxBtn = btnRects[i];
   tft.drawRoundRect(b.x, b.y, b.w, b.h, R_UI, C_ACC);
   if (b.w > 8 && b.h > 8) tft.drawRoundRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, R_UI, C_ACC);
 }
 static void fxPressUp() {
-  if (fxPressed < 0) return;
-  int i = fxPressed;
-  fxPressed = -1;
-  if (i >= btnN) return;  // ekran baştan çizildi: kayıt silinmiş
+  if (!fxPressed) return;
+  fxPressed = false;
+  int i = 0;
+  while (i < btnN && !(btnRects[i].x == fxBtn.x && btnRects[i].y == fxBtn.y && btnRects[i].w == fxBtn.w && btnRects[i].h == fxBtn.h)) i++;
+  if (i == btnN) return;  // düğme artık yok: ekran ya da o parçası yenilenmiş
   const BtnRect& b = btnRects[i];
   tft.drawRoundRect(b.x, b.y, b.w, b.h, R_UI, b.border);
   if (b.w > 8 && b.h > 8) tft.drawRoundRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, R_UI, b.fill);

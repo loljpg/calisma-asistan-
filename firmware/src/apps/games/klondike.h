@@ -59,6 +59,7 @@ static void klAfter() {
     klAuto = false;
     klWonMs = millis() - klStart;
     kgAdd("kl_kaz");
+    heroCheer(HC_WIN);
     uint32_t best = kgGet("kl_en", 0);
     if (!best || klWonMs / 1000 < best) kgPut("kl_en", klWonMs / 1000);
   }
@@ -71,6 +72,7 @@ static bool klMoveFromCol(int c, int k) {
   if (n == 1 && klFitsFound(card)) {
     klSave();
     kl.found[kgSuit(card)]++;
+    if (!klAuto) heroCheer(HC_GOOD);
     kl.nc[c]--;
     klAfter();
     return true;
@@ -94,6 +96,7 @@ static bool klMoveWaste() {
   if (klFitsFound(card)) {
     klSave();
     kl.found[kgSuit(card)]++;
+    if (!klAuto) heroCheer(HC_GOOD);
     kl.nw--;
     klAfter();
     return true;
@@ -241,9 +244,9 @@ static void klSay(const String& m) {
 static void klTap(int x, int y) {
   int h = headerHit(x, y);
   if (h == 0) {
-    if (kl.won || !kl.moves) return klDeal(), klDraw(false);
+    if (kl.won || !kl.moves) return klDeal(), heroCheer(HC_START), klDraw(false);
     menu("Yeni oyun?", {"Yeni oyun", "Vazgeç"}, [](int c) {
-      if (c == 0) klDeal();
+      if (c == 0) klDeal(), heroCheer(HC_START);
       klDraw(true);
     });
     return;
@@ -285,6 +288,10 @@ static void klTick() {
     klDraw(false);
     return;
   }
+  if (klMsg.length() && (int32_t)(klMsgUntil - millis()) <= 0) {  // kısa ileti süresi doldu
+    klMsg = "";
+    klDrawTop();
+  }
   if (!kl.won && !klCanFinish() && millis() - lastSec >= 1000) {  // süre
     lastSec = millis();
     klDrawTop();
@@ -292,6 +299,7 @@ static void klTick() {
 }
 
 static void klOpen() {
+  heroGameOpen();
   klUndo.reserve(KL_UNDO);
   if (!kl.nc[0] && !kl.ns && !kl.nw && !kl.found[0]) klDeal();  // yarım oyun açık kalırken sürer
 }

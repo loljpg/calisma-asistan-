@@ -25,7 +25,7 @@ static void tourDraw(bool full) {
     case 4: body = "Beğendiğin rengi seç. Sonra Görünüm'den değiştirebilirsin."; break;
     default:
       body = "Ekranın üstünden aşağı kaydır: solda bildirimler, sağda sistem menüsü.\n"
-             "Kediye basılı tut: kimlik kartı. Başlatıcıda simgeye basılı tut: sık kullan, taşı.";
+             "Topu tutup fırlat; kahramana basılı tut: kimlik kartı. Başlatıcıda simgeye basılı tut: sık kullan, taşı.";
       break;
   }
   text(TT[tourStep], 16, HDR_H + 22, F_MD, C_TEXT, C_BG, ML_DATUM);

@@ -52,6 +52,7 @@ static void bjSettle(int8_t r) {
   kgAdd("bj_el");
   if (r > 0) kgAdd("bj_kaz");
   kgPut("bj_cip", bj.chips);
+  if (r) heroCheer(r == BJR_BLACKJACK ? HC_WIN : r > 0 ? HC_GREAT : HC_BAD);
 }
 static void bjResolve() {
   int pv = bjValue(bj.p, bj.np), dv = bjValue(bj.d, bj.nd);
@@ -148,7 +149,7 @@ static void bjDrawTable() {
 static void bjDrawBar() {
   fillBg(0, BJ_BAR, SCR_W, SCR_H - BJ_BAR);
   hline(0, BJ_BAR, SCR_W);
-  const int y = BJ_BAR + 5, h = 30;
+  const int y = BJ_BAR + 4, h = 28;
   if (bj.phase == BJ_BET) {
     button(12, y, 36, h, "−", bj.bet > BJ_MIN ? B_NORMAL : B_DISABLED);
     text(bjChips(bj.bet) + " çip", 90, y + h / 2 + 1, F_MD, C_TEXT, C_BG, MC_DATUM);
@@ -217,6 +218,7 @@ static void bjTick() {
 }
 
 static void bjOpen() {
+  heroGameOpen();
   bj.chips = kgGet("bj_cip", BJ_START);
   bj.top = 52;
   bjNewRound();

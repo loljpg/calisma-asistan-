@@ -193,6 +193,7 @@ static const int8_t* const ICON_DEFS[I_COUNT] = {
 // (x, y): sol üst köşe; size: piksel (16, 20, 24, 28 ...). bg: altındaki renk (kenar yumuşatma için).
 static void drawIcon(uint8_t id, int x, int y, int size, uint16_t col, uint16_t bg) {
   if (id == I_NONE || id >= I_COUNT) return;
+  occMark(x, y, size, size);
   const int8_t* p = ICON_DEFS[id];
   const float s = size / 48.f;
   const float sw = std::max(1.4f, size / 13.f);  // çizgi kalınlığı: 24 px'te ~1,8 px

@@ -1,10 +1,10 @@
 #pragma once
 // Ana ekran, başlatıcı (uygulama ızgarası), dokunma dağıtımı ve sistemin çağırdığı arayüz kancaları.
 #include "shell.h"
-#include "cat.h"
 #include "fx.h"      // geçişler, dokunma geri bildirimi
 #include "notify.h"  // bildirim çekmecesi
 #include "faces.h"   // saat yüzleri, kutucuk, bekleme ekranı
+#include "hero.h"    // kahraman (docs/kahraman.md)
 
 static int luaAppCount();             // SD karttaki Lua uygulamaları (apps/lua.h)
 static String luaAppLabel(int i);
@@ -67,7 +67,10 @@ static void homeDrawStatus() {
 #endif
 }
 
-static void homeDrawClock() { faceDraw(); }  // os/faces.h: dijital, analog ya da ince
+static void homeDrawClock() {  // os/faces.h: dijital, analog ya da ince
+  faceDraw();
+  if (cfg.face == 1) occMark(8, 28, 50, 50);  // kadran
+}
 
 #ifdef DX_MUSIC
 // Müzik oturumu: hava yerine çalan şarkı (dokununca Müzik)
@@ -93,7 +96,10 @@ static void homeDrawWeather(bool = true) {
 }
 #else
 static void homeDrawWeather(bool full = true) {
-  if (tileDraw(full)) return;  // Görünüm → Kutucuk (os/faces.h)
+  if (tileDraw(full)) {  // Görünüm → Kutucuk (os/faces.h)
+    occMark(TI_X, TI_Y, TI_W, TI_H);
+    return;
+  }
   fillBg(214, 26, 106, 70);
   Weather w;
   {
@@ -128,6 +134,7 @@ static void homeDrawInfo() {
   }
   if (streak > 0) {
     drawFlame(x, 82, 16, C_BG);
+    occMark(x, 82, 16, 16);
     text(String(streak), x + 18, 90, F_SM, C_TEXT, C_BG, ML_DATUM);
   }
 }
@@ -158,8 +165,8 @@ static void homeDraw(bool full) {
   homeDrawInfo();
   homeDrawNow();
   if (full) {
-    catDrawAll();
     homeDrawDock();
+    if (shScreen == SH_HOME && fxX1 - fxX0 == SCR_W) heroPaintAll();
   }
 }
 
@@ -182,10 +189,10 @@ static void homeTap(int x, int y) {
   }
   if (y < NOW_Y - 2) {
     struct tm t;
-    if (localNow(t) && t.tm_hour == 3) gizliAc("bilinmeyen.lua");  // The Unknown: gece 3'te kedi
+    if (localNow(t) && t.tm_hour == 3) gizliAc("bilinmeyen.lua");  // The Unknown: gece 3'te kahramanın evi
     else {
-      catPet(x);
-      catPetXp();
+      heroTap(x, y);
+      heroPetXp();
     }
     return;
   }
@@ -300,13 +307,15 @@ static void lnBuild() {
     }
 }
 static int lnPages() { return std::max(1, ((int)lnView.size() + LN_PER - 1) / LN_PER); }
+static int hLnPage() { return lnPage; }  // os/hero/brain.h
 
 static void lnDrawCell(int k, bool pressed = false) {
   int idx = lnPage * LN_PER + k;
   int cx = (k % LN_COLS) * LN_CW, cy = LN_Y0 + (k / LN_COLS) * LN_CH;
   if (!fxVisible(cx, LN_CW)) return;  // kayarak geçişte yalnızca çizilen şerit
   uint16_t bg = pressed ? C_PRESS : C_BG;
-  tft.fillRect(cx + 2, cy + 2, LN_CW - 4, LN_CH - 4, bg);
+  if (pressed) tft.fillRect(cx + 2, cy + 2, LN_CW - 4, LN_CH - 4, bg);
+  else fillBg(cx + 2, cy + 2, LN_CW - 4, LN_CH - 4);
   if (idx >= (int)lnView.size()) return;
   int i = lnView[idx];
   uint8_t icon = lnIcon(i);
@@ -315,15 +324,19 @@ static void lnDrawCell(int k, bool pressed = false) {
   uint16_t pb = pressed ? C_ACCBG : C_SURF;
   panel(cx + 22, py, 36, 36, pb, pressed ? C_ACC : C_LINE);
   drawIcon(icon, cx + 28, py + 6, 24, cfg.iconColor ? iconTint(icon) : C_TEXT, pb);
-  if (lnIsFav(label)) tft.fillCircle(cx + 57, py + 1, 3, C_ACC);  // sık kullanılan
+  if (lnIsFav(label)) {  // sık kullanılan
+    tft.fillCircle(cx + 57, py + 1, 3, C_ACC);
+    occMark(cx + 54, py - 2, 7, 7);
+  }
   text(fit(label, F_XS, LN_CW - 6), cx + LN_CW / 2, py + 47, F_XS, C_TEXT2, bg, MC_DATUM);
   btnReg(cx + 2, cy + 2, LN_CW - 4, LN_CH - 4, bg, bg);  // basılınca kenar vurgu rengi
 }
 
 static void lnDrawHeaderPager() {
   int n = lnPages();
-  tft.fillRect(200, 0, 70, HDR_H - 1, C_BG);
+  fillBg(200, 0, 70, HDR_H - 1);
   if (n <= 1) return;
+  occMark(258 - (n - 1) * 12, 12, (n - 1) * 12 + 6, 6);
   for (int i = 0; i < n; i++) tft.fillRect(258 - (n - 1 - i) * 12, 12, 6, 6, i == lnPage ? C_ACC : C_TEXT3);
 }
 
@@ -334,7 +347,10 @@ static void lnDrawTabs() {
   for (int t = 0; t < LN_TABS; t++) {
     bool on = t == lnTab;
     text(LN_TAB_NAMES[t], t * w + w / 2, HDR_H + LN_TAB_H / 2 - 1, F_XS, on ? C_ACC : C_TEXT3, C_BG, MC_DATUM);
-    if (on) tft.fillRect(t * w + 14, HDR_H + LN_TAB_H - 3, w - 28, 2, C_ACC);
+    if (on) {
+      tft.fillRect(t * w + 14, HDR_H + LN_TAB_H - 3, w - 28, 2, C_ACC);
+      occMark(t * w + 14, HDR_H + LN_TAB_H - 3, w - 28, 2);
+    }
   }
   hline(0, HDR_H + LN_TAB_H - 1, SCR_W);
 }
@@ -367,6 +383,17 @@ static void fxpHome() {
   tilePlaceholder = false;
 }
 
+// Kayarak geçişten sonra doluluk haritası: ekran baştan "çizilir" ama hiçbir piksel basılmaz (boş pencere)
+static void heroOccRebuild() {
+  if (!occBits || !occOn) return;
+  memset(occBits, 0, OCC_STRIDE * OCC_H);
+  occLineN = 0;
+  tft.setViewport(0, 0, 0, 0, false);
+  if (shScreen == SH_LAUNCHER) launcherDraw(true);
+  else if (shScreen == SH_HOME) fxpHome();
+  tft.resetViewport();
+}
+
 static void launcherState() {
   if (curApp && curApp->close) curApp->close();
   closeStack();
@@ -376,14 +403,17 @@ static void launcherState() {
   shScreen = SH_LAUNCHER;
   curApp = nullptr;
   btnClear();
+  heroShow(HW_LAUNCHER);
 }
 // dir: 0 hemen, 1 sağdan kayarak (ana ekrandan), -1 soldan (uygulamadan dönüş)
 static void launcherEnter(int dir) {
   launcherState();
   lnBuild();
   lnPage = constrain(lnPage, 0, lnPages() - 1);
-  if (dir) fxSlide(dir, fxpLauncher);
-  else launcherDraw(true);
+  if (dir && cfg.fx) {
+    fxSlide(dir, fxpLauncher);
+    heroOccRebuild();
+  } else launcherDraw(true);
 }
 static void launcherShow() { launcherEnter(0); }
 
@@ -393,6 +423,7 @@ static void lnGoPage(int p) {
   lnPage = p;
   btnClear();
   fxSlide(dir, fxpLauncher);
+  if (cfg.fx) heroOccRebuild();
 }
 
 static void launcherTap(int x, int y) {
@@ -567,6 +598,8 @@ static void lnDragEnd(int dx) {
       lnPage = d.target;  // ekran zaten çizili
       btnClear();
     }
+    heroOccRebuild();
+    heroPaintAll();
   } else {
     lnDrag = d;
     for (int w = d.drawn; w > 0;) {
@@ -575,6 +608,7 @@ static void lnDragEnd(int dx) {
     }
     lnDrag = LnDrag();
     fxScroll(0);
+    heroOccRebuild();
   }
 }
 
@@ -593,6 +627,7 @@ static void homeState() {
   curApp = nullptr;
   shScreen = SH_HOME;
   btnClear();
+  heroShow(HW_HOME);
 }
 // dir: 0 hemen, -1 soldan kayarak (başlatıcıdan, uygulamadan dönüş)
 static void homeEnter(int dir) {
@@ -601,6 +636,7 @@ static void homeEnter(int dir) {
   if (dir && cfg.fx) {
     fxSlide(dir, fxpHome);
     if (cfg.tile == 4) tileImage();
+    heroPaintAll();
   } else {
     homeDraw(true);
   }
@@ -622,6 +658,7 @@ static void appOpen(const App* a, bool fromHome) {
   curApp = a;
   shScreen = SH_APP;
   toastUntil = 0;
+  heroShow(HW_NONE);  // uygulamalara girmez; oyunlar açılırken çağırır (heroGameOpen)
   if (a->open) a->open();
   if (curApp == a && shScreen == SH_APP) a->draw(true);  // open() başka bir yere yönlendirmiş olabilir
 }
@@ -639,6 +676,7 @@ static void appOpenChild(const App* a) {
   curApp = a;
   toastUntil = 0;
   btnClear();
+  heroShow(HW_NONE);
   if (a->open) a->open();
   if (curApp == a && shScreen == SH_APP) a->draw(true);
 }
@@ -646,6 +684,7 @@ static void appOpenChild(const App* a) {
 static void appExit() {
   if (curApp && curApp->close) curApp->close();
   btnClear();
+  heroShow(HW_NONE);
   if (!appStack.empty()) {
     curApp = appStack.back();
     appStack.pop_back();
@@ -694,7 +733,7 @@ static void shellRedraw(bool full) {
 // ============================================================================
 
 struct Gesture {
-  bool down = false, swallow = false, raw = false, held = false, holdTried = false, kb = false;
+  bool down = false, swallow = false, raw = false, held = false, holdTried = false, kb = false, hero = false;
   int sx = 0, sy = 0, lx = 0, ly = 0;
   uint32_t at = 0, lastSeen = 0;
 };
@@ -819,7 +858,8 @@ static void shellTouch(bool t, int x, int y) {
       return;
     }
     if (!ov.kind && shScreen == SH_APP && curApp && curApp->raw && (curApp->full || !(y < HDR_H && x < 36))) gs.raw = curApp->raw(TE_DOWN, x, y);
-    if (!gs.raw && !(shScreen == SH_APP && curApp && curApp->full)) {  // dokunma geri bildirimi (os/fx.h)
+    if (!ov.kind && (shScreen == SH_HOME || shScreen == SH_LAUNCHER)) gs.hero = heroTouch(TE_DOWN, x, y);  // topu ya da kahramanı tutar
+    if (!gs.raw && !gs.hero && !(shScreen == SH_APP && curApp && curApp->full)) {  // dokunma geri bildirimi (os/fx.h)
       fxPressDown(x, y);
     }
     return;
@@ -834,6 +874,10 @@ static void shellTouch(bool t, int x, int y) {
       gs.ly = ny;
       if (gs.kb) kbmTouch(TE_MOVE, nx, ny);
       else if (gs.raw && curApp && curApp->raw) curApp->raw(TE_MOVE, nx, ny);
+      else if (gs.hero) {
+        heroTouch(TE_MOVE, nx, ny);
+        if (hGrabMoved) gs.held = gs.holdTried = true;  // çekiliyor: ne dokunuş ne uzun basış
+      }
       else {
         if (abs(nx - gs.sx) > 14 || abs(ny - gs.sy) > 14) fxPressUp();
         if (shScreen == SH_LAUNCHER && !ov.kind && !gs.held && lnDragMove(nx - gs.sx, ny - gs.sy)) gs.held = true;
@@ -844,8 +888,8 @@ static void shellTouch(bool t, int x, int y) {
       gs.holdTried = true;  // uzun basış kullanılırsa bırakınca ayrıca dokunuş sayılmaz
       if (shScreen == SH_APP && curApp && curApp->hold && (curApp->full || !(gs.sy < HDR_H && gs.sx < 36))) gs.held = curApp->hold(gs.sx, gs.sy);
       else if (shScreen == SH_LAUNCHER) gs.held = launcherHold(gs.sx, gs.sy);
-      else if (shScreen == SH_HOME && gs.sy >= 100 && gs.sy < NOW_Y - 2) {  // kediye basılı tut: kimlik kartı
-        catCardOpen();
+      else if (shScreen == SH_HOME && gs.sy >= 100 && gs.sy < NOW_Y - 2) {  // kahramana basılı tut: kimlik kartı
+        heroCardOpen();
         gs.held = true;
       }
       if (gs.held) fxPressUp();
@@ -864,6 +908,7 @@ static void shellTouch(bool t, int x, int y) {
     return;
   }
   fxPressUp();
+  if (gs.hero && heroTouch(TE_UP, gs.lx, gs.ly)) return;
   if (lnDrag.on) {
     lnDragEnd(gs.lx - gs.sx);
     return;
@@ -919,7 +964,7 @@ static void shellTick() {
   if (cfg.lockOn && !lockActive && !ringOn && ms - lastInteract > 300000UL) lockNow();  // 5 dk dokunulmadı
   noticeTick();
 #ifndef DX_MUSIC
-  catTick(nbGet().armed);
+  heroSentryTick(nbGet().armed);
   if (lookPend && !ov.kind && !kbm.active) lookApplyPending();
 #endif
   if (saverOn) {
@@ -942,7 +987,7 @@ static void shellTick() {
   }
   if (ov.kind) return;
   static int lastMinute = -1;
-  static uint32_t lastSec = 0, lastCat = 0;
+  static uint32_t lastSec = 0;
   struct tm t;
   int minute = localNow(t) ? t.tm_hour * 60 + t.tm_min : -1;
   bool minuteChanged = minute != lastMinute;
@@ -951,11 +996,6 @@ static void shellTick() {
     if (cfg.saver && !lockActive && !toastUntil && ms - lastInteract > cfg.saverMin * 60000UL) {  // bekleme ekranı
       saverStart();
       return;
-    }
-    if (clLevelUp && !toastUntil) {
-      toast("Kedin " + String(clLevelUp) + ". seviyeye çıktı!");
-      clLevelUp = 0;
-      catPet((int)cat.x);
     }
     if (luaTileFresh) {
       luaTileFresh = false;
@@ -977,20 +1017,25 @@ static void shellTick() {
       lastSec = s;
       yksNowCard(8, NOW_Y, 304, NOW_H, true);
     }
-    bool night = t.tm_hour >= NIGHT_FROM || t.tm_hour < NIGHT_TO;
-    if (minute < 0) night = false;
-    uint32_t every = cat.st == CAT_SLEEP ? 700 : 70;
-    if (ms - lastCat >= every) {
-      lastCat = ms;
-      catUpdate(night);
-      catFlush();
+    heroTick();
+  } else if (shScreen == SH_LAUNCHER) {
+    if (!lnDrag.on) {
+      if (minuteChanged && minute >= 0 && !toastUntil) {  // başlıktaki saat
+        fillBg(272, 0, 48, HDR_H - 1);
+        text(clockStr(), 312, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
+      }
+      heroTick();
     }
   } else if (shScreen == SH_APP && curApp) {
     if (minuteChanged && !toastUntil && !ov.kind && curApp->draw && !curApp->full) {
       // başlıktaki saat
-      if (minute >= 0) text(clockStr(), 312, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
+      if (minute >= 0 && hdrClock) {
+        fillBg(276, 0, 44, HDR_H - 1);
+        text(clockStr(), 312, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
+      }
     }
     if (curApp->tick) curApp->tick();
+    if (hWhere == HW_GAME && !ov.kind && shScreen == SH_APP) heroTick();  // oyunlarda kenardan destekler
   }
 }
 

@@ -8,6 +8,7 @@ class Preferences {
   bool begin(const char* ns, bool = false) { _ns = ns; _open = true; return true; }
   void end() { _open = false; }
   // begin() olmadan okuma/yazma kartta sessizce başarısız olur: burada sayılır, testler 0 bekler
+  static std::map<std::string, std::string>& all() { return db(); }  // testler bütün kayıtları karşılaştırır
   static int& misuse() { static int n = 0; return n; }
   bool remove(const char* k) { db()[key(k)].clear(); db().erase(key(k)); return true; }
   bool clear() {  // yalnızca bu ad alanının anahtarları
