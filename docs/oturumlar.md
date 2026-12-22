@@ -29,7 +29,8 @@ geçince buluta gider. Saat Araçlar'dan sürer (yeniden başlatmada korunur).
   Oturum da aynı ekranı açar). Geçiş kartı yeniden başlatır (birkaç saniye).
 - Müzik oturumu yalnızca dinlerken gerekenleri taşır: Müzik, YKS, Oyunlar, Notlar, Yapılacaklar,
   Saat, Ayarlar (Uygulamalar tek sayfa). Ötekilerin yerine (ör. ana ekrandan hava durumu) "Araçlar"
-  ekranı açılır. Sistem menüsünde Bulut yerine şarkı sayısı (dokununca kitaplık), Görevler yerine
+  ekranı açılır. Oturumun ana ekranı masa saati değil **Sahne**'dir (aşağıda); oradan geri dönünce
+  Uygulamalar gelir. Sistem menüsünde Bulut yerine şarkı sayısı (dokununca kitaplık), Görevler yerine
   Sistem bilgisi durur.
 
 ## Müzik yazılımı nerede durur
@@ -41,12 +42,33 @@ Müzik yazılımı, kartın boştaki güncelleme yuvasında çalışır (bölüm
 2. Yoksa SD karttaki kopyası (`/daxen/sys/oturum-muzik-<model>.bin`, sürümü aynıysa) yuvaya yazılır
    (~15 sn).
 3. O da yoksa bu sürümün GitHub sayfasından indirilir (`oturum-muzik-<model>.bin`, ~1,5 MB, Wi-Fi
-   gerekir; güncellemeyle aynı yol ve sertifika kökleri), sonra SD'ye de kopyalanır: bir dahaki
-   sefere internet gerekmez.
+   gerekir), sonra SD'ye de kopyalanır: bir dahaki sefere internet gerekmez.
 
-Araçlar kendini güncelleyince boştaki yuva yeni Araçlar'la dolar; müzik yazılımı ilk geçişte yeni
-sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyanın doğru yazılım olduğu içindeki
+Araçlar kendini güncelleyince boştaki yuva yeni Araçlar'la dolar; müzik yazılımının da yeni sürümü
+gerekir (SD'deki kopya eski sürümse indirilir). Dosyanın doğru yazılım olduğu içindeki
 `DXMU:<model>:<sürüm>;` işaretinden anlaşılır (`src/core/fwmark.h`).
+
+### İndirme
+
+Eskiden yazılım yalnızca açılışta, Araçlar'ın ağ döngüsü çalışmadan, ~23 saniyelik bir Wi-Fi
+penceresinde ve tek denemede iniyordu. Wi-Fi o sürede bağlanamazsa ya da bağlantı bir kez koparsa iş
+baştan başlıyor, takılan bağlantı 5,5 dakika aynı yüzdede bekliyor, ekranda da belirsiz bir hata
+kalıyordu. Şimdi (`src/core/fetchplan.h` motoru, `src/sys/fetch.h` kart tarafı, `src/apps/prep.h` ekran):
+
+- **Araçlar çalışırken iner.** Wi-Fi'yi her zamanki ağ görevi yönetir; ekrandan çıkılsa da sürer.
+  Hazır olunca (ekran açıksa) oturuma geçilir.
+- **Kopunca kaldığı yerden sürer.** Yazılan yer 64 KB'ta bir NVS'e konur (`oturum`/`dl`): kart kapansa
+  bile sonraki deneme oradan başlar. İlerleme olmadan üst üste 8 deneme hakkı vardır, aralar uzar.
+- **Takılan bağlantı** 12 saniyede bırakılır.
+- **Hata adım adım yazılır:** Wi-Fi, ad çözme, GitHub, dosya sunucusu, aktarım, denetim; koduyla.
+- Dosya yuvaya doğrudan yazılır, bitince kendi SHA-256 özetiyle denetlenir. Yarım ya da bozuk dosya
+  açılmaz.
+- **Telefondan yükle:** kart GitHub'a hiç ulaşamıyorsa. Ekrandaki QR kartın kendi sayfasını açar
+  (`/yazilim`, telefon aynı Wi-Fi'de): dosyayı telefon indirir, sayfadan karta gönderir. SD kartı
+  çıkarmak ya da bilgisayar gerekmez.
+- Müzik'i daha önce kullanmış kartta, güncellemeden sonra yeni müzik yazılımı kart boştayken (45 sn
+  dokunulmayınca) kendiliğinden iner.
+- Araçlar'ın kendi güncellemesi de aynı motoru kullanır.
 
 ## Güvenlik ağı
 
@@ -65,24 +87,57 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
 - **Şarkılar:** SD kartta `Muzik` (ya da `Müzik`, `Music`, `MP3`) klasörü ve üç kat alt klasörü; hiçbiri
   yoksa kökten iki kat. Ada göre sıralı, en çok 600 şarkı. Başlık ve sanatçı ID3 etiketinden (Türkçe
   eski kodlama dahil); etiket yoksa dosya adından ("Sanatçı - Şarkı.mp3").
-- **Kulaklık:** Müzik → kulaklık simgesi (ya da Ayarlar → Kulaklık). Kulaklığı eşleşme kipine al,
+- **Kulaklık:** Sahne → denetimlerdeki kulaklık simgesi (ya da Ayarlar → Kulaklık). Kulaklığı eşleşme kipine al,
   listeden seç. Seçilen kulaklık sonraki açılışlarda kendiliğinden bağlanır; *Unut* bırakır.
   Telefona bağlıysa önce telefondan ayır.
-- **Çalma:** çal/duraklat, önceki/sonraki, karışık, tekrar (liste / tek şarkı), ses düzeyi.
-  İlerleme çizgisine dokununca şarkı içinde sarılır. Değişken bit hızlı (VBR) dosyalarda süre ve sarma
+- **Sahne** (ana ekran, `music/stageui.h`): çalan şarkıyla canlanan tam ekran görüntü. Dokuz sahne:
+  Plak, Şehir, Bulutsu, Tünel, Ufuk, Hi-fi, Kedi DJ, Gece (saat, tarih, YKS'ye kalan gün ya da süren
+  kronometre) ve Sözler. Hareket sesten gelir: tayf, bas, vuruş ve tempo çalan örneklerden hesaplanır
+  (`music/scope.h`). Renkler şarkının kapağından. Kendiliğinden değişir (45 sn'de bir, tam vuruşta);
+  Sahne listesinde kapatılır. Elle sahne seçilince de o sahnede kalır.
+- **Dokunma** (Sahne'de; ilk açılışta bir kez anlatılır, sonra ••• → Dokunma hareketleri):
+
+  | Hareket | Ne yapar |
+  | --- | --- |
+  | Dokun | Denetimler (7 sn dokunulmazsa kapanır) |
+  | Çift dokun | Favorilere ekler / çıkarır |
+  | Sola / sağa kaydır | Sonraki / önceki şarkı |
+  | Yukarı / aşağı kaydır | Başka sahne |
+  | Sağ kenarda yukarı / aşağı | Ses düzeyi |
+  | Plağa basılı tut | Plak frenlenir, ses pesleşerek durur; çevirince sarar (bir tur 12 sn) |
+  | Başka sahnede basılı tut | Sahne listesi |
+
+- **Denetimler:** çal/duraklat, önceki/sonraki, karışık, tekrar (liste / tek şarkı), favori. Altta
+  şarkının dalgası: dokunup sürükleyince sarılır. Değişken bit hızlı (VBR) dosyalarda süre ve sarma
   dosyanın Xing/VBRI etiketinden (yoksa ilk çerçevenin bit hızından tahmin).
-- **Atla:** kitaplıkta ızgara simgesi: harf ızgarası (Türk alfabesi; şarkısı olmayan harf soluk) ya da,
-  birden çok klasör varsa, Klasör sekmesi. Favorilerde de harfe göre çalışır. Harfler ve klasör
-  başları taramada çıkarılır (şarkı başına 1 bayt), çalmaya dokunmaz.
-- **Favoriler:** çalan şarkının kapağına dokun (ya da ••• → Favorilere ekle). Kitaplıkta kalp simgesi
-  yalnızca favorileri gösterir; oradan seçilince sıradaki ve karışık da favorilerden. SD'de
-  `/daxen/sys/muzik-favori.txt` (yollar).
-- **Uyku zamanlayıcısı** (ay simgesi): 15/30/45/60 dk ya da şarkı bitince. Sürenin son 30 sn'sinde ses
+- **Dalga ve kapak** (`music/songinfo.h`): dalga şarkı çözülmeden, 148 yerdeki MP3 çerçevesinin
+  "global_gain" alanından çıkar. Kapak ID3 etiketindeki JPEG'den; yoksa (ya da aşamalı JPEG'se) şarkının
+  adından bir desen üretilir. Şarkı başına bir kez hesaplanır, SD'de `/daxen/sys/sahne/` içinde saklanır.
+- **Sözler:** şarkıyla aynı adda `.lrc` dosyası (şarkının yanında ya da `/daxen/soz/` içinde), UTF-8,
+  zaman damgalı satırlar. Söylenen satır soldan sağa boyanır. Söz varsa ve sahneler kendiliğinden
+  değişiyorsa şarkı Sözler sahnesiyle açılır. Kart sözleri internetten almaz.
+- **Raf** (`music/shelf.h`): Şarkılar, Favori ve Klasör sekmeleri; parmakla kayan liste, kapaklar, sağda
+  harf şeridi (Türk alfabesi, yalnızca şarkısı olan harfler). Favori'den seçilince sıradaki ve karışık da
+  favorilerden. Favoriler SD'de `/daxen/sys/muzik-favori.txt` (yollar).
+- **Masa** (`music/mixui.h`, `music/dsp.h`): sesin tamamı kartta işlenir.
+  - *Ekolayzır:* beş bant (60, 230, 910 Hz, 3,6 ve 12 kHz; ±10 dB), arkasında canlı tayf; altı hazır ayar.
+  - *Efekt:* 8D (ses başın çevresinde döner), Karaoke (ortadaki sesi kısar; her kayıtta aynı sonucu
+    vermez), Yankı, Geniş, Rahat (kanallar hafifçe karışır, kulaklıkta uzun dinleme için), Eşitle
+    (şarkılar benzer yükseklikte). Hız: Yavaş, Sakin, Normal, Hızlı, Nightcore; perde de değişir.
+  - *Süzgeç:* parmak ekrandayken sesi süzen alan (sola: yalnız pesler, sağa: yalnız tizler, yukarı: daha çınlak); bırakınca ses
+    eski haline döner.
+  - Ayarlar NVS'de (`muzik`/`masa`).
+- **Duraklatınca** ses plak gibi yavaşlayarak durur (••• → *Plak gibi dur* ile kapatılır).
+- **Ses önce:** 20 sn içinde iki kesinti görülürse sahne kare hızını düşürür (33 → 66 → 125 → 250 ms),
+  3 dakika sorunsuz geçince bir basamak hızlanır. Günlükte "ses kesildi: sahne yavaşlatıldı". Ekran
+  kapalıyken (BOOT) sahne hiç çizilmez.
+- **Gecikme** (•••, 0-500 ms, başta 200): kulaklık sesi karttan sonra çalar; görüntü o kadar bekler.
+- **Uyku zamanlayıcısı** (•••): 15/30/45/60 dk ya da şarkı bitince. Sürenin son 30 sn'sinde ses
   azalır, sonra durur.
 - **•••** → *Bağlanınca çal* (kulaklık bağlanınca kaldığın yerden), *Odakta çal* (YKS odak modu
   başlayınca çalar, bitince durur).
   Kulaklığın tuşları da çalışır (çal/duraklat, sonraki, önceki, ses). Kulaklık koparsa çalma durur,
-  bağlanınca sürer. Uygulamadan çıkınca da çalar: ana ekranın sağ üstünde çalan şarkı görünür.
+  bağlanınca sürer. Başka uygulamaya geçince de çalar.
 - Kaldığın yer (şarkı ve konumu), ses düzeyi, karışık/tekrar ve kulaklık NVS'de (`muzik` alanı)
   saklanır; elektrik kesilirse en çok 30 sn'lik konum kaybolur. Açılışta kaldığın şarkının yalnızca
   adı ve konumu yüklenir; çözücünün belleği kulaklık bağlıyken ilk çalışta ayrılır
@@ -94,7 +149,7 @@ sürümüyle yeniden yazılır (SD'deki kopya eski sürümse indirilir). Dosyan�
   yeniden başlatılır, en çok 20 sn'de bir), ya da kulaklığın adı (çalıyor). Her adım günlüğe de yazılır.
   Kulaklık ekranında son dakikanın tanısı: kısa kesinti (Bluetooth 150 ms'den uzun ses istemedi; duyulan
   takılma), boşluk (ön bellek boşaldı) ve tıkanma sayısı, Bluetooth'a kalan en az bellek, en uzun ara,
-  ön bellek, SD ve çözme süresi.
+  ön bellek (en az/boy), SD ve çözme süresi, bir istekteki en uzun ses işlemi ve sahnenin kare hızı.
 - **Wi-Fi kanalından kaçınma:** Araçlar'dan Müzik'e geçerken bağlı olunan ev ağının kanalı saklanır
   (NVS `muzik`/`wch`). Müzik oturumunda Bluetooth o kanalın frekanslarını (merkez ±11 MHz, 79 kanalın
   en çok 23'ü) "kötü" işaretler (AFH) ve oraya atlamaz; telefonlar Wi-Fi açıkken bunu kendileri yapar.
@@ -120,7 +175,7 @@ ayırmaz, SD okumaz). Sol ve sağ kulak ayrı gürültü alır. Ses düzeyi müz
 - Kulaklıktan çalar (kulaklık yoksa "önce kulaklığı bağla" der). Başlarken ~0,75 sn'de yükselir.
 - **Süre:** Kapalı / 25 / 50 / 90 dk. Son 30 sn'de azalarak durur. Seçilen ses ve süre NVS'de
   (`muzik`/`nz`, `nzd`).
-- Uygulamadan çıkınca sürer: ana ekranın sağ üstünde "Odak sesi · Yağmur" (dokununca Odak'a döner).
+- Uygulamadan çıkınca sürer; durdurmak için Odak'a dönülür ya da kulaklığın tuşuna basılır.
 - Şarkıyla aynı anda çalmaz: odak sesi başlarken şarkı duraklar; şarkı çalınınca odak sesi durur.
   Kulaklığın çal/duraklat tuşu odak sesini durdurur (şarkıyı başlatmaz).
 
@@ -167,5 +222,8 @@ NVS'de (`muzik`/`sto`, `stv`).
     başka bir iş SD'yi tutunca ses bekliyordu. Araya MP3 ön belleği (16/12/8 KB, 128 kbps'te ~1 sn)
     ve okuyucu görev kondu. (3) Klasik Bluetooth gönderim gücünün üst sınırı +9 dBm. Kartta henüz
     denenmedi.
+  - Yeni indirme akışı ve yeni müzik alanı (Sahne, Raf, Masa) kartta henüz denenmedi: bilgisayardaki
+    testlerden ve ekran görüntülerinden geçti. Kartta bakılacaklar: sahnelerin kare hızı, efektler
+    açıkken kesinti olup olmadığı, Bluetooth'a kalan en az bellek (Kulaklık ekranı).
 - **Tanı:** Kulaklık ekranında, bağlıyken, son tam dakikanın ses boşlukları, ön belleğin en az
   doluluğu, en uzun SD okuması ve en uzun çözme süresi yazar; boşluk varsa günlüğe de yazılır.

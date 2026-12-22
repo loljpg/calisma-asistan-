@@ -42,10 +42,10 @@ static void plaDrawBt(bool full) {
     bool bad = plDiag.gaps || plDiag.stalls || plDiag.hiccups;
     String a = "Son dakika: " + String(plDiag.hiccups) + " kısa kesinti · " + String(plDiag.gaps) + " boşluk · " +
                String(plDiag.stalls) + " tıkanma";
-    String b = "Bluetooth'a en az " + String(plDiag.btLowKb) + " KB · en uzun ara " + String(plDiag.pullMaxMs) + " ms · sahne " +
+    String b = "Bluetooth'a en az " + String(plDiag.btLowKb) + " KB · ara " + String(plDiag.pullMaxMs) + " ms · " +
                String((int)(svFps + 0.5f)) + " kare/sn";
-    String d = (plDiag.sizeKb ? "Ön bellek " + String(plDiag.sizeKb) + " KB (en az " + String(plDiag.lowKb) + ") · " : String("Ön bellek yok · ")) +
-               "SD " + String(plDiag.rdMs) + " · çözme " + String(plDiag.decMs) + " ms · ses işlemi " + String(plDiag.fxMs) + " ms";
+    String d = (plDiag.sizeKb ? "Ön bellek " + String(plDiag.lowKb) + "/" + String(plDiag.sizeKb) + " KB · " : String("Ön bellek yok · ")) +
+               "SD " + String(plDiag.rdMs) + " · çözme " + String(plDiag.decMs) + " · ses " + String(plDiag.fxMs) + " ms";
     text(fit(a, F_XS, 296), 12, HDR_H + 47, F_XS, bad ? C_ACC : C_TEXT2, C_BG);
     text(fit(b, F_XS, 296), 12, HDR_H + 61, F_XS, C_TEXT3, C_BG);
     text(fit(d, F_XS, 296), 12, HDR_H + 75, F_XS, C_TEXT3, C_BG);

@@ -90,7 +90,10 @@ başlaması ~86 KB, kulaklığın bağlanması ~12 KB daha.
 | MP3 ön belleği + okuyucu görev | 12, 8 ya da 4 KB + 3,5 KB yığın | Çözücüden sonra, Bluetooth'a pay kalacak boyda; sıkıştırılmış veri: 12 KB, 128 kbps'te ~750 ms. Yer yoksa Bluetooth görevi SD'den doğrudan okur |
 | Şarkı listesi | SD'deki dizinde (`/daxen/sys/muzik-liste.bin`), bellekte şarkı başına 4 bayt; 1 KB'a kadarsa yollar bellekte | Önce yollar hep bellekteydi: 600 şarkı ~40 KB |
 | Kitaplıkta atlama | Şarkı başına 1 bayt (ilk harf) + en çok 40 klasör başı × 2 bayt; 600 şarkıda ~0,7 KB | Taramada çıkarılır; sonradan SD'den tek tek okunmaz |
-| Glif önbelleği | 8 KB + 2 KB dizin | İlk çalışta bırakılır (harfler SD'den okunur): Bluetooth'a pay |
+| Glif önbelleği | 8 KB + 2 KB dizin | İlk çalışta bırakılır (Bluetooth'a pay); yerine RTC belleğinde 3,5 KB'lık küçük önbellek geçer |
+| Sahne (`music/stage.h`) | ~11 KB durağan: iki şerit (2 × 320 × 4 piksel, DMA ile gönderilir) 5 KB, sahnenin çalışma alanı 2,5 KB, palet ve ara değer tabloları | Tam ekran arabelleği (150 KB) yok: görüntü satır satır hesaplanır |
+| Sahnenin yazı maskesi | 3,5 KB, RTC belleğinde | Genel bellekten yemez |
+| Yankı | 3,5 KB tek blok, yalnız açıkken | Yer yoksa açılmaz, söyler; kapatınca bırakılır |
 | Bluetooth (Bluedroid, A2DP) | yığından | Önce başlar; kayıtlıysa kulaklığa bağlanır, değilse yakındakiler aranır |
 
 **Bluetooth'un payı (fw-v100 sonrası):** ESP-IDF 4.4'ün A2DP kaynağı her ses paketi (~20 ms ses,
@@ -103,6 +106,10 @@ Bluetooth'a 28 KB pay kalacak boyda seçilir (12 ya da 8 KB; pay azsa 4 KB, en a
 çözücü her şarkıda yerinde sıfırlanır (bırakılıp yeniden ayrılmaz: parçaları ses paketlerinin arasına
 dağılmasın; `music/hxreset.c`). SD'de aynı anda açık dosya sınırı müzik oturumunda 3 (Araçlar'da 5; şarkı dizini her okumada açılıp
 kapanır): ~8 KB daha. Kulaklık ekranı son dakikada Bluetooth'a kalan en az belleği gösterir.
+
+**Bluetooth Mesh çıkarıldı (`music/nomesh.c`):** Arduino'nun derlenmiş Bluetooth kitaplığı, hiç
+kullanılmasa da Mesh'in ağ tamponlarını yazılıma katıyordu (görev dağıtıcısı işleyicilerine tablodan
+bağlı). Aynı adlı boş işleyiciler tanımlanınca o nesneler bağlanmaz: ~6 KB durağan bellek geri gelir.
 
 Çözücü **24 KB ayrılabilir bellek ve 18 KB taban** ister. `ESP.getFreeHeap()` komut belleğini (IRAM,
 yalnız 32 bit erişim; müzik yazılımında ~12 KB) de sayar, çalar ondan ayıramaz; çalar karar verirken

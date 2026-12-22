@@ -78,6 +78,7 @@ static uint32_t stPos() {  // gösterilen yer (plak çevrilirken hedef)
 }
 
 // --- Sahnenin üstündeki yazılar ---
+static const uint16_t ST_T2 = rgbn(0xAE, 0xB3, 0xB8);  // canlı zeminde ikincil yazı (C_TEXT2 orada soluk kalır)
 static void stTexts() {
   stTextDirty = false;
   bool soz = stScene == SCN_SOZ, gece = stScene == SCN_GECE;
@@ -100,13 +101,13 @@ static void stTexts() {
     }
     if (!stPanel && k > 0) svText(lrcText(k - 1), F_SM, 160, y - 40, 300, C_TEXT2, 1);
     svText(nxt, F_SM, 160, y + h + 16, 300, C_TEXT2, 1);
-    if (!stPanel) svText(plTitle, F_XS, 160, 222, 300, C_TEXT3, 1);
+    if (!stPanel) svText(plTitle, F_XS, 160, 222, 300, C_TEXT2, 1);
     return;
   }
   if (soz && plCur >= 0) {
     svText(plTitle, F_MD, 160, mid - 28, 300, C_TEXT, 1);
-    svText(plArtist.length() ? plArtist : plFolder, F_SM, 160, mid - 2, 300, C_TEXT2, 1);
-    svText("Söz için: şarkıyla aynı adda .lrc dosyası", F_XS, 160, mid + 24, 300, C_TEXT3, 1);
+    svText(plArtist.length() ? plArtist : plFolder, F_SM, 160, mid - 2, 300, ST_T2, 1);
+    svText("Söz için: şarkıyla aynı adda .lrc dosyası", F_XS, 160, mid + 24, 300, C_TEXT2, 1);
     return;
   }
   struct tm t;
@@ -122,8 +123,8 @@ static void stTexts() {
     }
     if (swRunning) s = (swDers.length() ? swDers : String("Çalışma")) + " · " + String((unsigned)(swElapsedMs() / 60000)) + " dk";
     else if (days > 0) s += " · YKS'ye " + String(days) + " gün";
-    svText(s, F_SM, 160, 128, 300, C_TEXT2, 1);
-    if (plWant) svText(plTitle, F_XS, 160, 222, 280, C_TEXT3, 1);
+    svText(s, F_SM, 160, 128, 300, ST_T2, 1);
+    if (plWant) svText(plTitle, F_XS, 160, 222, 280, C_TEXT2, 1);
     return;
   }
   if (stPanel) return;
@@ -133,7 +134,7 @@ static void stTexts() {
   String ar = plArtist.length() ? plArtist : plFolder;
   int tw = std::min(190, textW(plTitle, F_MD)), aw = ar.length() ? std::min(296 - 14 - tw, textW(ar, F_SM) + 4) : 0;
   svText(plTitle, F_MD, 12, 211, 296 - aw - 8, C_TEXT);
-  if (aw) svText(ar, F_SM, 308, 213, aw, C_TEXT2, 2);
+  if (aw) svText(ar, F_SM, 308, 213, aw, ST_T2, 2);
 }
 static void stLyricsTick() {  // sıradaki satır, soldan sağa boyanan söz
   if (stScene != SCN_SOZ || !lrc || svTxN == 0 || stt.kind == SK_DISC) return;
@@ -586,7 +587,7 @@ static void stOptions() {
                            String("Bağlanınca çal · ") + (plAutoPlay ? "açık" : "kapalı"),
                            String("Odakta çal · ") + (plFocusPlay ? "açık" : "kapalı"),
                            String("Plak gibi dur · ") + (plStopFx ? "açık" : "kapalı"),
-                           "Sahne gecikmesi · " + String(scDelayMs) + " ms", String("Dokunma hareketleri")};
+                           "Gecikme · " + String(scDelayMs) + " ms", String("Dokunma hareketleri")};
   menu("Seçenekler", o, [](int c) {
     if (c == 0) return stSleepMenu();
     if (c == 1) {

@@ -764,7 +764,7 @@ static void szWarp(int x, int y, uint16_t& a, uint16_t& b, uint16_t& c) {
 }
 static void szFrame(bool) {
   for (int k = 0; k < 4; k++) nbP[k] += svDt * (0.25f + 0.09f * k + sig.lvl * 0.4f);
-  float v = 0.30f + sig.bass * 0.16f + sig.beat * 0.03f;
+  float v = 0.17f + sig.bass * 0.11f + sig.beat * 0.03f;  // koyu: söz okunaklı kalsın
   svRamp(0, 63, rgbn(4, 4, 6), svHsv(svHue1, 0.72f, v));
   svRamp(64, 127, rgbn(2, 2, 3), svHsv(svHue2, 0.70f, v * 0.85f));
 }

@@ -310,3 +310,24 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Kartta ve gerçek havuzda denenmedi: hız, ısı, public-pool.io'nun suggest_difficulty'yi kabulü. Belge: docs/satoshi.md.
 - Sinan "Yayınla" (Dec 20, bu oturumda) → main 2d6a931, fw-v184.
 
+
+## Müzik oturumu baştan (dev/daxen, 22.12.2026)
+- Kullanıcı (Dec 22): "Müzik modu çalışmıyor, güncelleme indirilemedi diyor… güncelleme sorununu çöz ve orayı
+  tamamen baştan tasarla, beni gerçek anlamda şaşırt… müzik modunu kendine ait bir alana çevir."
+- **İndirme (53dca4f):** eski yolun zayıf yerleri: yalnız açılışta, ~23 sn'lik Wi-Fi penceresi, tek deneme,
+  baştan başlama, belirsiz hata. Kartta hangisine takıldığı DOĞRULANMADI (ekrandaki tam yazı bilinmiyor).
+  Yeni motor `core/fetchplan.h` + `sys/fetch.h` + `apps/prep.h`; telefondan yükleme `/yazilim`.
+  Düzeltme Araçlar'ın içinde: kart önce yeni Araçlar'ı almalı.
+- **Alan:** ana ekran = Sahne (`os/home.h` homeEnter → APP_PLAYER). `music/stage.h` motor (DMA, 2 şerit, maske
+  RTC'de), `scenes.h` dokuz sahne, `stageui.h` dokunma ve denetimler, `shelf.h` Raf, `mixui.h`/`mixer.h`/`dsp.h`
+  Masa, `scope.h` tayf/vuruş/tempo, `songinfo.h` dalga/kapak/.lrc, `band.h` titremesiz çizim.
+- Kurallar: svRun aralarında DMA bekletilmez (her dilim sonunda dmaWait); siTick/bdPaint yalnız svRun
+  çağrıları arasında svBuf kullanır; svMem Plak'ta kapak, Raf'ta küçük kapaklar. Plak freni (plSpinTo) parmak
+  yokken hep 1'e döner (yoksa ses susar kalır).
+- Ses önce: `stCalmTick` kesintide sahneyi yavaşlatır (33 → 250 ms).
+- `music/nomesh.c`: BLE Mesh nesneleri bağlanmasın (aynı adlı boş işleyiciler).
+- Tercihler korunur: geçiş animasyonu yok, dokunmada LED yok, bildirim çekmecesi kapalı, renk düzeltmesi,
+  sahneler koyu tonda.
+- Testler: `music_host.cpp` testInfo/testLyrics/testMixer/testStage. Ekran görüntüleri m10-m73.
+- **Kartta hiç denenmedi:** kare hızı, efektlerin işlemci yükü, en az bellek, gerçek MP3 kapakları (ROM JPEG
+  çözücüsü bilgisayarda sahte), .lrc.
