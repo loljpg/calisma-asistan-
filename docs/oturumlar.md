@@ -91,7 +91,7 @@ kalıyordu. Şimdi (`src/core/fetchplan.h` motoru, `src/sys/fetch.h` kart taraf�
   listeden seç. Seçilen kulaklık sonraki açılışlarda kendiliğinden bağlanır; *Unut* bırakır.
   Telefona bağlıysa önce telefondan ayır.
 - **Sahne** (ana ekran, `music/stageui.h`): çalan şarkıyla canlanan tam ekran görüntü. Dokuz sahne:
-  Plak, Şehir, Bulutsu, Tünel, Ufuk, Hi-fi, Kedi DJ, Gece (saat, tarih, YKS'ye kalan gün ya da süren
+  Plak, Şehir, Bulutsu, Tünel, Ufuk, Hi-fi, Poyraz DJ, Gece (saat, tarih, YKS'ye kalan gün ya da süren
   kronometre) ve Sözler. Hareket sesten gelir: tayf, bas, vuruş ve tempo çalan örneklerden hesaplanır
   (`music/scope.h`). Renkler şarkının kapağından. Kendiliğinden değişir (45 sn'de bir, tam vuruşta);
   Sahne listesinde kapatılır. Elle sahne seçilince de o sahnede kalır.

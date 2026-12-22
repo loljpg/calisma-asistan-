@@ -1244,7 +1244,7 @@ static void testStage() {
   plFavToggle(7);
   if (!plIsFav(7)) plFavToggle(7);
   toastUntil = 0;
-  static const char* const S[SCENE_N] = {"plak", "sehir", "bulutsu", "tunel", "ufuk", "hifi", "kedi", "gece", "sozler"};
+  static const char* const S[SCENE_N] = {"plak", "sehir", "bulutsu", "tunel", "ufuk", "hifi", "dj", "gece", "sozler"};
   for (int k = 0; k < SCENE_N; k++) {
     stSetScene(k, false);
     stShowPanel(false);

@@ -560,35 +560,37 @@ static void vuLine(int y, uint16_t* d) {
 }
 
 // ============================================================================
-// Kedi DJ: kabinde kulaklıklı kedi; vuruşta sallanır, patileri plaklarda. Arkada ışıklı duvar.
+// Poyraz DJ: ana ekranın kahramanı kabinde, kulaklığını takmış; vuruşta sallanır, elleri plaklarda, rüzgâr
+// tulumu şapkasının ucu ritimle savrulur. Arkada ışıklı duvar.
 // ============================================================================
 static const int DJ_W = 26, DJ_H = 20;
-// O çizgi, W tüy, G gölge, H bant, A kulaklık, E göz, B bebek, P pembe
+// O çizgi, H/S şapkanın çizgileri, A kulaklık, G kulaklığın gölgesi, R saç, K ten, Z ten gölgesi, E göz akı,
+// B bebek, P yanak, M ağız, T atkı, C ceket, W düğme
 static const char* const DJ_ART[DJ_H] = {
-    "....OO..............OO....",  //
-    "...OWWO............OWWO...",  //
-    "...OWPWO..HHHHHH..OWPWO...",  //
-    "..OWPPWOHHHHHHHHHHOWPPWO..",  //
-    "..OWPPWHHOWWWWWWOHHWPPWO..",  //
-    "..OWWWHHWWWWWWWWWWHHWWWO..",  //
-    ".AAAWHHWWWWWWWWWWWWHHWAAA.",  //
-    "AAAAAWWWWWWWWWWWWWWWWAAAAA",  //
-    "AAAAAWWEEEWWWWWWEEEWWAAAAA",  //
-    "AAAAAWEEBEEWWWWEEBEEWAAAAA",  //
-    "AAAAAWEEBEEWWWWEEBEEWAAAAA",  //
-    "AAAAAWWEEEWWWWWWEEEWWAAAAA",  //
-    ".AAAWWWWWWWWPPWWWWWWWWAAA.",  //
-    "..OWWWWWWWOWWWWOWWWWWWWO..",  //
-    "...OGWWWWWWOOOOWWWWWWGO...",  //
-    "....OGGWWWWWWWWWWWWGGO....",  //
-    "......OOGGGGGGGGGGOO......",  //
-    ".....OWWWWOOOOOOWWWWO.....",  //
-    "....OWWWWWWWWWWWWWWWWO....",  //
-    "....OWWWWWWWWWWWWWWWWO....",
+    "......OOOOOOOOOO..........",  //
+    "....OOHHSSSHHHSSOOO.......",  //
+    "...OHHHHSSSHHHHSSSHHOO....",  //
+    "..OHHHHHSSSHHHHHSSSHHHSO..",  //
+    "..OHHHHHSSSSHHHHSSSHHHSSO.",  //
+    ".OHHHHHHSSSSHHHHHSSSHHHSSO",  //
+    ".AAAAAAAAAAAAAAAAAAAOHHSSO",  //
+    "AAGOOOOOOOOOOOOOOOOGAAOHSO",  //
+    "AAAORRRRRRRRRRRRRROAAA.OO.",  //
+    "AAAORRKKKKKKKKKKRROAAA....",  //
+    "AAAOKKEEKKKKKKEEKKOAAA....",  //
+    "AAAOKKEBKKKKKKEBKKOAAA....",  //
+    "AAAOKKebKKKKKKebKKOAAA....",  // e, b: göz kapanınca kapağın çizgisi
+    ".AAOKPPKKKZZKKKPPKOAA.....",  //
+    "...OZKKKKMMMMKKKKZO.......",  //
+    "....OZZKKKMMKKKZZO........",  //
+    ".....OOZZZZZZZZOO.........",  //
+    "....OTTTTTTTTTTTTO........",  //
+    "...OCCCTTTTTTTTCCCO.......",  //
+    "..OCCCCCCWCCWCCCCCCO......",  //
 };
 struct ScDj {
   int s, x0, y0, desk;
-  float bob, paw[2], spin;
+  float bob, paw[2], spin, tail;
   bool blink;
   float beam[4];
 };
@@ -599,34 +601,50 @@ static void djFrame(bool) {
   dj.desk = svH - (big ? 62 : 24);
   float ph = sig.beat;
   dj.bob += (ph * (big ? 7 : 3) - dj.bob) * std::min(1.f, svDt * 22);
-  dj.x0 = 160 - DJ_W * dj.s / 2 + (int)(sinf(svT * 1.1f) * (sig.live ? 3 : 1));
+  dj.x0 = 160 - 11 * dj.s + (int)(sinf(svT * 1.1f) * (sig.live ? 3 : 1));
   dj.y0 = dj.desk - DJ_H * dj.s + (int)dj.bob + (big ? 6 : 3);
   dj.paw[0] = sig.beats & 1 ? ph : 0;
   dj.paw[1] = sig.beats & 1 ? 0 : ph;
+  dj.tail += ((sinf(svT * 2.3f) * 0.25f - ph * 0.7f) * dj.s - dj.tail) * std::min(1.f, svDt * 12);
   dj.spin += svDt * sin_.spin * 3.5f;
   dj.blink = fmodf(svT, 4.3f) < 0.13f || (!sig.live && fmodf(svT, 6) > 3);
   for (int k = 0; k < 4; k++) dj.beam[k] = sinf(svT * (0.5f + k * 0.13f) + k * 1.7f) * 0.9f + (k - 1.5f) * 0.25f;
   svRamp(0, 63, rgbn(4, 4, 7), svHsv(svHue1, 0.70f, 0.55f));
   svRamp(64, 127, rgbn(4, 4, 7), svHsv(svHue2, 0.66f, 0.55f));
-  svPal[128] = rgbn(46, 49, 56);     // çizgi
-  svPal[129] = rgbn(188, 192, 198);  // tüy
-  svPal[130] = rgbn(140, 145, 152);
-  svPal[131] = rgbn(30, 32, 37);     // bant
+  svPal[128] = rgbn(26, 27, 33);     // çizgi
+  svPal[129] = rgbn(214, 172, 138);  // ten
+  svPal[130] = rgbn(176, 130, 104);
+  svPal[131] = rgbn(74, 50, 38);     // saç
   svPal[132] = svC1;                 // kulaklık
-  svPal[133] = rgbn(222, 224, 214);
-  svPal[134] = rgbn(14, 15, 18);
-  svPal[135] = rgbn(196, 140, 150);
+  svPal[133] = rgbn(222, 224, 226);
+  svPal[134] = rgbn(28, 30, 40);
+  svPal[135] = rgbn(204, 142, 120);  // yanak
+  svPal[136] = rgbn(92, 126, 156);   // şapka: Poyraz'ın renkleri
+  svPal[137] = rgbn(196, 202, 208);
+  svPal[138] = svDim(svC1, 5);
+  svPal[139] = svC2;                 // atkı
+  svPal[140] = rgbn(64, 88, 114);    // ceket
+  svPal[141] = rgbn(120, 62, 58);    // ağız
 }
 static int djCol(char c) {
   switch (c) {
     case 'O': return 128;
-    case 'W': return 129;
-    case 'G': return 130;
-    case 'H': return 131;
+    case 'K': return 129;
+    case 'Z': return 130;
+    case 'R': return 131;
     case 'A': return 132;
     case 'E': return dj.blink ? 129 : 133;
-    case 'B': return dj.blink ? 128 : 134;
+    case 'e': return dj.blink ? 131 : 133;
+    case 'B': return dj.blink ? 129 : 134;
+    case 'b': return dj.blink ? 131 : 134;
     case 'P': return 135;
+    case 'H': return 136;
+    case 'S': return 137;
+    case 'G': return 138;
+    case 'T': return 139;
+    case 'C': return 140;
+    case 'W': return 137;
+    case 'M': return 141;
     default: return -1;
   }
 }
@@ -650,9 +668,10 @@ static void djLine(int y, uint16_t* d) {
     }
     int r = y - dj.y0;
     if (r >= 0 && r / dj.s < DJ_H) {
-      const char* a = DJ_ART[r / dj.s];
       for (int i = 0; i < DJ_W; i++) {
-        int c = djCol(a[i]);
+        int q = i >= 21 ? r - (int)((i - 20) * dj.tail) : r;  // şapkanın ucu
+        if (q < 0 || q / dj.s >= DJ_H) continue;
+        int c = djCol(DJ_ART[q / dj.s][i]);
         if (c < 0) continue;
         for (int x = dj.x0 + i * dj.s, k = 0; k < dj.s; k++, x++)
           if (x >= 0 && x < SV_W) d[x] = svPal[c];
@@ -690,7 +709,7 @@ static void djLine(int y, uint16_t* d) {
       }
     }
   }
-  // Patiler: vuruşta sırayla kalkıp plağa iner
+  // Eller: vuruşta sırayla kalkıp plağa iner
   int s = dj.s, pw = 5 * s, ph2 = 4 * s;
   for (int k = 0; k < 2; k++) {
     int py = dj.desk - s - (int)(dj.paw[k] * 3 * s), px = k ? 160 + 9 * s : 160 - 14 * s;
@@ -785,6 +804,6 @@ static void szLine(int y, uint16_t* d) {
 enum : uint8_t { SCN_PLAK, SCN_SEHIR, SCN_BULUT, SCN_TUNEL, SCN_UFUK, SCN_VU, SCN_DJ, SCN_GECE, SCN_SOZ, SCENE_N };
 static const Scene SCENES[SCENE_N] = {
     {"Plak", pkFrame, pkLine},      {"Şehir", ctFrame, ctLine}, {"Bulutsu", nbFrame, nbLine}, {"Tünel", tnFrame, tnLine},
-    {"Ufuk", ufFrame, ufLine},      {"Hi-fi", vuFrame, vuLine}, {"Kedi DJ", djFrame, djLine}, {"Gece", gcFrame, gcLine},
+    {"Ufuk", ufFrame, ufLine},      {"Hi-fi", vuFrame, vuLine}, {"Poyraz DJ", djFrame, djLine}, {"Gece", gcFrame, gcLine},
     {"Sözler", szFrame, szLine},
 };
