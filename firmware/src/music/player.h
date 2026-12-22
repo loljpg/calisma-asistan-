@@ -576,10 +576,10 @@ static uint32_t plBtLow = UINT32_MAX, plStalls = 0;  // çalarken en az ayrılab
 static volatile uint32_t plHiccups = 0, plPullMaxMs = 0;
 struct PlDiag {
   uint32_t gaps, rdMs, decMs, lowKb, sizeKb, btLowKb, stalls, hiccups, pullMaxMs;
+  uint32_t fxMs;  // bir istekteki en uzun işlem (çözme + ses masası)
   bool have;
-  uint32_t fxMs = 0;  // bir istekteki en uzun işlem (çözme + ses masası)
 };
-static PlDiag plDiag = {0, 0, 0, 0, 0, 0, 0, 0, 0, false};  // son tam dakika
+static PlDiag plDiag = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false};  // son tam dakika
 static bool plaScrIsBt();                        // apps/player.h
 static void mixTick();                           // music/mixer.h
 
@@ -1600,7 +1600,7 @@ static void plTick() {
   if (millis() - lastDiag >= 60000) {
     lastDiag = millis();
     plDiag = {plGaps,   plRdMaxMs, plDecMaxUs / 1000, plMq ? plMqLow / 1024 : 0, plMqSize / 1024,
-              plBtLow == UINT32_MAX ? 0 : plBtLow / 1024, plStalls, plHiccups, plPullMaxMs, true, plFxMaxUs / 1000};
+              plBtLow == UINT32_MAX ? 0 : plBtLow / 1024, plStalls, plHiccups, plPullMaxMs, plFxMaxUs / 1000, true};
     plFxMaxUs = 0;
     if (plPlaying && (plGaps || plStalls || plHiccups))
       sysLog("müzik", "son dakikada " + String(plGaps) + " ses boşluğu, " + String(plHiccups) + " kısa kesinti (en uzun " +

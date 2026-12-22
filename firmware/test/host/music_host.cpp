@@ -736,7 +736,7 @@ static void testLook() {
   CHECK(plHiccups == 1 && plPullMaxMs == 400);
   plPlaying = false;
   plHiccups = plPullMaxMs = 0;
-  plDiag = {2, 30, 9, 3, 4, 21, 0, 5, 420, true};
+  plDiag = {2, 30, 9, 3, 4, 21, 0, 5, 420, 3, true};
   a2dp.conn = true;
   openApp(AID_PLAYER);
   plaGo(PS_BT);
