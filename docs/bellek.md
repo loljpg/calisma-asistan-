@@ -18,7 +18,8 @@ karşılaştırılır; her 1 KB düşüşte günlüğe yazılır (`/daxen/sys/gu
 | Durağan değişkenler (.data + .bss) | ~63 KB | ESP-IDF, Wi-Fi ve yazılım birlikte (Bluetooth yok; yerel derlemede 64,6 KB, önce 74,1 KB) |
 | Çekirdek görevi (arayüz, servisler) | 8 KB yığın | Arduino döngü görevi |
 | Ağ görevi | 12 KB yığın | Şifreli bağlantı el sıkışması burada (açılıştaki güncelleme denetimi dahil; ölçülen 6,4 KB) |
-| Ara bellek (büyük rakamlar, kedi) | 6,9 KB | 4 bit, 16 renkli palet; 16 bit olsaydı 27,5 KB |
+| Ara bellek (büyük rakamlar, kahraman) | 6,9 KB | 4 bit, 16 renkli palet; 16 bit olsaydı 27,5 KB |
+| Ekranın doluluk haritası (kahraman) | 2,4 KB | Hangi 2 × 2 pikselde yazı ya da kutu var (`ui/occ.h`); kahraman oralara çizmez |
 | Yazı tiplerinin karakter dizinleri | yaklaşık 4 KB | İlk kullanımda |
 | Glif önbelleği | 16 KB + 4 KB dizin (müzik oturumunda 8 + 2 KB) | Harf görüntüleri SD'den bir kez okunur, sonra buradan; dolunca en eskilerin üstüne yazılır (`ui/font.h`) |
 | Günlük halkası | 2 KB | Son satırlar, SD yokken de |

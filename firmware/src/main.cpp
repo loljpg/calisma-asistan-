@@ -1,6 +1,6 @@
 // DAXEN VANE — ESP32 Cheap Yellow Display (ESP32-2432S028R) işletim yazılımı
 //
-// Araçlar oturumu (docs/oturumlar.md): ana ekran (saat, hava, kedi, YKS kartı) ve uygulamalar (YKS, Notlar,
+// Araçlar oturumu (docs/oturumlar.md): ana ekran (saat, hava, kahraman, YKS kartı) ve uygulamalar (YKS, Notlar,
 // Dosyalar, Ayarlar, Hesap makinesi, Saat, Hava durumu, Piyasa, Yapılacaklar, Oyunlar, Fotoğraflar,
 // Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Dosya aktarımı, Ağ, Terminal, Görevler, Lua).
 // Bluetooth kullanılmaz (kulaklık müzik oturumunda): denetleyicinin belleği açılışta yığına katılır.

@@ -71,7 +71,7 @@ static String lkRowValue(int r) {
 static void lkDrawRow(int r, int y) {
   static const char* const T[LR_N] = {"Tema",           "Saat yüzü",         "Bekleme ekranı",          "Bekleme süresi",
                                       "Bekleme yazısı", "Ana ekran kutucuğu", "Resim",
-                                      "Renkli simgeler", "Kedinin kimlik kartı",    "Başlatıcı sırasını sıfırla",
+                                      "Renkli simgeler", "Kahramanın kimlik kartı", "Başlatıcı sırasını sıfırla",
                                       "Web paneli",     "Tanıtım turu"};
   static const uint8_t IC[LR_N] = {I_DISPLAY, I_CLOCK, I_MOON,  I_STOPWATCH, I_TEXT, I_TILES, I_PHOTO,
                                    I_APPS,    I_HEART,     I_LIST, I_WIFI,  I_FLAG};
@@ -208,7 +208,7 @@ static void lkTapRow(int r) {
       else lkGo(LK_PICK);
       break;
     case LR_ICOL: cfg.iconColor = !cfg.iconColor; lkChanged(); break;
-    case LR_CAT: catCardOpen(); break;
+    case LR_CAT: heroCardOpen(); break;
     case LR_ORDER:
       menu("Başlatıcı", {"Sırayı ve sık kullanılanları sıfırla", "Vazgeç"}, [](int c) {
         if (c) return;

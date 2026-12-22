@@ -19,24 +19,7 @@ static String clockStr() {
   return fmtHM(t.tm_hour, t.tm_min);
 }
 
-// Çizilen düğmelerin yerleri (basılınca kenarı vurgulanır: os/fx.h). Ekran baştan çizilince silinir.
-struct BtnRect {
-  int16_t x, y, w, h;
-  uint16_t border, fill;
-};
-static const int BTN_MAX = 24;
-static BtnRect btnRects[BTN_MAX];
-static int btnN = 0;
-static void btnClear() { btnN = 0; }
-static void btnReg(int x, int y, int w, int h, uint16_t border, uint16_t fill) {
-  for (int i = 0; i < btnN; i++)
-    if (btnRects[i].x == x && btnRects[i].y == y && btnRects[i].w == w && btnRects[i].h == h) {
-      btnRects[i].border = border, btnRects[i].fill = fill;
-      return;
-    }
-  if (btnN == BTN_MAX) memmove(btnRects, btnRects + 1, sizeof(BtnRect) * --btnN);
-  btnRects[btnN++] = {(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, border, fill};
-}
+// Düğmelerin yerleri: ui/theme.h (btnReg, btnClear, btnForget)
 static int btnFind(int x, int y) {
   for (int i = btnN - 1; i >= 0; i--) {
     const BtnRect& b = btnRects[i];
@@ -47,7 +30,9 @@ static int btnFind(int x, int y) {
 
 // Başlık çubuğu: geri oku, başlık, sağda saat. Sağdaki eylem simgeleri headerAction ile eklenir.
 static int hdrActions = 0;
+static bool hdrClock = false;  // başlıkta saat var (her dakika yenilenir: os/home.h)
 static void header(const String& title, bool back = true, bool showClock = true) {
+  hdrClock = showClock;
   btnClear();
   fillBg(0, 0, SCR_W, HDR_H - 1);
   hline(0, HDR_H - 1, SCR_W);

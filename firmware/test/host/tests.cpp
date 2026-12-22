@@ -3211,10 +3211,9 @@ static void testKilicRules() {
   CHECK(!potion);
   uint16_t w0 = g.wave;
   CHECK(!g.pick((uint8_t)(g.offerId + 1), 0));  // eski teklif
-  int soulIdx = -1;
-  for (int i = 0; i < 3; i++)
-    if (g.offer[i] == KK_SOUL) soulIdx = i;
-  CHECK(g.pick(g.offerId, (uint8_t)(soulIdx >= 0 ? soulIdx : 0)) && g.wave == w0 + 1 && g.phase == KP_READY);
+  // etkisi sonraki denetimleri değiştirmeyen kart (teklif rastgele: alev gelirse kalkan erken yorulur, kılıç zincirler)
+  g.offer[0] = KK_PURSE;
+  CHECK(g.pick(g.offerId, 0) && g.wave == w0 + 1 && g.phase == KP_READY);
   // şövalye: yanlış savurma komboyu baştan alır; kılıç kalkınca kalkan engeller
   g.clearField();
   g.wave = 4;
@@ -4701,26 +4700,26 @@ static void testInterface() {
     gifClose(g);
   }
 
-  group("Kedinin gelişimi");
+  group("Kahramanın gelişimi");
   {
-    CHECK(catLevel(0) == 1 && catLevel(49) == 1 && catLevel(50) == 2 && catLevel(500) == 5 && catLevel(2250) == 10);
+    CHECK(heroLevel(0) == 1 && heroLevel(49) == 1 && heroLevel(50) == 2 && heroLevel(500) == 5 && heroLevel(2250) == 10);
     uint32_t xp0;
     {
       Lock l;
-      catLifeLoad();
-      xp0 = cl.xp;
+      heroLifeLoad();
+      xp0 = hl.xp;
     }
     size_t n0 = notices.size();
-    clLevelUp = 0;
-    catAddXp((int)(catNeed(catLevel(xp0) + 1) - xp0), "test");
-    CHECK(clLevelUp == catLevel(xp0) + 1 && notices.size() == n0 + 1);
-    clLevelUp = 0;
-    int before = cl.xp;
-    for (int i = 0; i < 8; i++) catPetXp();
-    CHECK((int)cl.xp - before <= 5);  // günde en çok 5 sevgi XP'si
-    catAddXp(0, "yok");
-    catAddXp(-3, "yok");
-    CHECK(clLevelUp == 0);
+    hlLevelUp = 0;
+    heroAddXp((int)(heroNeed(heroLevel(xp0) + 1) - xp0), "test");
+    CHECK(hlLevelUp == heroLevel(xp0) + 1 && notices.size() == n0 + 1);
+    hlLevelUp = 0;
+    int before = hl.xp;
+    for (int i = 0; i < 8; i++) heroPetXp();
+    CHECK((int)hl.xp - before <= 5);  // günde en çok 5 sevgi XP'si
+    heroAddXp(0, "yok");
+    heroAddXp(-3, "yok");
+    CHECK(hlLevelUp == 0);
   }
 
   group("Bildirimler");

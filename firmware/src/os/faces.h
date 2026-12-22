@@ -84,7 +84,7 @@ static void faceDraw() {
 static const int TI_X = 214, TI_Y = 26, TI_W = 106, TI_H = 70;
 static const char* const TILE_NAMES[] = {"Hava", "Piyasa", "Oda Nöbetçisi", "Ağ Radarı", "Resim", "Lua uygulaması"};
 static GifPlayer tileGif;
-static bool tilePlaceholder = false;
+static bool tilePlaceholder = false;  // kayarak geçişte resim yerine simge
 static uint32_t tileGifNext = 0;
 static String tileErr;
 

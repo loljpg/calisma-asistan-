@@ -84,8 +84,10 @@ static void psPlay(int k, int i) {
       pts += bonus;
       p.pisti++;
       ps.flash = (k ? "DAXEN pişti +" : "Pişti! +") + String(bonus);
+      heroCheer(k ? HC_BAD : HC_GREAT);
     } else {
       ps.flash = (k ? "DAXEN aldı (" : "Aldın (") + String(ps.np + 1) + ")";
+      if (!k && ps.np >= 4) heroCheer(HC_GOOD);
     }
     p.cards += ps.np + 1;
     p.pts += pts;
@@ -117,6 +119,7 @@ static void psPlay(int k, int i) {
       if (ps.phase == PS_GAMEEND) {
         kgAdd("ps_oyun");
         if (ps.s[0].score > ps.s[1].score) kgAdd("ps_kaz");
+        heroCheer(ps.s[0].score > ps.s[1].score ? HC_WIN : HC_LOSE);
       }
     }
   }
@@ -232,7 +235,7 @@ static void psDraw(bool full) {
 static void psTap(int x, int y) {
   if (ps.phase != PS_PLAY) {
     if (y >= SCR_H - 44) {
-      if (ps.phase == PS_GAMEEND) psNewGame();
+      if (ps.phase == PS_GAMEEND) psNewGame(), heroCheer(HC_START);
       else {
         ps.starter = 1 - ps.starter;
         psNewHand();
@@ -263,6 +266,9 @@ static void psTick() {
   }
 }
 
-static void psOpen() { psNewGame(); }
+static void psOpen() {
+  heroGameOpen();
+  psNewGame();
+}
 
 static const App APP_PISTI = {"Pişti", "Pişti", I_CARDS, psOpen, psDraw, psTap, nullptr, nullptr, nullptr, psTick, nullptr, nullptr};
