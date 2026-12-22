@@ -80,11 +80,6 @@ static void svcTouch() {  // 10 ms: BOOT tuşu ve dokunmatik
 
 static void svcMusic() {  // 20 ms: kulaklık tuşları, şarkı bitişi, kaldığın yer
   plTick();
-  static uint32_t seen = 0;
-  if (seen != plGen + plBtGen) {  // ana ekrandaki çalan şarkı ve durum çubuğu
-    seen = plGen + plBtGen;
-    if (shScreen == SH_HOME && !ov.kind) homeDraw(false);
-  }
 }
 
 static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, tanı
@@ -162,7 +157,8 @@ void setup() {
   ledcAttachPin(PIN_BL, 0);
   sysSetBacklight(cfg.bright);
   tsBegin();
-  sprInit();
+  tft.initDMA();  // sahne DMA ile çizilir (music/stage.h); betimleyicileri Bluetooth'tan önce ayrılır
+  svSinInit();
 
   sdOk = sdBegin();
   packOpen();  // yazı tipleri ve logo SD'deki varlık paketinden
@@ -194,6 +190,7 @@ void setup() {
   uiSplashDrawn = false;
   uiSplash("Şarkılar okunuyor…");
   plLoadPrefs();
+  mixLoad();
   plScan(plLast);
   uiSplash("Kulaklık başlatılıyor…");
   plBtStart();

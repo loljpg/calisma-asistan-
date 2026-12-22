@@ -598,6 +598,11 @@ static void homeState() {
 static void homeEnter(int dir) {
   saverStop();
   homeState();
+#ifdef DX_MUSIC
+  appOpen(&APP_PLAYER);  // müzik oturumunun ana ekranı Sahne
+  appFromHome = false;   // geri: uygulamalar
+  return;
+#endif
   if (dir && cfg.fx) {
     fxSlide(dir, fxpHome);
     if (cfg.tile == 4) tileImage();

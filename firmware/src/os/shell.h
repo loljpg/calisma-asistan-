@@ -41,6 +41,7 @@ static void homeShow();
 static void launcherShow();
 static void appOpen(const App* a, bool fromHome = false);
 static void appExit();
+static void appBack();
 static void appOpenChild(const App* a);         // geri gelince bu uygulamaya dönülür
 static void openFileWith(const String& path);   // dosyayı türüne göre uygun uygulamada açar
 static void openInReader(const String& path);
@@ -51,10 +52,12 @@ static bool shellOverlayActive();  // pencere, menü, klavye, afiş ya da çalan
 // Bildirim balonu (kısa mesaj, altta)
 // ============================================================================
 static uint32_t toastUntil = 0;
+static int toastY = 240;  // balonun tepesi (canlı çizilen ekranlar altını çizmez)
 static void toast(const String& msg) {
   auto ls = wrapText(msg, F_SM, 276, 2);
   int h = 16 + ls.size() * 19;
   int y = SCR_H - h - 8;
+  toastY = y;
   panel(14, y, 292, h, C_SURF, C_LINE);
   tft.fillRect(14, y + 4, 2, h - 8, C_ACC);
   for (size_t i = 0; i < ls.size(); i++) text(ls[i], 160, y + 9 + i * 19, F_SM, C_TEXT, C_SURF, TC_DATUM);

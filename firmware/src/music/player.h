@@ -19,6 +19,8 @@ extern "C" void plHxReset(void* h);  // music/hxreset.c: çözücüyü yerinde s
 #endif
 #include "MP3DecoderHelix.h"  // Helix'in kendi işlevleri (MP3Decode); sarmalayıcı sınıfı kullanılmıyor
 #include "../core/memcalc.h"
+#include "dsp.h"    // ses masası: ekolayzır, yankı, 8D, hız…
+#include "scope.h"  // tayf, vuruş, tempo (sahne için)
 
 static void playerOpenBt();   // kulaklık ekranı (apps/player.h)
 static void playerOpenLib();  // kitaplık
@@ -513,7 +515,7 @@ static uint32_t plConnAt = 0;             // kulaklığın bağlandığı an (ar
 
 static int plCur = -1;
 static bool plCued = false;  // seçili şarkı henüz açılmadı (açılışta geri yüklenen ya da kulaklık bekleniyor)
-static uint32_t plCueOff = 0, plCueStart = 0;
+static uint32_t plCueOff = 0, plCueStart = 0, plCueSize = 0;
 static int32_t plCueMs = -1;  // sarmada istenen konum (ms); -1: kaldığın yerden hesaplanır
 static bool plAutoPlay = false;   // kulaklık bağlanınca kaldığın yerden çal
 static bool plFocusPlay = false;  // YKS odak modu başlayınca çal, bitince dur
@@ -526,7 +528,34 @@ static volatile uint32_t plBtGen = 0;  // kulaklık listesi ya da bağlantı de�
 static String plErr;                   // çalarken bir sorun (bellek, dosya)
 static uint8_t plBadRun = 0;           // art arda çözülemeyen şarkı
 
-static uint32_t plPosMs() { return plBaseMs + (uint32_t)((uint64_t)plFrames * 1000ULL / 44100ULL); }
+static volatile uint32_t plPosFr = 0;  // şarkıda ilerlenen yer, 44,1 kHz örneği (hız ayarı plFrames'ten ayırır)
+static uint32_t plPosMs() { return plBaseMs + (uint32_t)((uint64_t)plPosFr * 1000ULL / 44100ULL); }
+
+// ============================================================================
+// Ses masası (music/dsp.h) ve plağın hızı. Arayüz fxSet'i değiştirip fxApply çağırır; Bluetooth görevi
+// yeni katsayıları isteğin başında alır. Plak: duraklatınca yavaşlayarak durur, sürdürünce hızlanır; parmakla
+// tutulunca frenlenir (apps/player.h).
+// ============================================================================
+static FxSet fxSet;
+static FxCoef fxBox[2];                 // arayüzün yazdığı iki kopya
+static volatile uint8_t fxBoxI = 0;
+static volatile uint32_t fxGen = 1;
+static FxChain fxC;                     // Bluetooth görevinin
+static float fxPadX = 0, fxPadY = 0;    // süzgeç alanı (kalıcı değil)
+static float fxSongGain = 1;            // eşitleme (music/songinfo.h)
+static volatile float plSpinTo = 1;     // plağın istenen hızı (fren: 0)
+static volatile float plSpin = 0;       // plağın o anki hızı
+static bool plHist = false;             // ara değer için önceki örnek var (şarkı açılınca sıfırlanır)
+static bool plStopFx = true;            // duraklatınca plak gibi yavaşlayarak dur
+static volatile uint32_t plFxMaxUs = 0; // tanı: bir istekteki en uzun işlem (çözme dahil)
+static bool fxRoomOk() { return fxC.rv.mem != nullptr; }
+static void fxApply() {
+  uint8_t n = fxBoxI ^ 1;
+  fxBox[n] = fxMake(fxSet, fxSongGain, fxPadX, fxPadY, fxRoomOk());
+  __sync_synchronize();
+  fxBoxI = n;
+  fxGen = fxGen + 1;
+}
 
 // ============================================================================
 // MP3 ön belleği. Okuyucu görev SD'den doldurur, Bluetooth görevi oradan çözer: SD bir an gecikirse
@@ -548,9 +577,11 @@ static volatile uint32_t plHiccups = 0, plPullMaxMs = 0;
 struct PlDiag {
   uint32_t gaps, rdMs, decMs, lowKb, sizeKb, btLowKb, stalls, hiccups, pullMaxMs;
   bool have;
+  uint32_t fxMs = 0;  // bir istekteki en uzun işlem (çözme + ses masası)
 };
 static PlDiag plDiag = {0, 0, 0, 0, 0, 0, 0, 0, 0, false};  // son tam dakika
 static bool plaScrIsBt();                        // apps/player.h
+static void mixTick();                           // music/mixer.h
 
 // Okuyucunun bir adımı: yer varsa SD'den en çok 2 KB. Okunan bayt (0: yer yok, dosya yok ya da bitti)
 static int plReadOnce() {
@@ -690,6 +721,74 @@ static bool plDecodeNext() {
 static void syStop();  // aşağıda (MP3 çalınca ses üreteci durur)
 
 // Bluetooth görevinden: istenen çerçeveleri verir, ses düzeyini uygular (kulak için karesel eğri)
+// count örnek üretir (kilit altında). Hız 1 ve masa düzken örnekler aynen geçer.
+static int32_t plMix(Frame* f, int32_t count) {
+  static uint32_t seen = 0;
+  static float hl = 0, hr = 0, rest = 0;  // önceki çerçevenin son örneği; konumun kesri
+  uint32_t t0 = micros();
+  if (seen != fxGen) {
+    seen = fxGen;
+    bool was = fxC.c.any();
+    fxC.c = fxBox[fxBoxI];
+    if (!was) fxC.reset();
+  }
+  const float gain = (plVol * plVol * 256 / 10000 * plFade >> 8) / 256.f;
+  const float speed = SPD_MUL[fxSet.speed < SPD_COUNT ? fxSet.speed : 0], to = plPlaying ? plSpinTo : 0.f;
+  const bool fx = fxC.c.any() || fxC.padX != 0.f;
+  float spin = plSpin, adv = 0;
+  uint32_t step = (uint32_t)(plPcmStep * speed * spin);
+  int32_t n = 0;
+  while (n < count) {
+    if (!(n & 31) && spin != to) {  // plağın hızı ~0,35 sn'de oturur; yavaşlarken ses de pesleşir
+      float d = to - spin;
+      spin += d * 0.0045f + (d > 0 ? 0.0012f : -0.0012f);
+      if ((d > 0) == (spin > to)) spin = to;
+      if (spin <= 0.03f && to == 0.f) {
+        spin = 0;
+        break;
+      }
+      step = (uint32_t)(plPcmStep * speed * spin);
+    }
+    uint32_t k = plPcmPos >> 16;
+    if (k >= (uint32_t)plPcmN) {
+      if (plPcmN > 0) {
+        const int16_t* e = plPcm + (plPcmN - 1) * plPcmCh;
+        hl = e[0], hr = e[plPcmCh - 1];
+      }
+      plPcmPos -= (uint32_t)plPcmN << 16;
+      plPcmN = 0;
+      if (!plDecodeNext()) break;
+      step = (uint32_t)(plPcmStep * speed * spin);  // kaynağın hızı ilk çerçevede belli olur
+      continue;
+    }
+    const int16_t* s = plPcm + k * plPcmCh;
+    float L = s[0], R = s[plPcmCh - 1];
+    if (!plHist) hl = L, hr = R, plHist = true;
+    uint32_t fr = plPcmPos & 0xFFFF;
+    if (fr || step != 65536) {  // önceki örnekle arası (hız ayarında ve 48 kHz dosyalarda cızırtı olmaz)
+      float t = fr * (1.f / 65536), a = k ? s[-plPcmCh] : hl, b = k ? s[-1] : hr;
+      L = a + (L - a) * t;
+      R = b + (R - b) * t;
+    }
+    if (fx) fxC.run(L, R);
+    scTap(L, R);
+    float g = spin < 0.25f ? gain * spin * 4 : gain;
+    f[n].channel1 = fxLimit(L * g);
+    f[n].channel2 = fxLimit(R * g);
+    n++;
+    plPcmPos += step;
+    adv += step;
+  }
+  plSpin = plEnded ? 0.f : spin;
+  float fwd = adv / plPcmStep + rest;
+  plPosFr = plPosFr + (uint32_t)fwd;
+  rest = fwd - (uint32_t)fwd;
+  plFilePos = plFileRd - (plMqHead - plMqTail) - plInLen;
+  uint32_t dt = micros() - t0;
+  if (dt > plFxMaxUs) plFxMaxUs = dt;
+  return n;
+}
+
 static int32_t plA2dpData(Frame* f, int32_t count) {
   int32_t n = 0;
   uint32_t now = millis(), gap = now - plPullAt;
@@ -702,26 +801,13 @@ static int32_t plA2dpData(Frame* f, int32_t count) {
     syFill(f, count, (plVol * plVol * 256 / 10000) * plFade >> 8);
     return count;
   }
-  if (plPlaying && plDecMtx && xSemaphoreTake(plDecMtx, 0) == pdTRUE) {
-    if (plHx && plFile && !plEnded) {
-      int32_t g = (plVol * plVol * 256 / 10000) * plFade >> 8;
-      while (n < count) {
-        uint32_t k = plPcmPos >> 16;
-        if (k >= (uint32_t)plPcmN) {
-          plPcmPos -= (uint32_t)plPcmN << 16;
-          plPcmN = 0;
-          if (!plDecodeNext()) break;
-          continue;
-        }
-        const int16_t* s = plPcm + k * plPcmCh;
-        f[n].channel1 = (int16_t)((s[0] * g) >> 8);
-        f[n].channel2 = (int16_t)((s[plPcmCh - 1] * g) >> 8);
-        n++;
-        plPcmPos += plPcmStep;
-      }
-      plFilePos = plFileRd - (plMqHead - plMqTail) - plInLen;
-    }
+  // Duraklatınca plak döndükçe ses sürer (en çok ~0,5 sn); bağlantı koptuysa ya da şarkı bittiyse hemen durur
+  bool run = plPlaying || (plStopFx && plSpin > 0.03f && !plWant);
+  if (run && plDecMtx && xSemaphoreTake(plDecMtx, 0) == pdTRUE) {
+    if (plHx && plFile && !plEnded) n = plMix(f, count);
     xSemaphoreGive(plDecMtx);
+  } else if (!run) {
+    plSpin = 0;
   }
   for (int32_t i = n; i < count; i++) f[i].channel1 = f[i].channel2 = 0;
   plFrames = plFrames + n;
@@ -753,6 +839,9 @@ static bool plOpenTrack(const String& path, uint32_t start, uint32_t off, int32_
   plBaseMs = 0;
   plBaseFixed = false;
   plFrames = 0;
+  plPosFr = 0;
+  plHist = false;
+  plSpin = 1;  // yeni şarkı hemen tam hızda (kalkış yalnız duraklatmadan sonra)
   plEnded = false;
   plMqHead = plMqTail = 0;
   plMqEof = false;
@@ -1118,9 +1207,11 @@ static void plPlay(int i, uint32_t offset = 0, bool start = true) {
   if (f) {
     audio = plReadId3(f, ti, ar);
     plParseXing(f, audio, plX);
+    plCueSize = f.size();
     f.close();
   } else {
     plX = PlXing();
+    plCueSize = 0;
   }
   plTitle = ti.length() ? ti : plTrackName(plCur);
   plArtist = ar;
@@ -1140,6 +1231,7 @@ static void plPlay(int i, uint32_t offset = 0, bool start = true) {
   plBaseMs = 0;
   plDurMs = plX.durMs;  // VBR etiketi varsa süre hemen; yoksa şarkı açılınca
   plFrames = 0;
+  plPosFr = 0;
   if (offset > audio && plX.durMs) {  // kaldığın yer, çalmadan önce de doğru görünsün
     uint32_t bytes = plX.bytes ? plX.bytes : 0;
     if (bytes) plBaseMs = (uint32_t)((uint64_t)(offset - audio) * plX.durMs / bytes);
@@ -1508,7 +1600,8 @@ static void plTick() {
   if (millis() - lastDiag >= 60000) {
     lastDiag = millis();
     plDiag = {plGaps,   plRdMaxMs, plDecMaxUs / 1000, plMq ? plMqLow / 1024 : 0, plMqSize / 1024,
-              plBtLow == UINT32_MAX ? 0 : plBtLow / 1024, plStalls, plHiccups, plPullMaxMs, true};
+              plBtLow == UINT32_MAX ? 0 : plBtLow / 1024, plStalls, plHiccups, plPullMaxMs, true, plFxMaxUs / 1000};
+    plFxMaxUs = 0;
     if (plPlaying && (plGaps || plStalls || plHiccups))
       sysLog("müzik", "son dakikada " + String(plGaps) + " ses boşluğu, " + String(plHiccups) + " kısa kesinti (en uzun " +
                           String(plPullMaxMs) + " ms), " + String(plStalls) + " tıkanma; ön bellek " +
@@ -1530,5 +1623,6 @@ static void plTick() {
     lastSave = millis();
     plSave();
   }
+  mixTick();
   if (!plGuardDone && millis() > 60000) plGuardOk();
 }

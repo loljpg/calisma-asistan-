@@ -168,6 +168,16 @@ static const uint32_t GC_POOL = DX_SEL(8, 16) * 1024;
 static GlyphSlot* gcTab = nullptr;
 static uint8_t* gcPool = nullptr;
 static uint32_t gcCap = 0, gcTotal = 0;
+static int gcSets = GC_SETS;
+#ifdef DX_MUSIC
+// Çalarken önbelleğin yerini alan küçük önbellek: görüntüler RTC belleğinde (genel bellekten yemez), ~50 harf
+static const uint32_t GC_RTC = 3584;
+RTC_NOINIT_ATTR alignas(4) static uint8_t gcRtc[GC_RTC];
+static GlyphSlot gcRtcTab[64];
+static bool gcSmall() { return gcPool == gcRtc; }
+#else
+static bool gcSmall() { return false; }
+#endif
 static bool gcTried = false;
 static uint32_t gcHits = 0, gcMiss = 0;  // Terminal "memory" ve testler için
 
@@ -180,6 +190,7 @@ static bool gcInit() {
     gcPool = gcTab ? (uint8_t*)malloc(cap) : nullptr;
     if (gcPool) {
       gcCap = cap;
+      gcSets = GC_SETS;
       return true;
     }
     free(gcTab);
@@ -188,20 +199,28 @@ static bool gcInit() {
   return false;
 }
 static void gcClear() {
-  if (gcTab) memset(gcTab, 0, GC_SETS * 2 * sizeof(GlyphSlot));
+  if (gcTab) memset(gcTab, 0, gcSets * 2 * sizeof(GlyphSlot));
   gcTotal = 0;
 }
-static uint32_t gcBytes() { return gcTab ? GC_SETS * 2 * sizeof(GlyphSlot) + gcCap : 0; }
-// Önbelleği bırakır (müzik oturumunda çalara yer açmak için); harfler bundan sonra SD'den okunur.
+static uint32_t gcBytes() { return gcTab && !gcSmall() ? GC_SETS * 2 * sizeof(GlyphSlot) + gcCap : 0; }  // bırakılabilecek
+// Önbelleği bırakır (müzik oturumunda çalara yer açmak için); yerine RTC belleğindeki küçük önbellek geçer.
 static uint32_t gcRelease() {
   PackLock l;
   uint32_t b = gcBytes();
+  if (gcSmall()) return 0;
   free(gcPool);
   free(gcTab);
   gcPool = nullptr;
   gcTab = nullptr;
   gcCap = gcTotal = 0;
   gcTried = true;  // yeniden ayrılmaz
+#ifdef DX_MUSIC
+  gcTab = gcRtcTab;
+  gcPool = gcRtc;
+  gcCap = GC_RTC;
+  gcSets = 32;
+  gcClear();
+#endif
   return b;
 }
 // Glifin [boy, üst kayma, satırlar] verisi: önbellekten ya da SD'den okunup önbelleğe konarak.
@@ -209,7 +228,7 @@ static uint32_t gcRelease() {
 static const uint8_t* gcGlyph(uint8_t font, uint16_t gi, uint32_t at, int rb) {
   if (!gcInit()) return nullptr;
   uint16_t key = (uint16_t)((font << 11 | gi) + 1);
-  GlyphSlot* set = gcTab + ((gi * 7u + font * 131u) & (GC_SETS - 1)) * 2;
+  GlyphSlot* set = gcTab + ((gi * 7u + font * 131u) & (gcSets - 1)) * 2;
   for (int k = 0; k < 2; k++)
     if (set[k].key == key && gcTotal - set[k].pos <= gcCap) {
       gcHits++;
@@ -366,7 +385,8 @@ static inline void fontPut(TFT_eSprite& g, int x, int y, uint16_t* px, int n) {
 struct FontTx {
   TFT_eSPI* g;
   explicit FontTx(TFT_eSPI& t) : g(&t) { g->startWrite(); }
-  explicit FontTx(TFT_eSprite&) : g(nullptr) {}
+  template <class X>
+  explicit FontTx(X&) : g(nullptr) {}  // ara bellek, sahne maskesi
   ~FontTx() {
     if (g) g->endWrite();
   }

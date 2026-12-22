@@ -39,11 +39,16 @@ static void testLauncher() {
     for (int j = 0; j < i; j++) CHECK(lnApp(i) != lnApp(j));
   }
   CHECK(sessions == 1 && lnCount() == 11 && lnPages() == 1);
-  homeShow();
-  shot("m10-ana");
-  launcherShow();
+  homeShow();  // oturumun ana ekranı Sahne; ilk açılışta hareketleri anlatır
+  CHECK(shScreen == SH_APP && curApp == &APP_PLAYER && plaScr == PS_HELP);
+  shot("m10-hareketler");
+  tap(160, 218);
+  CHECK(plaScr == PS_NOW && stPanel);
+  appBack();  // geri: uygulamalar
+  CHECK(shScreen == SH_LAUNCHER);
   shot("m11-uygulamalar");
   homeShow();
+  CHECK(curApp == &APP_PLAYER && plaScr == PS_NOW);  // bir daha anlatmaz
 }
 
 // Sahte MP3 (mshim/MP3DecoderHelix.h): n çerçeve, sıraları 1..n; başta ve arada çöp baytlar
@@ -202,6 +207,7 @@ static void testPlayer() {
   CHECK(f[0].channel1 == 0 && plFrames == fr0);
   plPlaying = true;
   plVol = 100;
+  plSpin = 1;  // (plak kalkışı ayrıca denetlenir)
   plA2dpData(f, 4000);  // kalan 2304 - 4 örnek, sonra şarkı biter: sessizlik
   CHECK(f[0].channel1 == 200 && f[1144].channel1 == 300 && f[2295].channel1 == 300 && f[2296].channel1 == 0 && plEnded);
   plTick();
@@ -259,10 +265,10 @@ static void testPlayer() {
   plRepeat = 1;
   plPlay(2);
   // Önceki: 3 sn'den sonra şarkının başına, önce bir önceki şarkıya
-  plFrames = 44100 * 5;
+  plPosFr = 44100 * 5;
   plSkip(-1);
   CHECK(plCur == 2);
-  plFrames = 0;
+  plPosFr = 0;
   plSkip(-1);
   CHECK(plCur == 1);
   // Kaldığın yer: okunan ama çözülmemiş bayt sayılmaz
@@ -493,32 +499,37 @@ static void testFeatures() {
   writeFakeMp3("/Muzik/Sezen Aksu - Gidiyorum.mp3", 30);
   plPlay(2);
   plDurMs = 200000;
-  plFrames = 0;
+  plPosFr = 0;
   plaDraw(true);
-  plSleepSet(30);
-  if (!plIsFav(2)) plFavToggle(2);
-  plaDraw(true);
-  shot("m21-muzik-uyku-favori");
-  tap(hdrActX(2) + 14, 14);
-  CHECK(ov.kind == OV_MENU);
-  ov = Overlay();
-  plaDraw(true);
-  tap(hdrActX(3) + 14, 14);
+  CHECK(stPanel && svY0 == ST_PY && svH == ST_PH);
+  tap(265, 14);  // seçenekler → uyku
   CHECK(ov.kind == OV_MENU);
   shot("m22-muzik-secenekler");
-  ov = Overlay();
+  {
+    auto cb = ov.cb;
+    ov = Overlay();
+    cb(0);
+    CHECK(ov.kind == OV_MENU);
+    cb = ov.cb;
+    ov = Overlay();
+    cb(2);
+    CHECK(plSleepLeftMin() == 30);
+    plSleepSet(0);
+    toastUntil = 0;
+  }
   plaDraw(true);
-  tap(160, 123);  // ilerleme çizgisinin ortası: sar
+  tap(12 + 148, ST_WY + 12);  // dalganın ortası: sar
   CHECK(plBaseMs > 90000 && plBaseMs < 110000);
-  tap(hdrActX(1) + 14, 14);
-  tap(hdrActX(0) + 14, 14);  // kitaplıkta favoriler
-  CHECK(plaScr == PS_LIB && plaFavView);
-  shot("m23-favoriler");
-  tap(160, HDR_H + 10);
+  if (plIsFav(2)) plFavToggle(2);
+  tap(298, 141);  // kalp
+  CHECK(plIsFav(2) && svHeart > 0);
+  tap(60, 14);  // Raf
+  CHECK(plaScr == PS_LIB && rfTab == 0);
+  tap(156, 14);  // Favori
+  CHECK(rfTab == 1 && rfCount() == (int)plFav.size());
+  tap(160, RF_TOP + 10);
   CHECK(plCur == plFav[0] && plFavOnly && plaScr == PS_NOW);
   plFavOnly = false;
-  plaFavView = false;
-  plSleepSet(0);
   plWant = false;
   plTick();
   { File e = SD.open("/Muzik/Sezen Aksu - Gidiyorum.mp3", FILE_WRITE); e.close(); }
@@ -528,6 +539,7 @@ static void testFreeUp() {
   group("Müzik oturumu: çalara ve Bluetooth'a yer açma");
   MP3FreeDecoder(plHx);
   plHx = nullptr;
+  gcTab = nullptr, gcPool = nullptr, gcCap = 0;
   gcTried = false;  // glif önbelleği ve ara bellek yeniden (önceki çalışta bırakılmışlardı)
   if (!sprOk) sprInit();
   homeShow();
@@ -536,7 +548,16 @@ static void testFreeUp() {
   CHECK(!plMakeRoom() && gcBytes() > 0 && sprOk);
   g_heapFree = 60 * 1024;  // sığıyor: yine de ikisi bırakılır (Bluetooth'un ses sırasına pay)
   CHECK(plMakeRoom() && gcBytes() == 0 && !sprOk);
-  homeShow();  // ikisi olmadan da çizilir
+  CHECK(gcSmall() && gcCap == GC_RTC);  // yerine RTC belleğindeki küçük önbellek
+  homeShow();
+  {
+    uint32_t m0 = gcMiss;
+    textW("Gülpembe", F_SM);
+    text("Gülpembe", 10, 10, F_SM, C_TEXT, C_BG);
+    uint32_t m1 = gcMiss;
+    text("Gülpembe", 10, 40, F_SM, C_TEXT, C_BG);
+    CHECK(gcMiss == m1 && m1 >= m0);  // ikinci çizimde SD'ye gidilmez
+  }
   g_heapFree = 96 * 1024;
 }
 
@@ -596,21 +617,22 @@ static void testScreens() {
   plBaseMs = 92000;
   plFrames = 0;
   openApp(AID_PLAYER);
-  CHECK(curApp == &APP_PLAYER);
-  shot("m12-muzik-caliyor");
-  tap(160, 170);  // duraklat
+  CHECK(curApp == &APP_PLAYER && plaScr == PS_NOW && stPanel);
+  tap(160, ST_CY);  // duraklat
   CHECK(!plWant);
-  tap(160, 170);
+  tap(160, ST_CY);
   CHECK(plWant);
-  tap(292, 216);  // ses +
-  CHECK(plVol == 40);
-  tap(hdrActX(1) + 14, 14);  // kitaplık
+  plTick();
+  int v0 = plVol;
+  drag(300, 110, 300, 65);  // sağ kenar: ses
+  CHECK(plVol > v0 && svVolA > 0);
+  plSetVol(v0);
+  tap(60, 14);  // Raf
   CHECK(plaScr == PS_LIB);
-  shot("m13-kitaplik");
-  int want = plaFirst + 2;
-  tap(160, HDR_H + 2 * PLA_ROW + 10);
+  int want = (int)((rfY + 2 * RF_ROW + 10) / RF_ROW);
+  tap(160, RF_TOP + 2 * RF_ROW + 10);
   CHECK(plCur == want && plaScr == PS_NOW);
-  tap(hdrActX(0) + 14, 14);  // kulaklık
+  tap(232, 14);  // kulaklık
   CHECK(plaScr == PS_BT);
   shot("m14-kulaklik");
   tap(160, plaBtY() + PLA_BT_ROW + 10);  // ikinci satır
@@ -627,11 +649,7 @@ static void testScreens() {
   appBack();
   CHECK(plaScr == PS_NOW && curApp == &APP_PLAYER);
   appBack();
-  CHECK(curApp == nullptr);
-  // Çalma arka planda sürer: ana ekranın sağ üstünde
-  homeShow();
-  step(200);
-  shot("m15-ana-caliyor");
+  CHECK(curApp == nullptr && shScreen == SH_LAUNCHER);
   a2dp.conn = false;
   plTick();
   CHECK(!plPlaying && plWant);
@@ -723,10 +741,6 @@ static void testLook() {
   openApp(AID_PLAYER);
   plaGo(PS_BT);
   shot("m32-kulaklik-tani");
-  plaGo(PS_NOW);
-  shot("m33-calan-plak");
-  homeShow();
-  shot("m34-ana-ekran");
   plDiag.have = false;
 }
 
@@ -839,11 +853,8 @@ static void testSynthApps() {
   shot("m35-odak");
   appBack();  // ekran kapanınca ses sürer
   CHECK(curApp == nullptr && syMode == SY_NOISE);
-  homeShow();
-  step(100);
-  shot("m37-ana-odak");
-  tap(260, 50);  // ana ekranda sağ üst: Odak'a döner
-  CHECK(curApp == &APP_FOCUS);
+  openApp(AID_FOCUS);
+  CHECK(curApp == &APP_FOCUS && syMode == SY_NOISE);
   tap(150, FOC_Y + NZ_RAIN * FOC_ROW + 15);  // çalana dokun: durur
   CHECK(syMode == SY_OFF);
   {
@@ -958,31 +969,416 @@ static void testJump() {
         plLetterOf("ğ") == 7 && plLetterOf("üç") == 25 && plLetterOf("9 Numara") == 31 && plLetterOf("") == 31 &&
         plLetterOf("queen") == 19 && plLetterOf("Zara") == 30);
   openApp(AID_PLAYER);
-  plaFavView = false;
   plaGo(PS_LIB);
-  tap(hdrActX(1, true) + 15, 15);
-  CHECK(plaScr == PS_JUMP && plaJumpDirs());
-  shot("m30-atla");
-  tap(8 + 6 * PLA_J_CW + 10, plaJumpY() + 3 * PLA_J_CH + 10);  // Z: şarkı yok, ekran değişmez
-  CHECK(plaScr == PS_JUMP);
-  tap(8 + 7 * PLA_J_CW + 10, plaJumpY() + 2 * PLA_J_CH + 10);  // T
-  CHECK(plaScr == PS_LIB && plaFirst == 2);                     // son sayfa: Tarkan görünür
-  tap(hdrActX(1, true) + 15, 15);
-  tap(8 + 1 * PLA_J_CW + 10, plaJumpY() + 10);  // B
-  CHECK(plaScr == PS_LIB && plaFirst == 0);
-  tap(hdrActX(1, true) + 15, 15);
-  tap(240, HDR_H + 18);  // Klasör sekmesi
-  CHECK(plaJumpTab == 1);
-  shot("m31-atla-klasor");
-  tap(100, plaJumpY() + PLA_J_ROW + 10);  // Sezen Aksu (3. sıra; son sayfaya sığdırılır)
-  CHECK(plaScr == PS_LIB && plaFirst == 2);
-  tap(hdrActX(1, true) + 15, 15);
-  CHECK(plaScr == PS_JUMP && plaBack() && plaScr == PS_LIB);  // geri: kitaplığa
+  tap(80, 14);  // Şarkılar
+  CHECK(rfTab == 0 && rfAbcN == 8);  // B F G H M S T Y
+  for (int i = 1; i < rfAbcN; i++) CHECK(rfAbc[i] > rfAbc[i - 1]);
+  shellTouch(true, 308, RF_TOP + 4);  // harf şeridi: en üst
+  CHECK(rfRail && rfRailRow == 0 && rfY == 0);
+  for (int i = 0; i < 12; i++) {
+    g_ms += 20;
+    shellTouch(true, 308, 236);
+  }
+  CHECK(rfRailRow == rfAbcN - 1 && rfY == rfMax());  // en alt: son harf, liste sonuna dayanır
+  step(40);
+  shot("m30-harf-seridi");
+  g_ms += 60;
+  shellTouch(false, 0, 0);
+  g_ms += 50;
+  shellTouch(false, 0, 0);
+  CHECK(!rfRail && plaScr == PS_LIB);
+  int cur = plCur;
+  drag(150, 80, 150, 200);  // parmakla kaydır: şarkı seçilmez, yukarı döner
+  CHECK(plCur == cur && plaScr == PS_LIB && rfY < rfMax());
+  for (int i = 0; i < 40; i++) step(20);
+  CHECK(rfV == 0 && rfY >= 0);
+  tap(240, 14);  // Klasör
+  CHECK(rfTab == 2 && rfCount() == 2);
+  shot("m31-klasorler");
+  tap(100, RF_TOP + RF_ROW + 10);  // Sezen Aksu: şarkılarının başına
+  CHECK(rfTab == 0 && rfY == std::min(rfMax(), 3.f * RF_ROW));
+  CHECK(plaBack() && plaScr == PS_NOW);  // geri: sahneye
+  homeShow();
+}
+
+// ============================================================================
+// Yeni alan: dalga ve kapak, sözler, ses masası, plak, sahneler
+// ============================================================================
+// Yapay müzik (118 BPM): davul, zil, bas, tel. Sahnelerin çözümlemesine doğrudan verilir.
+static double g_mt = 0;
+static void feedMusic(int ms) {
+  const float per = 60 / 118.f;
+  for (int i = 0; i < ms * 441 / 10; i++) {
+    double t = g_mt, ph = fmod(t, per), ph8 = fmod(t, per / 2), ph2 = fmod(t + per, per * 2);
+    float kick = ph < 0.14 ? 21000 * exp(-ph * 24) * sin(2 * M_PI * (50 + 70 * exp(-ph * 40)) * ph) : 0;
+    float hat = ph8 < 0.05 ? (rand() % 14000 - 7000) * exp(-ph8 * 70) : 0, sn = ph2 < 0.12 ? (rand() % 22000 - 11000) * exp(-ph2 * 28) : 0;
+    static const float N[8] = {220, 261.6, 329.6, 440, 392, 329.6, 261.6, 293.7};
+    float nt = N[(int)(t / per * 2) % 8], m = 0;
+    for (int h = 1; h < 9; h++) m += sin(2 * M_PI * nt * h * t) / h;
+    float x = kick + 5200 * sin(2 * M_PI * nt / 4 * t) + m * 3600 * exp(-ph8 * 3);
+    scTap(x * .55f + hat * .5f + sn * .4f, x * .5f + hat * .55f + sn * .45f);
+    g_mt += 1 / 44100.;
+  }
+}
+static void play(int ms, int step = 20) {  // zaman ilerler: ses, çalar, kabuk
+  for (int i = 0; i < ms; i += step) {
+    if (plPlaying) feedMusic(std::min(step, 40));
+    plPullAt = millis();
+    g_ms += step;
+    plTick();
+    shellTick();
+  }
+}
+// Gerçek çerçeve başlı MP3 (128 kbit/sn, 44,1 kHz): yalnız yan bilgideki global_gain anlamlı
+static void writeGainMp3(const char* path, int frames, bool pic) {
+  File f = SD.open(path, FILE_WRITE);
+  if (pic) {  // ID3v2.3: TIT2, TPE1 ve APIC (JPEG başı yeter; çözücü burada sahte)
+    std::string b;
+    auto fr = [&](const char* id, const std::string& d) {
+      b += id;
+      b += (char)0, b += (char)0, b += (char)(d.size() >> 8), b += (char)(d.size() & 255), b += (char)0, b += (char)0;
+      b += d;
+    };
+    fr("TIT2", std::string("\x03") + "Gece Yolculuğu");
+    fr("TPE1", std::string("\x03") + "Deneme Topluluğu");
+    std::string im("\0image/jpeg\0\3\0", 14);
+    im += "\xFF\xD8\xFF\xE0";
+    im += std::string(300, 'x');
+    fr("APIC", im);
+    uint32_t n = b.size();
+    uint8_t h[10] = {'I', 'D', '3', 3, 0, 0, 0, 0, (uint8_t)(n >> 7 & 127), (uint8_t)(n & 127)};
+    f.write(h, 10);
+    f.write((const uint8_t*)b.data(), b.size());
+  }
+  for (int k = 0; k < frames; k++) {
+    uint8_t fr[417] = {0xFF, 0xFB, 0x90, 0x64};
+    float u = (float)k / frames, env = u < .06f ? u / .06f * .5f : u < .3f ? .55f + .1f * sinf(k * .5f) : u < .5f ? .9f + .1f * sinf(k * .9f) : u < .62f ? .35f : u < .93f ? .95f + .05f * sinf(k) : (1 - u) / .07f;
+    int gg = 140 + (int)(env * 58);
+    for (int g = 0; g < 4; g++) {  // iki parça × iki kanal; global_gain: 20. bitten sonra 21. bit (part2_3 12 + big 9)
+      int bit = 4 * 8 + 9 + 3 + 8 + g * 59 + 21;
+      for (int i = 0; i < 8; i++)
+        if (gg >> (7 - i) & 1) fr[(bit + i) >> 3] |= 0x80 >> ((bit + i) & 7);
+    }
+    f.write(fr, sizeof fr);
+  }
+  f.close();
+}
+static void testInfo() {
+  group("Müzik: şarkının dalgası, kapağı, saklanması");
+  const char* P = "/Muzik/Tarkan - Kuzu Kuzu.mp3";
+  writeGainMp3(P, 3000, true);
+  File f = SD.open(P);
+  uint8_t b[1536];
+  uint32_t off = 0, len = 0;
+  bool jpg = false;
+  CHECK(siFindPic(f, off, len, jpg) && jpg && len == 304);
+  f.seek(200000);
+  int n = f.read(b, sizeof b), g = siGain(b, n);
+  CHECK(g >= 140 && g <= 199);
+  memset(b, 0xFF, sizeof b);
+  CHECK(siGain(b, sizeof b) == -1);
+  memset(b, 0, sizeof b);
+  CHECK(siGain(b, sizeof b) == -1 && siLevel(-1) == 0);
+  f.close();
+  a2dp.conn = true;
+  homeShow();
+  plRepeat = 1;
+  plPlay(7);
+  CHECK(plTitle == "Gece Yolculuğu" && plArtist == "Deneme Topluluğu");
+  plTick();
+  CHECK(plPlaying);
+  play(9000, 50);
+  CHECK(si.idx == 7 && si.stage == 4 && si.done == WV_N && si.art && SD.exists(siPath(si.key)));
+  int lo = si.wave[(int)(.56f * WV_N)], hi = si.wave[(int)(.8f * WV_N)];
+  CHECK(hi > lo + 60 && si.wave[1] < hi);  // dalga şarkının yüksekliğini izliyor
+  CHECK(si.gain > 0.55f && si.gain < 1.8f && fabsf(fxSongGain - si.gain) < 0.02f);
+  uint8_t h1 = si.h1;
+  uint16_t cg = si.coverGen;
+  siOpen(7, P, plCueStart, plCueSize);  // ikinci kez: SD'den hemen
+  CHECK(si.done == 0);
+  siTick(P);
+  CHECK(si.stage == 4 && si.done == WV_N && si.h1 == h1 && si.coverGen != cg && si.wave[60] > 0);
+  uint8_t *c = new uint8_t[CV_LEN], *d = new uint8_t[CV_LEN];
+  CHECK(siCoverOf(si.key, c) && !siCoverOf(12345, d) && memcmp(c, d, CV_LEN));
+  siMakeArt(c, 12345, 0, 0);
+  delete[] c;
+  delete[] d;
+  g_siJpgOk = false;  // çözülemeyen kapak: addan üretilir, şarkı etkilenmez
+  SD.remove(siPath(si.key));
+  siOpen(7, P, plCueStart, plCueSize);
+  for (int i = 0; i < 80 && si.stage < 4; i++) siTick(P);
+  CHECK(si.stage == 4 && !si.art);
+  g_siJpgOk = true;
+  SD.remove(siPath(si.key));
+  siOpen(7, P, plCueStart, plCueSize);
+  for (int i = 0; i < 80 && si.stage < 4; i++) siTick(P);
+}
+static void testLyrics() {
+  group("Müzik: sözler (.lrc)");
+  File f = SD.open("/Muzik/Tarkan - Kuzu Kuzu.lrc", FILE_WRITE);
+  f.print("\xEF\xBB\xBF[ar:Deneme]\n[offset:+500]\n[00:12.50]Şehir uyurken yollar bizim\r\n[00:18.00]<00:18.00>Işıklar <00:19.10>akıyor camdan\n"
+          "[00:24][00:48.2]Bir gece daha sürsün bu şarkı, sabaha kadar durmadan çalsın\nzamansız satır\n[00:30.00]\n");
+  f.close();
+  CHECK(lrcLoad("/Muzik/Tarkan - Kuzu Kuzu.mp3") && lrc->n == 5 && lrc->shift == 500);
+  CHECK(lrcAt(11900) == -1 && lrcAt(12000) == 0 && lrcAt(17600) == 1 && lrcAt(23600) == 2 && lrcAt(47800) == 4 && lrcAt(900000) == 4);
+  CHECK(lrcText(0) == "Şehir uyurken yollar bizim" && lrcText(1) == "Işıklar akıyor camdan" && lrcText(3) == "" && lrcText(2) == lrcText(4) && lrcText(9) == "");
+  CHECK(!lrcLoad("/Muzik/Sezen Aksu/Firuze.mp3") && !lrc);
+  stSong = -2;  // yeniden açılsın: söz bulunur, kendiliğinden kipte Sözler sahnesine geçilir
+  stAuto = true;
+  play(600);
+  CHECK(lrc && stScene == SCN_SOZ);
+  plBaseMs = 25200;
+  plDurMs = 78000;
+  play(200);
+  CHECK(svTxN >= 3 && svTx[0].hot > 10 && svTx[0].hotCol == C_TEXT);
+  shot("m45-sozler-denetim");
+  stShowPanel(false);
+  plBaseMs = 26600 - plPosFr / 44.1;
+  play(200);
+  shot("m46-sozler");
+}
+static void testMixer() {
+  group("Müzik: ses masası");
+  static Frame f[2048];
+  homeShow();
+  plaGo(PS_MIX);
+  CHECK(mxPage == 0 && !fxC.c.eqMask);
+  play(300);
+  drag(mxBandX(0), MX_MID, mxBandX(0), MX_MID - 48);  // en pes bant yukarı
+  CHECK(fxSet.eq[0] >= 6 && fxSet.eq[1] == 0 && fxBox[fxBoxI].eqMask == 1);
+  play(200);
+  tap(7 + 3 * 52 + 20, MX_PRE_Y + 10);  // Canlı
+  CHECK(!memcmp(fxSet.eq, EQ_PRESETS[3].g, sizeof fxSet.eq) && mxPresetOf() == 3 && mixDirtyAt);
+  play(400);
+  shot("m40-masa-ekolayzir");
+  tap(156, 14);
+  CHECK(mxPage == 1);
+  tap(60, 50);  // 8D
+  tap(60, 150);  // Rahat
+  CHECK(fxSet.orbit && fxSet.relax && !fxSet.karaoke);
+  tap(60, 100);  // Yankı: belleği ayrılır
+  CHECK(fxSet.room && fxC.rv.mem && fxBox[fxBoxI].room);
+  shot("m41-masa-efekt");
+  tap(60, 100);
+  CHECK(!fxSet.room && !fxC.rv.mem);
+  g_heapFree = 20 * 1024;  // yer yok: açılmaz, söyler
+  tap(60, 100);
+  CHECK(!fxSet.room && !fxC.rv.mem && toastUntil);
+  g_heapFree = 96 * 1024;
+  toastUntil = 0;
+  tap(6 + 4 * 62 + 20, 216);  // Nightcore
+  CHECK(fxSet.speed == SPD_NIGHT);
+  tap(6 + 2 * 62 + 20, 216);
+  CHECK(fxSet.speed == SPD_NORMAL);
+  tap(240, 14);
+  CHECK(mxPage == 2);
+  shellTouch(true, 60, 120);
+  for (int i = 0; i < 6; i++) {
+    g_ms += 20;
+    shellTouch(true, 60, 90);
+  }
+  CHECK(mxPad && fxPadX < -0.6f && fxBox[fxBoxI].padX == fxPadX);
+  play(200);
+  shot("m42-masa-suzgec");
+  g_ms += 60;
+  shellTouch(false, 0, 0);
+  g_ms += 50;
+  shellTouch(false, 0, 0);
+  CHECK(!mxPad && fxPadX == 0);  // bırakınca ses eski haline döner
+  tap(10, 14);
+  CHECK(plaScr == PS_NOW && !mixDirtyAt);  // çıkınca saklanır
+  FxSet keep = fxSet;
+  fxSet = FxSet();
+  mixLoad();
+  CHECK(!memcmp(&fxSet, &keep, sizeof keep) && fxBox[fxBoxI].orbit);
+  fxSet = FxSet();
+  mixChanged();
+  mixSave();
+
+  group("Müzik: hız ve plağın durması (ses)");
+  writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 40);  // çerçeve k: hep 100·k
+  plVol = 100;
+  fxSet.level = false;
+  fxApply();
+  plPlay(0);
+  plPlaying = true;
+  fxSet.speed = SPD_NIGHT;
+  fxApply();
+  plA2dpData(f, 1024);
+  CHECK(f[900].channel1 == 100 && f[950].channel1 == 200 && plPosFr == 1280);  // 1,25×: ilk çerçeve 1152/1,25 örnekte biter
+  fxSet.speed = SPD_NORMAL;
+  fxApply();
+  plWant = plPlaying = false;  // duraklat: yavaşlayıp susar
+  uint32_t p0 = plPosFr;
+  int nz = 0, k = 0;
+  for (; k < 40 && plSpin > 0; k++) {
+    plA2dpData(f, 1024);
+    for (auto& x : f) nz += x.channel1 != 0;
+  }
+  CHECK(k > 2 && k < 40 && plSpin == 0 && plPosFr > p0 + 2000 && plPosFr < p0 + 30000);
+  plA2dpData(f, 1024);
+  CHECK(f[0].channel1 == 0 && f[1023].channel1 == 0);
+  plWant = plPlaying = true;  // sürdür: hızlanarak
+  p0 = plPosFr;
+  for (int i = 0; i < 40; i++) plA2dpData(f, 1024);
+  CHECK(plSpin == 1);
+  plStopFx = false;  // istenmezse hemen susar
+  plWant = plPlaying = false;
+  plA2dpData(f, 64);
+  CHECK(f[0].channel1 == 0 && plSpin == 0);
+  plStopFx = true;
+  fxSet.level = true;
+  fxApply();
+  { File e = SD.open("/Muzik/Barış Manço - Gülpembe.mp3", FILE_WRITE); e.close(); }
+  plSetVol(60);
+}
+static void testStage() {
+  group("Müzik: sahneler ve dokunma");
+  SD.remove("/Muzik/Tarkan - Kuzu Kuzu.lrc");
+  homeShow();
+  stAuto = false;
+  plPlay(7);
+  plTick();
+  plDurMs = 78000;
+  plBaseMs = 31000;
+  plFavToggle(7);
+  if (!plIsFav(7)) plFavToggle(7);
+  toastUntil = 0;
+  static const char* const S[SCENE_N] = {"plak", "sehir", "bulutsu", "tunel", "ufuk", "hifi", "kedi", "gece", "sozler"};
+  for (int k = 0; k < SCENE_N; k++) {
+    stSetScene(k, false);
+    stShowPanel(false);
+    play(1500);
+    CHECK(svFps > 0 && !stPanel && svH == 240 && svY0 == 0);
+    shot(("m5" + std::to_string(k) + "-sahne-" + S[k]).c_str());
+    if (k == SCN_PLAK || k == SCN_SEHIR || k == SCN_VU || k == SCN_GECE) {
+      stShowPanel(true);
+      play(300);
+      shot(("m6" + std::to_string(k) + "-denetim-" + S[k]).c_str());
+    }
+  }
+  // Dokun: denetimler; 7 sn dokunulmazsa yeniden tam ekran
+  stSetScene(SCN_SEHIR, false);
+  stShowPanel(false);
+  play(100);
+  tap(160, 100);
+  CHECK(!stPanel);  // ikinci dokunuş beklenir
+  play(400);
+  CHECK(stPanel);
+  play(8000, 100);
+  CHECK(!stPanel);
+  // Çift dokun: favori
+  bool fav = plIsFav(plCur);
+  tap(160, 100);
+  tap(160, 100);
+  CHECK(plIsFav(plCur) != fav && svHeart > 0);
+  play(400);
+  shot("m70-kalp");
+  play(400);
+  CHECK(!stPanel);
+  // Yukarı kaydır: sonraki sahne, seçilen kalır; sola: sonraki şarkı
+  drag(160, 180, 160, 80);
+  CHECK(stScene == SCN_BULUT && !stAuto);
+  play(200);
+  shot("m71-sahne-adi");
+  drag(200, 120, 80, 120);
+  CHECK(plCur == 0);
+  drag(80, 120, 200, 120);
+  CHECK(plCur == 7);
+  play(100);
+  // Basılı tut: sahne listesi
+  shellTouch(true, 160, 120);
+  for (int i = 0; i < 40; i++) {
+    shellTouch(true, 160, 120);
+    play(20);
+  }
+  CHECK(plaScr == PS_SCENES);
+  g_ms += 60;
+  shellTouch(false, 0, 0);
+  g_ms += 50;
+  shellTouch(false, 0, 0);
+  CHECK(plaScr == PS_SCENES);  // bırakmak bir şey seçmez
+  play(600);
+  shot("m72-sahne-listesi");
+  tap(300, 14);
+  CHECK(stAuto);
+  tap(54, 60);
+  CHECK(plaScr == PS_NOW && stScene == SCN_PLAK && !stAuto);
+  // Plağa basılı tut: fren; çevir: sarar
+  plDurMs = 78000;
+  plBaseMs = 30000;
+  plPosFr = 0;
+  stShowPanel(false);
+  play(1000);
+  int x0 = 160 + 60, y0 = 120;
+  shellTouch(true, x0, y0);
+  for (int i = 0; i < 20; i++) {
+    shellTouch(true, x0, y0);
+    play(20);
+  }
+  CHECK(stt.kind == SK_DISC && plSpinTo == 0);
+  for (int i = 0; i <= 40; i++) {  // yarım tur ileri (saat yönünde)
+    float a = i / 40.f * (float)M_PI;
+    shellTouch(true, 160 + (int)(60 * cosf(a)), 120 + (int)(60 * sinf(a)));
+    play(20);
+  }
+  CHECK(stt.scrub > 4500 && stt.scrub < 7500);
+  shot("m73-plak-sarma");
+  uint32_t want = stPos();
+  g_ms += 60;
+  shellTouch(false, 0, 0);
+  g_ms += 50;
+  shellTouch(false, 0, 0);
+  CHECK(plSpinTo == 1 && llabs((long long)plPosMs() - want) < 1500 && stt.kind == SK_NONE);
+  // Duraklayınca denetimler gelir; bildirim balonunun altı çizilmez
+  stShowPanel(false);
+  plToggle();
+  play(3500);
+  CHECK(!plPlaying && stPanel);
+  toast("Deneme");
+  play(100);
+  CHECK(svLimit == toastY && toastY < 240);
+  play(3000);
+  CHECK(svLimit == 240 && !toastUntil);
+  // Ekran kapalıyken çizilmez
+  int px = tft.dmaPushes;
+  scrOff = true;
+  play(200);
+  CHECK(tft.dmaPushes == px);
+  scrOff = false;
+  plToggle();
+  plTick();
+  plaGo(PS_LIB);
+  play(900);
+  shot("m13-raf");
+  plaGo(PS_NOW);
+  // Kendiliğinden: 45 sn sonra vuruşta başka sahne
+  stAuto = true;
+  stSetScene(SCN_VU, false);
+  play(47000, 100);
+  CHECK(stScene != SCN_VU && stScene != SCN_GECE);
+  // Ses kesilirse sahne yavaşlar, sorunsuz geçince yeniden hızlanır
+  plTick();
+  play(5000);
+  CHECK(stCalm == 0 && svGapMs == 33);
+  plHiccups = plHiccups + 1;
+  play(1000);
+  CHECK(stCalm == 0);
+  plHiccups = plHiccups + 1;
+  play(1000);
+  CHECK(stCalm == 1 && svGapMs == 66);
+  g_ms += 181000;
+  play(200);
+  CHECK(stCalm == 0);
+  plWant = false;
+  play(1000);
   homeShow();
 }
 
 int main() {
   setupState();
+  svSinInit();
+  mixLoad();
   cloudOk = false;
   testLauncher();
   testPlayer();
@@ -995,6 +1391,10 @@ int main() {
   testLook();
   testSynth();
   testSynthApps();
+  testInfo();
+  testLyrics();
+  testMixer();
+  testStage();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

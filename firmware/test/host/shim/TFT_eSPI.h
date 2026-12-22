@@ -229,6 +229,17 @@ class TFT_eSPI {
       }
   }
 
+  // DMA'lı gönderim: TFT_eSPI gibi, veri önce yerinde takas edilir (takas açıksa); ara bellek bozulur
+  bool initDMA(bool = false) { return true; }
+  void dmaWait() {}
+  bool dmaBusy() { return false; }
+  int dmaPushes = 0;
+  void pushImageDMA(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t* d, uint16_t* = nullptr) {
+    dmaPushes++;
+    pushImage(x, y, w, h, d);
+    for (int i = 0; i < w * h && _swap; i++) d[i] = (uint16_t)(d[i] << 8 | d[i] >> 8);
+  }
+
   // --- Yumuşak yazı tipi ---
   struct Glyph {
     uint32_t code, h, w, adv;
