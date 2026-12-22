@@ -347,6 +347,7 @@ static void klToneChip() {
   text(KL_TONE_NAME[lv], 70, 54, F_XS, TC[lv], grayn(0x0e), MC_DATUM);
 }
 static void klMenuDraw() {
+  heroStageOff();
   klSceneFrozen();
   tft.fillRect(0, 0, SCR_W, KL_HUD, KL_HUDBG);
   klBackMark();
@@ -597,6 +598,10 @@ static void klOverlayDraw() {
       break;
   }
   KC->ovShown = KC->ov;
+  // kahraman yalnız duran ekranlarda görünür (oyun akarken çizime karışmaz)
+  if (KC->ov == KO_OVER) occClear(30, 62, 76, 60), heroStage(30, 62, 106, 121, grayn(0x0e));
+  else if (KC->ov == KO_PAUSE) occClear(46, 80, 58, 36), heroStage(46, 80, 104, 116, grayn(0x0e));
+  else heroStageOff();
 }
 static const char* const KL_CARD_NAME[KK_N] = {"Alevli kılıç", "Can iksiri", "Zaman büyüsü", "Ruh kalkanı", "Kan bağı",
                                                "Altın kesesi", "Ruh taşı", "Ejder yüreği", "Çeviklik", "Kutsal kılıç",
@@ -957,6 +962,8 @@ static bool gkAlloc() {
   return true;
 }
 static void gkOpen() {
+  heroGameOpen();
+  heroStageOff();
   if (KC) return;
   netHold |= HOLD_GAME;  // önce bulut bırakır (canlı bağlantının belleği), sonra ayırırız
   gkRetryUntil = 0;
@@ -1296,7 +1303,8 @@ static void gkTick() {
       }
       if (g.phase == KP_OVER && ph0 != KP_OVER) {
         if (g.newBest) klSaveBest(g.score);
-        catAddXp(std::min<int>(40, 5 + g.score / 200), "Gölge Kılıcı");  // kedi de savaştan pay alır
+        heroCheer(g.newBest ? HC_WIN : HC_LOSE);
+        heroAddXp(std::min<int>(40, 5 + g.score / 200), "Gölge Kılıcı");  // kahraman da savaştan pay alır
       }
       if (want != KC->ov) {
         if (want == KO_NONE || KC->ov != KO_NONE) KG->full = true;  // yazı kalktı ya da değişti: sahne baştan
@@ -1304,6 +1312,7 @@ static void gkTick() {
         KC->ovShown = 0xFF;
       }
       bool frozen = KC->ov != KO_NONE;
+      if (KC->ov != KO_OVER && KC->ov != KO_PAUSE) heroStageOff();
       klCineBars(g);
       bool wasFull = KG->full;
       klFrame(g, frozen);

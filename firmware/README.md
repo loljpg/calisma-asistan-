@@ -21,7 +21,7 @@ Kart açılışta iki oturumdan birini sorar (5 sn dokunmazsan son kullandığı
 
 Üstte tarih ve sistem alanı: Wi-Fi (müzik oturumunda kulaklık) ve arka planda süren işler
 (Aktarım, arka plandaki Lua uygulaması, ağ taraması, kronometre, odak, çalan müzik). Ortada saat ve hava durumu, altında YKS'ye kalan
-gün ve seri (alev), topuyla oynayan kedi, şimdiki ya da sıradaki oturum kartı ve alt çubuk:
+gün ve seri (alev), ekranda yaşayan kahraman (Poyraz), şimdiki ya da sıradaki oturum kartı ve alt çubuk:
 YKS, Notlar, Ayarlar, Uygulamalar.
 
 Dokunma: dokun, **basılı tut** (bağlam menüsü), kaydır. Ekranın **sol kenarından sağa kaydırmak**
@@ -35,12 +35,13 @@ uygulamasının `sistem.kutucuk()` ile yazdığı), bekleme ekranı (büyük saa
 1-30 dk dokunulmazsa), renkli simgeler, geçiş efektleri, dokununca ışık. Ayar yedeğine girer.
 
 **Bildirimler:** üst kenarın solundan aşağı kaydır ya da durum çubuğundaki zile dokun. Nöbetçi, Radar,
-alarm, yeni sürüm, kedinin seviyesi ve Lua'nın `sistem.bildir()`'i buraya düşer; son 40'ı
+alarm, yeni sürüm, kahramanın seviyesi ve Lua'nın `sistem.bildir()`'i buraya düşer; son 40'ı
 `/daxen/sys/bildirim.txt`'de kalır.
 
-**Kedi:** çalıştıkça (YKS kronometresi, dakikada 1 XP), Nöbetçi kuruluyken (saatte 5), Gölge Kılıcı'nda
-ve sevildikçe (günde ilk 5 dokunuş) büyür; seviye atlayınca sevinir. Basılı tut: kimlik kartı (seviye,
-ruh hali, yaş, ad değiştirme).
+**Kahraman (Poyraz):** ne yapacağını kendi seçen piksel karakter: parkur aşar, karda oynar, topuyla sana pas
+atar, akşam iglosunu yapıp uyur, oyunlarda kenardan destekler. Çalıştıkça (YKS kronometresi, dakikada 1 XP),
+Nöbetçi kuruluyken (saatte 5), Gölge Kılıcı'nda ve sevildikçe seviye atlar; yeni kıyafet ve hareketler açılır.
+Basılı tut: kimlik kartı. Ayrıntılar: [docs/kahraman.md](../docs/kahraman.md).
 
 **Güvenlik:** Ayarlar → Güvenlik'te PIN, ekran kilidi, geliştirici seviyesi (Terminal'in
 yönetim komutları, 10 dk) ve ayar yedeği. Bulut girişi Google'ın kökleriyle doğrulanır, şifre
@@ -60,7 +61,7 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **YKS** | Plan (dokun: tamamlandı, basılı tut: başlat / ertele), Sayaç (Pomodoro ve odak modu dahil, telefondaki sayaçla ortak), Soru (günlük çözülen soru, derse göre, hedef, son 14 gün), Özet (Çalışma serisi → son 12 haftanın ısı haritası; Denemeler → TYT, AYT SAY/EA/SÖZ ve YDT deneme netleri: testlere göre doğru/yanlış, son 10 denemenin gidişi, ortalamaya göre fark; SD'de `/daxen/yks/denemeler.txt`, Mağaza'daki Deneme uygulamasının kayıtları bir kez aktarılır) |
 | **Notlar** | Klavyeyle metin notu ve parmakla el yazısı notu (`/daxen/notlar`) |
 | **Dosyalar** | SD kart: aç, yeniden adlandır, kopyala, kes, yapıştır, sil, klasör oluştur |
-| **Görünüm** | Tema, saat yüzü, kutucuk, resim seçici (`.jpg`, `.bmp`, `.gif`), bekleme ekranı, başlatıcı sırasını sıfırlama, web paneli adresi, tanıtım turu, kedinin kimlik kartı |
+| **Görünüm** | Tema, saat yüzü, kutucuk, resim seçici (`.jpg`, `.bmp`, `.gif`), bekleme ekranı, başlatıcı sırasını sıfırlama, web paneli adresi, tanıtım turu, kahramanın kimlik kartı |
 | **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı, hoparlör), Bulut hesabı, Depolama, Güncelleme, Sistem |
 | **Müzik** | Araçlar'da müzik oturumuna geçiş ekranı; müzik oturumunda SD'den Bluetooth kulaklığa çalar ([docs/oturumlar.md](../docs/oturumlar.md)) |
 | **Odak** | Müzik oturumunda: kulaklıktan beyaz/pembe/kahverengi gürültü, yağmur, dalga; 25/50/90 dk sonra azalarak durur |

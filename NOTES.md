@@ -310,3 +310,20 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Kartta ve gerçek havuzda denenmedi: hız, ısı, public-pool.io'nun suggest_difficulty'yi kabulü. Belge: docs/satoshi.md.
 - main'e gitmedi ("yayınla" bekliyor).
 
+## Kahraman Poyraz (kedinin yerine; main'e doğrudan yayın, 22.12.2026)
+- Kullanıcı (Dec 22): kedi yerine tek karakter, seçenek yok, her şeye kendi karar verir; engel parkuru, top
+  (hızlı çarparsa düşer, yavaşsa yakalayıp bize atar), her yerde gezinme ama yazı ve kutulara değmeme, 5 dk
+  dokunulmazsa Uygulamalar, yılbaşı ve kar, 21:55 iglo / 22:00 uyku / 09:10 erime, **yalnız oyunlara girer**,
+  satrançta "yeni oyun"da topuyla taşları devirir. "Aklına gelen bütün diğer fikirleri de ekle", "oyunları çok
+  detaylı testlere tabi tutsun", "hallet yayınlasın direkt" (yayın onayı bu sözle, yalnız karakter için).
+- Özgün çizim ve ad; başka oyunun karakteri, adı ya da görseli kullanılmadı (kullanılmayacak).
+- Kod: `os/hero/` (art, scene, move, brain, life, card, games, loop), `ui/occ.h` doluluk haritası,
+  `apps/games/chess_bowl.h`. Belge: docs/kahraman.md.
+- Kurallar: ekrana yazı/simge/kutu çizen işlev `occMark` çağırır, silen `fillBg` kullanır (düğme kayıtlarını da
+  unutur: `btnForget`). Kahraman kendi rastgele üretecini kullanır (`hRnd`), oyunların sırası değişmez.
+  Oyunda dokunuş almaz; tepki `heroCheer(HC_*)`, köşe `heroStage`, yer yoksa `heroStageOff`.
+- NVS alanı hâlâ "kedi" (XP, yaş, sevilme oradan geçti); ad anahtarı "kad".
+- Testler: `hero_host.cpp`, `hero_games.h` (run.sh test içinde). Satranç dahil bütün oyunlar kahramanlı ve
+  kahramansız ikiz oynatılır. Boyut: +53 KB flaş, +2,8 KB durağan bellek, 2,4 KB harita.
+- Yok: PFE 13'te (ayrı yazılım), Gölge Kılıcı'nda oyun akarken, satranç analizinde.
+- **Kartta denenmedi:** kare hızı, dokunma hissi, top fırlatma eşikleri (hızlı/yavaş).

@@ -103,6 +103,7 @@ static void chNewGame() {
 }
 
 // Hamleyi oyuna işler (arayüz çizimi ayrı)
+static int8_t chCap = 0;  // son hamlenin aldığı taş (kahraman tepki verir)
 static bool chPlay(uint16_t m) {
   std::vector<ChMove> lg;
   chLegal(chP, lg);
@@ -110,6 +111,7 @@ static bool chPlay(uint16_t m) {
     if (chM16(x) == m) {
       chKeyHist.push_back(chP.key);
       chMvs.push_back(m);
+      chCap = chP.b[CM_T(m)];
       ChPos n;
       chMake16(chP, m, n);
       chP = n;
@@ -559,6 +561,8 @@ static void chThink() {
   }
 }
 
+#include "chess_bowl.h"  // "Yeni oyun": taşları deviren sahne
+
 // ---------------------------------------------------------------------------
 // Panel
 // ---------------------------------------------------------------------------
@@ -585,12 +589,15 @@ static void chTurnDot(int side) {  // sıradaki tarafın rengi
   tft.fillCircle(CH_PX + 3, 42, 3, side == 1 ? rgbn(0xF2, 0xF2, 0xF2) : grayn(0x10));
   tft.drawCircle(CH_PX + 3, 42, 3, C_TEXT3);
 }
+// Durum yazıları: 32–99. Altı (100–121, "Geri al"ın üstü) seyreden kahramanın yeri.
+static const int CH_HERO_Y = 100;
 static void chDrawStatus() {
-  fillBg(CH_PX, 32, CH_PW, 88);
+  fillBg(CH_PX, 32, CH_PW, CH_HERO_Y - 32);
   bool myTurn = chP.side == chHuman;
   bool thinking = chAiBusy && chJob == CJ_MOVE;
   String l1, l2, l3;
   uint16_t c1 = C_TEXT;
+  bool row3 = false;  // y 68 dolu
   if (chMsg.length()) {
     auto ls = wrapText(chMsg, F_SM, CH_PW, 3);
     l1 = ls.size() > 0 ? ls[0] : "";
@@ -599,13 +606,14 @@ static void chDrawStatus() {
     c1 = C_ACC;
     text(l1, CH_PX, 34, F_SM, c1, C_BG);
     if (l2.length()) text(l2, CH_PX, 51, F_SM, c1, C_BG);
-    if (l3.length()) text(l3, CH_PX, 68, F_SM, c1, C_BG);
+    if (l3.length()) text(l3, CH_PX, 66, F_SM, c1, C_BG), row3 = true;
   } else if (thinking) {
     chTurnDot(chP.side);
     text("Düşünüyor", CH_PX + 9, 36, F_XS, C_TEXT, C_BG);
     if (chLevel >= 2 && chInfoDepth > 0) {  // derinlik ve konum sayısı (yoksa altta noktalar döner)
       text("Derinlik " + String((int)chInfoDepth), CH_PX, 54, F_XS, C_TEXT2, C_BG);
       text(chNodesStr(chInfoNodes), CH_PX, 68, F_XS, C_TEXT2, C_BG);
+      row3 = true;
     }
   } else {
     chTurnDot(chP.side);
@@ -614,12 +622,14 @@ static void chDrawStatus() {
     else if (myTurn && chAiBusy && chJob == CJ_PONDER && chInfoDepth > 0)
       text("Tahmin ediyor", CH_PX, 54, F_XS, C_TEXT3, C_BG);
   }
-  String last = chLastSan();
-  if (last.length()) text(fit(last, F_SM, CH_PW), CH_PX, 86, F_SM, C_TEXT2, C_BG);
-  if (chOver) {  // sonuç
-    const char* res = chMsg.startsWith("Mat") ? (chP.side == 1 ? "0-1" : "1-0") : "½-½";
-    text(res, CH_PX, 104, F_XS, C_TEXT3, C_BG);
-  } else if (chEvalOk) text(chScoreStr(chEvalW), CH_PX, 104, F_XS, C_TEXT3, C_BG);
+  String last = chLastSan(), res;
+  if (chOver) res = chMsg.startsWith("Mat") ? (chP.side == 1 ? "0-1" : "1-0") : "½-½";  // sonuç
+  else if (chEvalOk) res = chScoreStr(chEvalW);
+  if (last.length()) text(fit(last, F_SM, CH_PW), CH_PX, 83, F_SM, C_TEXT2, C_BG);
+  if (res.length()) {  // değer ya da sonuç: son hamlenin sağında, sığmazsa üstünde
+    if (textW(last, F_SM) + textW(res, F_XS) + 6 <= CH_PW) text(res, CH_PX + CH_PW, 85, F_XS, C_TEXT3, C_BG, TR_DATUM);
+    else if (!row3) text(res, CH_PX, 68, F_XS, C_TEXT3, C_BG);
+  }
 }
 
 static void chDrawPanel() {
@@ -637,6 +647,8 @@ static void chDrawPanel() {
   chPanelBtn(2, "Analiz", chMvs.size() >= 2 && idle);
   chBtn(CH_PX, CH_BTN_Y + 3 * CH_BTN_GAP, CH_PW, CH_BTN_H, "Yeni oyun", B_PRIMARY);
   chDrawEvalBar();
+  heroStage(CH_PX, CH_HERO_Y - 14, SCR_W, CH_BTN_Y, C_BG);
+  heroRefresh();
 }
 
 static void chUpdateStatus() {
@@ -674,6 +686,11 @@ static void chAfterMove(bool byHuman, uint16_t m) {
   if (byHuman && chPredict && chPredict == m && !chOver) toast("DAXEN: Bu hamleni bekliyordum");
   chPredict = 0;
   chThinkReq = true;
+  int cap = chCap < 0 ? -chCap : chCap;  // kahraman senin tarafında
+  if (chOver) {
+    if (chMsg.startsWith("Mat")) heroCheer(byHuman ? HC_WIN : HC_LOSE);
+  } else if (chMsg.length()) heroCheer(byHuman ? HC_GOOD : HC_TENSE);  // şah
+  else if (cap) heroCheer(byHuman ? (cap >= CP_R ? HC_GREAT : HC_GOOD) : cap > CP_P ? HC_BAD : HC_TENSE);
 }
 
 // ---------------------------------------------------------------------------
@@ -744,7 +761,8 @@ static void chAnShow() {  // seçili hamle: önceki konum, oynanan ok, en iyi ok
 }
 
 static void chDrawAnalysis() {
-  fillBg(CH_PX - 2, 0, SCR_W - CH_PX + 2, SCR_H);
+  heroStageOff();  // köşesi yazılara gerekli
+  fillBg(CH_BAR_X, 0, SCR_W - CH_BAR_X, SCR_H);  // değer çubuğu da (analizde yok)
   drawIcon(I_BACK, CH_PX - 2, 5, 20, C_TEXT, C_BG);
   text("Analiz", CH_PX + 22, 15, F_SM, C_TEXT, C_BG, ML_DATUM);
   if (chMode == 1) {
@@ -854,6 +872,12 @@ static void chAnStep(int d) {
 static void chDraw(bool full) {
   if (!chLoaded) chLoad();
   if (full) tft.fillScreen(C_BG);
+  if (chBow) {  // taşlar devrilirken
+    chUpdateStatus();
+    chBowlPaint(true);
+    chDrawPanel();
+    return;
+  }
   if (chMode) {
     chDrawBoard();
     chDrawAnalysis();
@@ -898,6 +922,7 @@ static void chPanelTap(int x, int y) {
     else appExit();
     return;
   }
+  if (chBow) return chBowlEnd(true);  // dokununca sahne atlanır
   if (chMode == 1) {
     if (y >= CH_BTN_Y + 3 * CH_BTN_GAP - 2) chAnLeave();
     return;
@@ -932,11 +957,19 @@ static void chPanelTap(int x, int y) {
   else if (k == 2 && !busyMove && chMvs.size() >= 2) chAnStart();
   else if (k == 3)
     menu("Yeni oyun", {"Beyazla oyna", "Siyahla oyna"}, [](int c) {
+      bool show = c >= 0 && chBowlStart();  // şimdiki taşlar devrilir; yeni oyun aşağıda hemen kurulur
       if (c >= 0) {
         chHuman = c == 0 ? 1 : -1;
         chNewGame();
       }
-      chDraw(true);
+      if (show) {  // ekran zaten çizili: titremesin
+        chUpdateStatus();
+        chBowlPaint(true);
+        chDrawPanel();
+      } else {
+        chDraw(true);
+        if (c >= 0) heroCheer(HC_START);
+      }
     });
 }
 
@@ -972,13 +1005,28 @@ static void chSelect(int sq) {
         if (m.from == s) d.push_back(m.to);
     }
   for (int s : d) chDrawSquare(s);
-  if (chHint) chDrawArrow(chHint, CH_GREEN());
+  if (chHint) {  // ok yumuşak kenarlı: üst üste çizilince kalınlaşmasın diye geçtiği kareler önce yenilenir
+    int x0, y0, x1, y1;
+    chSqCenter(CM_F(chHint), x0, y0);
+    chSqCenter(CM_T(chHint), x1, y1);
+    for (int i = 0; i < 64; i++) {
+      int x, y;
+      chSqCenter(i, x, y);
+      if (x >= std::min(x0, x1) - CH_SQ && x <= std::max(x0, x1) + CH_SQ && y >= std::min(y0, y1) - CH_SQ && y <= std::max(y0, y1) + CH_SQ)
+        chDrawSquare(i);
+    }
+    chDrawArrow(chHint, CH_GREEN());
+  }
 }
 
 // Tahtaya dokunma ve sürükleme: bas-seç, bas-oyna ya da sürükle-bırak
 static bool chRaw(uint8_t ev, int x, int y) {
   if (ev == TE_DOWN) {
     if (x >= CH_X + 8 * CH_SQ + 2) return false;  // panel: normal dokunuş
+    if (chBow) {
+      chBowlEnd(true);
+      return true;
+    }
     if (chMode == 2) {
       chAnStep(x < CH_X + 4 * CH_SQ ? -1 : 1);  // analizde tahtanın solu geri, sağı ileri
       return true;
@@ -1016,6 +1064,10 @@ static bool chBack() {
 }
 
 static void chTick() {
+  if (chBow) {  // motor sahneden sonra başlar
+    if (!chBowlTick()) chBowlEnd(true);
+    return;
+  }
   if (chAiBusy && chAiDone) {
     chAiBusy = chAiDone = false;
     uint8_t job = chJob;
@@ -1075,12 +1127,15 @@ static void chTick() {
 }
 
 static void chOpen() {
+  heroGameOpen();
+  heroStageOff();  // panel çizilince yeri belli olur
   if (!chLoaded) chLoad();
   chMode = 0;
   chShowPos = nullptr;
   chThinkReq = true;
 }
 static void chClose() {
+  chBowlEnd(false);
   chAiCancel();
   chMode = 0;
   chShowPos = nullptr;

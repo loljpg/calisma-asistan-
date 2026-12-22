@@ -127,11 +127,18 @@ static bool g2CanMove() {
   return false;
 }
 
+static uint8_t g2Peak() {  // tahtadaki en büyük taş
+  uint8_t m = 0;
+  for (int i = 0; i < 16; i++) m = std::max(m, g2b[i]);
+  return m;
+}
 static void g2Move(int dir) {  // 0 sol, 1 sağ, 2 yukarı, 3 aşağı
   if (g2Over) return;
   uint8_t before[16];
   memcpy(before, g2b, 16);
   uint32_t sBefore = g2Score;
+  uint8_t peak = g2Peak();
+  bool won = g2Won;
   bool moved = false;
   for (int k = 0; k < 4; k++) {
     uint8_t* r[4];
@@ -156,6 +163,10 @@ static void g2Move(int dir) {  // 0 sol, 1 sağ, 2 yukarı, 3 aşağı
   g2Over = !g2CanMove();
   g2Save();
   g2Draw(false);
+  if (g2Over) heroCheer(HC_LOSE);
+  else if (g2Won && !won) heroCheer(HC_WIN);
+  else if (g2Peak() > peak && g2Peak() >= 6) heroCheer(g2Peak() >= 8 ? HC_GREAT : HC_GOOD);
+  else if (g2Score - sBefore >= 64) heroCheer(HC_GOOD);
 }
 
 static void g2Swipe(int dir) { g2Move(dir == SW_LEFT ? 0 : dir == SW_RIGHT ? 1 : dir == SW_UP ? 2 : 3); }
@@ -170,9 +181,12 @@ static void g2Tap(int x, int y) {
     g2Draw(true);
   } else if (x >= 266 && y >= HDR_H + 54 && y < HDR_H + 102) {
     dialog("Yeni oyun?", "Şimdiki oyun silinir.", {"Vazgeç", "Yeni oyun"}, [](int c) {
-      if (c == 1) g2New();
+      if (c != 1) return;
+      g2New();
+      g2Draw(true);
+      heroCheer(HC_START);
     });
   }
 }
 
-static const App APP_2048 = {"2048", "2048", I_TILES, nullptr, g2Draw, g2Tap, nullptr, g2Swipe, nullptr, nullptr, nullptr, nullptr};
+static const App APP_2048 = {"2048", "2048", I_TILES, heroGameOpen, g2Draw, g2Tap, nullptr, g2Swipe, nullptr, nullptr, nullptr, nullptr};

@@ -117,6 +117,7 @@ static void mnCheckWin() {
   for (int i = 0; i < MN_W * MN_H; i++)
     if (!(mnCell[i] & MN_MINE) && !(mnCell[i] & MN_OPEN)) return;
   mnOver = mnWon = true;
+  heroCheer(HC_WIN);
   mnEnd = millis();
   for (int i = 0; i < MN_W * MN_H; i++)
     if (mnCell[i] & MN_MINE) mnCell[i] |= MN_FLAG;
@@ -130,18 +131,26 @@ static void mnToggleFlag(int i) {
   mnDrawStatus();
 }
 
+static int mnShut() {  // kapalı kare
+  int n = 0;
+  for (int i = 0; i < MN_W * MN_H; i++) n += !(mnCell[i] & MN_OPEN);
+  return n;
+}
 static void mnOpenAt(int i) {
   if (mnCell[i] & (MN_FLAG | MN_OPEN)) return;
   if (!mnStarted) mnPlace(i);
   if (mnCell[i] & MN_MINE) {
     mnOver = true;
+    heroCheer(HC_LOSE);
     mnEnd = millis();
     for (int k = 0; k < MN_W * MN_H; k++)
       if (mnCell[k] & MN_MINE) mnCell[k] |= MN_OPEN;
     mnDraw(false);
     return;
   }
+  int shut = mnShut();
   mnReveal(i);
+  if (shut - mnShut() >= 10) heroCheer(HC_GOOD);  // geniş alan açıldı
   mnCheckWin();
   mnDrawStatus();
 }
@@ -156,6 +165,7 @@ static void mnTap(int x, int y) {
     int h = headerHit(x, y);
     if (h == 0) {
       mnNew();
+      heroCheer(HC_START);
       mnDraw(false);
     } else if (h == 1) {
       mnFlagMode = !mnFlagMode;
@@ -166,6 +176,7 @@ static void mnTap(int x, int y) {
   }
   if (mnOver) {
     mnNew();
+    heroCheer(HC_START);
     mnDraw(false);
     return;
   }
@@ -192,6 +203,7 @@ static void mnTick() {
 }
 
 static void mnOpen() {
+  heroGameOpen();
   if (mnOver) mnNew();
 }
 

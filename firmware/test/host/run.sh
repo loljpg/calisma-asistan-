@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # DAXEN VANE · bilgisayarda test ve önizleme (kart gerekmez; gerçek yazılım kodu sahte ekranla derlenir)
 #
-#   ./run.sh test      birim testleri + bütün ekran senaryoları + müzik oturumunun yazılımı (DX_MUSIC) + futbol,
+#   ./run.sh test      birim testleri + bütün ekran senaryoları + kahraman ve oyunlar (hero_host.cpp) +
+#                      müzik oturumunun yazılımı (DX_MUSIC) + futbol,
 #                      AddressSanitizer ve UndefinedBehaviorSanitizer açık (bellek ve tanımsız davranış hataları)
 #   ./run.sh preview   ekran görüntüleri: out/*.png (Python 3 ve Pillow gerekir)
 #   ./run.sh preview s5   yalnızca bir senaryo
@@ -44,6 +45,8 @@ INC="-I$HERE -I$HERE/shim -I$SRC -I$SRC/core -I$LUA"
 echo "derleniyor ($MODE)…"
 $CXX $CXXF $INC "$HERE/preview.cpp" $COMMON $LUAOBJ -o "$BUILD/preview"
 [ "$MODE" = test ] && $CXX $CXXF $INC "$HERE/tests.cpp" $COMMON $LUAOBJ -o "$BUILD/tests"
+# Ana ekranın kahramanı: davranışlar, top, uzun çalışma, oyunların kahramanlı ve kahramansız ikizi
+$CXX $CXXF $INC "$HERE/hero_host.cpp" $COMMON $LUAOBJ -o "$BUILD/hero"
 # Müzik oturumu: aynı arayüz DX_MUSIC ile (Wi-Fi'li uygulamalar yok, çalar var); kulaklık ve MP3 çözücü taklit
 $CXX $CXXF -DDX_MUSIC=1 -I"$HERE/mshim" $INC "$HERE/music_host.cpp" $COMMON -o "$BUILD/music"
 # Futbol oturumu: oyun akışı, telefon paketleri, motor (donanımsız; test/futbol/app.cpp)
@@ -69,6 +72,8 @@ if [ "$MODE" = test ]; then
   "$BUILD/tests"
   echo "ekran senaryoları…"
   "$BUILD/preview" >/dev/null
+  echo "kahraman ve oyunlar…"
+  UZUN="${UZUN:-3}" "$BUILD/hero" test
   echo "müzik oturumu…"
   "$BUILD/music" | grep -v "^·"
   echo "futbol oturumu…"
@@ -77,7 +82,7 @@ if [ "$MODE" = test ]; then
   echo "hepsi geçti"
 else
   "$BUILD/preview" $ONLY >/dev/null
-  [ -z "$ONLY" ] && "$BUILD/music" >/dev/null && "$BUILD/futbol" "$OUT" >/dev/null
+  [ -z "$ONLY" ] && "$BUILD/hero" kare >/dev/null && "$BUILD/music" >/dev/null && "$BUILD/futbol" "$OUT" >/dev/null
   python3 "$HERE/topng.py" "$OUT"
   echo "görüntüler: $OUT"
 fi

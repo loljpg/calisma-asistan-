@@ -45,6 +45,14 @@ static void appOpenChild(const App* a);         // geri gelince bu uygulamaya d�
 static void openFileWith(const String& path);   // dosyayı türüne göre uygun uygulamada açar
 static void openInReader(const String& path);
 static void shellRedraw(bool full);
+// Kahraman oyunlarda kenardan destekler (os/hero/games.h). Oyunun durumuna ve rastgele sırasına dokunmaz.
+enum HeroCheerKind : uint8_t { HC_GOOD, HC_GREAT, HC_BAD, HC_TENSE, HC_START, HC_THROW, HC_BLOW, HC_CATCH, HC_WIN, HC_LOSE };
+static void heroGameOpen();                    // oyunun open()'ı (ya da onun içinden)
+static void heroCheer(uint8_t kind);           // bir şey oldu
+static void heroStage(int x0, int y0, int x1, int floorY, uint16_t bg);  // başlık yerine bu düz renkli köşe
+static void heroStageOff();                    // bu ekranda yeri yok
+static bool heroPlaceNow();                    // hemen yerine geçsin; false: kahraman yok
+static void heroRefresh();                     // yeri yeni boyandı, kahramanı geri çiz
 static bool shellOverlayActive();  // pencere, menü, klavye, afiş ya da çalan alarm ekranda mı
 
 // ============================================================================

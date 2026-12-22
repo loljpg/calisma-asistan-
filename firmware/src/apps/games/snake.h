@@ -35,9 +35,10 @@ static void snNew() {
 }
 
 static void snDrawScore() {
-  tft.fillRect(150, 0, 120, HDR_H - 1, C_BG);
+  fillBg(150, 0, 120, HDR_H - 1);
   text(String(snScore), 262, 15, F_MD, C_TEXT, C_BG, MR_DATUM);
   text("En iyi " + String(snBest), 214, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
+  heroRefresh();
 }
 
 static void snDrawField() {
@@ -83,6 +84,7 @@ static void snStep() {
       if (snBody[i] == n) hit = true;
   if (hit) {
     snOver = true;
+    heroCheer(snScore > snBest ? HC_WIN : HC_LOSE);
     if (snScore > snBest) {
       snBest = snScore;
       Lock l;
@@ -94,17 +96,20 @@ static void snStep() {
     snDrawScore();
     return;
   }
+  bool ate = n == snFood;
+  if (!ate) {  // önce kuyruk silinir: baş tam oraya girebilir
+    snCell(snBody.front(), C_BG);
+    snBody.erase(snBody.begin());
+  }
   snCell(h, C_TEXT2);
   snBody.push_back(n);
   snCell(n, C_TEXT);
-  if (n == snFood) {
+  if (ate) {
     snScore++;
+    heroCheer(snScore % 10 ? HC_GOOD : HC_GREAT);
     snPlaceFood();
     snCell(snFood, C_ACC);
     snDrawScore();
-  } else {
-    snCell(snBody.front(), C_BG);
-    snBody.erase(snBody.begin());
   }
 }
 
@@ -127,6 +132,7 @@ static bool snRaw(uint8_t ev, int x, int y) {
     turned = false;
     if (snOver && x >= 100 && x < 220 && y >= 136 && y < 172) {
       snNew();
+      heroCheer(HC_START);
       snDrawField();
       snDrawScore();
     }
@@ -150,4 +156,4 @@ static bool snRaw(uint8_t ev, int x, int y) {
 
 static void snClose() { snPaused = true; }
 
-static const App APP_SNAKE = {"Yılan", "Yılan", I_SNAKE, nullptr, snDraw, nullptr, nullptr, nullptr, snRaw, snTick, nullptr, snClose};
+static const App APP_SNAKE = {"Yılan", "Yılan", I_SNAKE, heroGameOpen, snDraw, nullptr, nullptr, nullptr, snRaw, snTick, nullptr, snClose};

@@ -372,6 +372,18 @@ struct FontTx {
   }
 };
 
+// Doluluk haritasına yalnızca ekrana yazılan yazı girer (ui/occ.h)
+static inline void fontOcc(TFT_eSPI&, int x, int y, int w, int h) { occMark(x, y, w, h); }
+template <class X>
+static inline void fontOcc(X&, int, int, int, int) {}  // ara bellek
+// Paket yokken yerleşik yazı (yeri hizaya göre)
+static inline void fontOccGlcd(TFT_eSPI& g, const String& s, int x, int y, int h, uint8_t datum) {
+  int w = g.textWidth(s);
+  occMark(x - (datum % 3 == 1 ? w / 2 : datum % 3 == 2 ? w : 0), y - (datum / 3 == 1 ? h / 2 : datum / 3 == 2 ? h : 0), w, h);
+}
+template <class X>
+static inline void fontOccGlcd(X&, const String&, int, int, int, uint8_t) {}
+
 // Yazı çizer (ekrana ya da ara belleğe). Saydam pikseller değişmez; yarı saydamlar bg ile karışır.
 // PAL: 4 bitlik paletli ara bellek; piksel değeri saydamlık düzeyinin kendisidir (0..15).
 template <class G, bool PAL = false>
@@ -384,6 +396,7 @@ static void fontDraw(G& g, Font f, const String& str, int x, int y, uint16_t fg,
     g.setTextColor(fg, bg);
     g.setTextDatum(datum);
     g.drawString(fontAscii(str), x, y);
+    fontOccGlcd(g, fontAscii(str), x, y, 8 * FONT_GLCD[f->id], datum);
     return;
   }
   const char* s = str.c_str();
@@ -405,7 +418,7 @@ static void fontDraw(G& g, Font f, const String& str, int x, int y, uint16_t fg,
   FontTx tx(g);
   uint8_t buf[256];
   uint16_t px[128];
-  int cx = x;
+  int cx = x, oy0 = 9999, oy1 = -1;  // yazının dikey sınırları (doluluk haritası)
   while (*s) {
     uint16_t c = fontUtf8(s);
     if (c == 0x20) {
@@ -432,6 +445,8 @@ static void fontDraw(G& g, Font f, const String& str, int x, int y, uint16_t fg,
     if (gl) hd[0] = gl[0], hd[1] = gl[1];
     if (w && w <= 128 && (gl || packRead(at0, hd, 2))) {
       int h = hd[0], gx = cx + dx, gy = y + r->asc - (int8_t)hd[1], per = gl ? h : (int)sizeof buf / rb;
+      if (gy < oy0) oy0 = gy;
+      if (gy + h > oy1) oy1 = gy + h;
       for (int y0 = 0; y0 < h; y0 += per) {
         int k = std::min(per, h - y0);
         const uint8_t* src = gl ? gl + 2 : buf;
@@ -454,4 +469,5 @@ static void fontDraw(G& g, Font f, const String& str, int x, int y, uint16_t fg,
     }
     cx += at[gi];
   }
+  if (oy1 > oy0) fontOcc(g, x, oy0, cx - x, oy1 - oy0);
 }

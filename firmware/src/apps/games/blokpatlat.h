@@ -207,7 +207,7 @@ static void bpDrawSlot(int k) {
 }
 
 static void bpDrawPanel() {
-  fillBg(200, HDR_H, 120, 76);
+  fillBg(200, HDR_H, 120, BP_SLOT_Y - HDR_H);
   text("Skor", 206, HDR_H + 8, F_XS, C_TEXT2, C_BG);
   text(String(bpScore), 206, HDR_H + 22, F_LG, C_TEXT, C_BG);
   text("En iyi " + String(bpBest), 206, HDR_H + 56, F_XS, C_TEXT3, C_BG);
@@ -231,7 +231,7 @@ static void bpDraw(bool full) {
     header("Blok Patlat");
     headerAction(0, I_REFRESH);
   }
-  fillBg(0, HDR_H, 200, SCR_H - HDR_H);
+  fillBg(0, HDR_H, 202, SCR_H - HDR_H);  // parça yuvaları 202'den başlar
   tft.drawRect(BP_X - 3, BP_Y - 3, BP_N * BP_CELL + 6, BP_N * BP_CELL + 6, C_LINE);
   bpDrawBoard();
   bpDrawPanel();
@@ -268,6 +268,7 @@ static void bpDown(int x, int y) {
   if (bpOver) {
     if (x >= 44 && x < 164 && y >= 144 && y < 186) {
       bpNewGame();
+      heroCheer(HC_START);
       bpDraw(false);
     }
     return;
@@ -327,8 +328,11 @@ static void bpUp() {
     bpCombo = 0;
   }
   if (bpPieces[0].used && bpPieces[1].used && bpPieces[2].used) bpNewSet();
-  if (bpScore > bpBest) bpBest = bpScore;
+  bool best = bpScore > bpBest;
+  if (best) bpBest = bpScore;
   bpOver = !bpAnyMove();
+  if (bpOver) heroCheer(best ? HC_WIN : HC_LOSE);
+  else if (lines) heroCheer(lines > 1 || bpCombo > 2 ? HC_GREAT : HC_GOOD);
   bpSave();
   bpDraw(false);
 }
@@ -338,6 +342,7 @@ static void bpTap(int x, int y) {
     dialog("Yeni oyun?", "Şimdiki oyun silinir.", {"Vazgeç", "Yeni oyun"}, [](int c) {
       if (c == 1) {
         bpNewGame();
+        heroCheer(HC_START);
         bpDraw(false);
       }
     });
@@ -355,4 +360,4 @@ static void bpClose() {
   if (bpDrag >= 0) bpDrag = -1;
 }
 
-static const App APP_BLOKPATLAT = {"Blok Patlat", "Blok Patlat", I_BLOCKS, nullptr, bpDraw, bpTap, nullptr, nullptr, bpRaw, nullptr, nullptr, bpClose};
+static const App APP_BLOKPATLAT = {"Blok Patlat", "Blok Patlat", I_BLOCKS, heroGameOpen, bpDraw, bpTap, nullptr, nullptr, bpRaw, nullptr, nullptr, bpClose};

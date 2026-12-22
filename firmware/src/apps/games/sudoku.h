@@ -160,6 +160,13 @@ static void sdkDrawPad() {
   button(216, HDR_H + 178, 99, 28, "Yeni", B_PRIMARY, I_REFRESH);
 }
 
+static void sdkDrawWon() {
+  if (!sdkWon) return;
+  panel(30, 96, 160, 54, C_SURF, C_ACC);
+  text("Tebrikler!", 110, 112, F_MD, C_TEXT, C_SURF, TC_DATUM);
+  text(SDK_LEVELS[sdkLevel] + String(" bulmaca çözüldü"), 110, 133, F_XS, C_TEXT2, C_SURF, TC_DATUM);
+}
+
 static void sdkDraw(bool full) {
   if (!sdkLoaded) sdkLoad();
   if (full) {
@@ -168,18 +175,13 @@ static void sdkDraw(bool full) {
   }
   sdkDrawBoard();
   sdkDrawPad();
-  if (sdkWon) {
-    panel(30, 96, 160, 54, C_SURF, C_ACC);
-    text("Tebrikler!", 110, 112, F_MD, C_TEXT, C_SURF, TC_DATUM);
-    text(SDK_LEVELS[sdkLevel] + String(" bulmaca çözüldü"), 110, 133, F_XS, C_TEXT2, C_SURF, TC_DATUM);
-  }
+  sdkDrawWon();
 }
 
 static void sdkSelect(int i) {
-  int old = sdkSel;
   sdkSel = i;
   sdkDrawBoard();
-  (void)old;
+  sdkDrawWon();  // çözülmüş bulmacada kutlama kutusu kalır
 }
 
 static void sdkPut(int v) {
@@ -187,6 +189,9 @@ static void sdkPut(int v) {
   sdkCur[sdkSel] = v;
   sdkSave();
   if (!memcmp(sdkCur, sdkSol, 81)) sdkWon = true;
+  if (sdkWon) heroCheer(HC_WIN);
+  else if (v && sdkConflict(sdkSel)) heroCheer(HC_BAD);
+  else if (v && sdkCount(v) == 9) heroCheer(HC_GOOD);
   sdkDraw(false);
 }
 
@@ -207,14 +212,17 @@ static void sdkTap(int x, int y) {
       if (c < 0) return;
       toast("Bulmaca hazırlanıyor…");
       sdkNew(c);
+      heroCheer(HC_START);
       shellRedraw(true);
     }, sdkLevel);
   } else {
     dialog("Yeni bulmaca?", "Şimdiki oyun silinir.", {"Vazgeç", "Yeni"}, [](int c) {
       if (c != 1) return;
       sdkNew(sdkLevel);
+      sdkDraw(true);
+      heroCheer(HC_START);
     });
   }
 }
 
-static const App APP_SUDOKU = {"Sudoku", "Sudoku", I_GRID, nullptr, sdkDraw, sdkTap, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+static const App APP_SUDOKU = {"Sudoku", "Sudoku", I_GRID, heroGameOpen, sdkDraw, sdkTap, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};

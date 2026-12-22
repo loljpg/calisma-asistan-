@@ -3,6 +3,7 @@
 // Obsidyen siyah zemin, grafit yüzeyler, gümüş yazı; tek vurgu rengi çelik mavisi.
 #include <TFT_eSPI.h>
 #include "logo.h"
+#include "occ.h"  // doluluk haritası (kahramanın geçemeyeceği yerler)
 
 // --- RGB565 dönüşümü ---
 // Yuvarlayarak çevirir (kırpmak renkleri koyulaştırır). Griler nötr kalır: yeşil kanal
@@ -78,9 +79,9 @@ static uint16_t dersCol(const String& d) {
 
 // --- Ekran ---
 static TFT_eSPI tft;
-// Titremesiz çizim için ara bellek (büyük rakamlar, kedi): 4 bit, 16 renkli palet. 264×52 →
+// Titremesiz çizim için ara bellek (büyük rakamlar, kahraman): 4 bit, 16 renkli palet. 264×52 →
 // 6,9 KB (16 bit olsaydı 27,5 KB, sürekli). Büyük rakamların 16 saydamlık düzeyi paletin 16 rengi
-// olur, görüntü 16 bitlikle aynıdır; kedi 12 renk kullanır. Çizimden önce palet kurulur.
+// olur, görüntü 16 bitlikle aynıdır; kahramanın sahnesi (os/hero/) de burada kurulur. Çizimden önce palet kurulur.
 static TFT_eSprite spr(&tft);
 static bool sprOk = false;
 static const int SPR_W = 264, SPR_H = 52;
@@ -96,7 +97,15 @@ static void sprPalBegin() { sprPalN = 0; }
 static uint8_t sprC(uint16_t c) {
   for (uint8_t i = 0; i < sprPalN; i++)
     if (sprPal[i] == c) return i;
-  if (sprPalN >= 16) return 0;
+  if (sprPalN >= 16) {  // palet dolu: en yakın renk
+    int best = 0, bd = 1 << 30;
+    for (int i = 0; i < 16; i++) {
+      int dr = (sprPal[i] >> 11) - (c >> 11), dg = ((sprPal[i] >> 5) & 63) - ((c >> 5) & 63), db = (sprPal[i] & 31) - (c & 31);
+      int d = dr * dr * 4 + dg * dg + db * db * 4;
+      if (d < bd) bd = d, best = i;
+    }
+    return best;
+  }
   sprPal[sprPalN] = c;
   spr.setPaletteColor(sprPalN, c);
   return sprPalN++;
@@ -166,15 +175,52 @@ static std::vector<String> wrapText(const String& s, Font f, int maxW, int maxLi
 // --- Temel şekiller ---
 static const int R_UI = 3;  // köşe yarıçapı: kontrollü, hafif yuvarlak
 
-static void fillBg(int x, int y, int w, int h) { tft.fillRect(x, y, w, h, C_BG); }
+// Çizilen düğmelerin yerleri (basılınca kenarı vurgulanır: os/fx.h). Ekran baştan çizilince silinir.
+struct BtnRect {
+  int16_t x, y, w, h;
+  uint16_t border, fill;
+};
+static const int BTN_MAX = 24;
+static BtnRect btnRects[BTN_MAX];
+static int btnN = 0;
+static void btnClear() { btnN = 0; }
+static void btnReg(int x, int y, int w, int h, uint16_t border, uint16_t fill) {
+  for (int i = 0; i < btnN; i++)
+    if (btnRects[i].x == x && btnRects[i].y == y && btnRects[i].w == w && btnRects[i].h == h) {
+      btnRects[i].border = border, btnRects[i].fill = fill;
+      return;
+    }
+  if (btnN == BTN_MAX) memmove(btnRects, btnRects + 1, sizeof(BtnRect) * --btnN);
+  btnRects[btnN++] = {(int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, border, fill};
+}
+// Silinen yerdeki düğmeler unutulur: ekranın bir parçası yenilenince eski düğmenin kenarı geri gelmesin
+static void btnForget(int x, int y, int w, int h) {
+  for (int i = 0; i < btnN;) {
+    const BtnRect& b = btnRects[i];
+    if (b.x >= x && b.y >= y && std::min(320, b.x + b.w) <= x + w && std::min(240, b.y + b.h) <= y + h) {
+      btnN--;
+      for (int j = i; j < btnN; j++) btnRects[j] = btnRects[j + 1];
+    } else i++;
+  }
+}
+
+static void fillBg(int x, int y, int w, int h) {
+  tft.fillRect(x, y, w, h, C_BG);
+  occClear(x, y, w, h);
+  if (btnN) btnForget(x, y, w, h);
+}
 
 // İnce kenarlıklı grafit yüzey
 static void panel(int x, int y, int w, int h, uint16_t fill = C_SURF, uint16_t border = C_LINE) {
   tft.fillRoundRect(x, y, w, h, R_UI, fill);
   if (border != fill) tft.drawRoundRect(x, y, w, h, R_UI, border);
+  occMark(x, y, w, h);
 }
 
-static void hline(int x, int y, int w, uint16_t c = C_LINE) { tft.drawFastHLine(x, y, w, c); }
+static void hline(int x, int y, int w, uint16_t c = C_LINE) {
+  tft.drawFastHLine(x, y, w, c);
+  occHLine(x, y, w, c);
+}
 
 // İnce ilerleme çubuğu: iz çizgi renginde, dolan kısım col
 static void progress(int x, int y, int w, int h, int pct, uint16_t col, uint16_t track = C_LINE) {
@@ -203,6 +249,8 @@ static void bigText(const String& s, int x, int y, int w, int h, uint16_t fg, ui
   spr.fillRect(0, 0, w, h, 0);
   fontDraw<TFT_eSprite, true>(spr, F_XL, s, align == TC_DATUM ? w / 2 : (align == TR_DATUM ? w : 0), 0, 15, 0, align);
   spr.pushSprite(x, y, 0, 0, w, h);
+  int tw = bigW(s);
+  occMark(align == TC_DATUM ? x + (w - tw) / 2 : align == TR_DATUM ? x + w - tw : x, y, tw, h);
 }
 
 // --- Logo (açılış ekranı, Sistem sayfası) ---
