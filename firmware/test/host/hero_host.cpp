@@ -81,7 +81,7 @@ static void preview(const std::string& only) {
   if (want("ana")) shot("h-a0-ana");
   hLvlCache = 12;
   struct A { uint8_t a; const char* n; int ms; };
-  static const A as[] = {{A_PARK, "parkur", 800}, {A_SNOWMAN, "kardanadam", 3300}, {A_SHOOT, "kartopu", 1100}, {A_SLED, "kizak", 1300}, {A_ANGEL, "melek", 1400},
+  static const A as[] = {{A_PARK, "parkur", 800}, {A_SHOOT, "kartopu", 1100}, {A_SLED, "kizak", 1300}, {A_ANGEL, "melek", 1400},
                   {A_TEA, "cay", 900}, {A_STARS, "yildiz", 1300}, {A_JUGGLE, "cambaz", 900}, {A_KICK, "vurus", 700},
                   {A_ROAM, "gezi", 700}, {A_GLIDE, "suzul", 330}, {A_UMBR, "semsiye", 900},
                   {A_WHEEL, "gul", 1100}, {A_DANCE, "dans", 700}, {A_TRICK, "numara", 200}, {A_SWIRL, "girdap", 700}, {A_MAP, "harita", 1300}, {A_TASTE, "tane", 900}};
@@ -90,6 +90,23 @@ static void preview(const std::string& only) {
     act(x.a);
     if (x.a == A_KICK || x.a == A_JUGGLE) hBall.held = 0, hBall.x = H.x + 30, hBall.y = 128;
     series(x.n, 8, x.ms);
+  }
+  if (want("mevsim")) {  // mevsimin nesneleri ve kahramanın onlarla yaptıkları
+    struct S { int mo, h; uint8_t kind, act; const char* n; };
+    static const S ss[] = {{12, 15, SE_SNOWMAN, A_SETUP, "kardan"}, {12, 14, SE_HOOP, A_HOOP, "pota"}, {12, 16, SE_SWING, A_SWINGS, "salincak"}, {12, 17, SE_FIRE, A_FIRE, "ates"},
+                           {10, 12, SE_LEAVES, A_LEAF, "yaprak"}, {4, 12, SE_FLOWERS, A_GARDEN, "cicek"}, {7, 15, SE_FLOWERS, A_GARDEN, "gunebakan"}, {4, 16, SE_SWING, A_SWINGS, "salincak-bahar"}};
+    for (const S& s : ss) {
+      setClock(2025, s.mo, 20, s.h, 5);
+      homeShow();
+      heroPlaceStrip(200);
+      hBall.held = hBall.fly = 0, hBall.x = 180, hBall.y = ST_FLOOR - BALL_R - 1;
+      run(5000);
+      CHECK(hSet.kind == s.kind);
+      if (s.act == A_SETUP) hSet.grow = 0;
+      else hSet.grow = SET_GROW, hSet.leave = false;
+      act(s.act);
+      series(s.n, 8, s.act == A_HOOP ? 480 : s.act == A_LEAF ? 600 : 1500);
+    }
   }
   if (want("gun")) {  // gün düzeni
     setClock(2025, 12, 23, 21, 54, 50);
@@ -241,6 +258,7 @@ static void testTouchless(int minutes, int mo, int d, const char* tag, int code)
   setClock(2025, mo, d, 13, 0);
   weather.valid = true, weather.code = code, weather.wind = 25;
   hLvlCache = 12;
+  hSetForce = -1;
   homeShow();
   std::set<int> acts;
   g_touch = g_smear = 0;
@@ -267,6 +285,7 @@ static void fling(float x0, float y0, float vx, float vy, int n) {  // parmakla 
 static void ballSetup(float hx, float bx) {
   heroPlaceStrip(hx);
   propsLeave(true);
+  hSetForce = SE_NONE, hSet.kind = SE_NONE;  // mevsimin nesnesi araya girmesin (testSet ayrı dener)
   for (int i = 0; i < HPROP_N; i++) hProp[i].kind = PK_NONE;
   hIdle(20000);
   hBall.held = hBall.fly = 0, hBall.x = bx, hBall.y = ST_FLOOR - BALL_R - 1, hBall.vx = hBall.vy = 0, hBallUser = false, hCatchCool = 0;
@@ -358,6 +377,157 @@ static void testBall() {
   run(500);
 }
 
+static bool until(int ms, const std::function<bool()>& f) {
+  for (int i = 0; i < ms; i += 33) {
+    awake(), run(33);
+    if (f()) return true;
+  }
+  return false;
+}
+static void testSet() {  // mevsimin nesneleri
+  group("mevsimin nesneleri: takvim, kurma, dokunma, top");
+  hSetForce = -1, hSet = HeroSet();
+  auto at = [](int mo, int h, int mi) {
+    setClock(2025, mo, 20, h, mi);
+    homeShow();
+    awake(), run(2500);
+    return hSetWant();
+  };
+  CHECK(at(12, 14, 40) == SE_HOOP && hSet.kind == SE_HOOP && hSet.grow == SET_GROW);  // kart açılınca hazır durur
+  CHECK(at(12, 15, 5) == SE_SNOWMAN && at(12, 16, 5) == SE_SWING && at(12, 17, 5) == SE_FIRE && at(12, 18, 5) == SE_SNOWMAN);
+  CHECK(at(4, 12, 5) == SE_FLOWERS && at(4, 17, 5) == SE_HOOP && at(7, 19, 5) == SE_FIRE && at(10, 15, 5) == SE_LEAVES && at(10, 21, 5) == SE_FIRE);
+  CHECK(at(12, 21, 51) == SE_NONE && at(12, 3, 0) == SE_NONE);
+  // Saat değişince eskisi toplanır, yenisini kahraman kurar; iz kalmaz
+  setClock(2025, 12, 20, 14, 58, 30);
+  homeShow();
+  hSet = HeroSet(), hSetForce = -1;
+  heroPlaceStrip(150), hIdle(500);
+  awake(), run(3000);
+  CHECK(hSet.kind == SE_HOOP);
+  g_touch = g_smear = 0;
+  bool ok = watch(95000, "nesne değişir", true), built = false;
+  CHECK(hSet.kind == SE_SNOWMAN);
+  for (int i = 0; i < 60 && hSet.grow < SET_GROW; i++) ok &= watch(1000, "kardan adam yapar", true), built |= H.act == A_SETUP;
+  CHECK(built && hSetUp(SE_SNOWMAN) && ok);
+  // Kardan adam: dokununca sarsılır, üç kez dokununca kartopu atar, hızlı topla yıkılır, yeniden yapılır
+  heroPlaceStrip(150), hIdle(20000);
+  run(200);
+  tap(SET_X, 120);
+  CHECK(hSet.jig > 0 && H.act == A_IDLE);
+  tap(SET_X, 120), tap(SET_X, 120);
+  CHECK(hShot.t > 0);
+  CHECK(until(2000, [] { return hSplat.on; }));
+  shot("h-kardan-atti");
+  CHECK(until(6000, [] { return !hSplat.on; }));
+  heroPlaceStrip(60), hIdle(20000);
+  hBall.held = hBall.fly = 0, hBall.x = 200, hBall.y = 126, hBall.vx = 7, hBall.vy = -1, hBallUser = false;
+  CHECK(until(2000, [] { return hSet.grow < SET_GROW; }));
+  shot("h-kardan-yikildi");
+  hIdle(300);
+  CHECK(until(40000, [] { return hSetUp(SE_SNOWMAN); }));
+  // Çalışırken de değişir: kahraman okur, nesne kendi kurulur
+  swRunning = true;
+  setClock(2025, 12, 20, 17, 0, 5);
+  CHECK(until(70000, [] { return hSetUp(SE_FIRE); }));
+  CHECK(until(20000, [] { return H.act == A_STUDY && H.hold == HI_BOOK; }));
+  hIdle(100);
+  CHECK(until(20000, [] { return H.act == A_STUDY && fabsf(H.x - (SET_X - 24)) < 3 && H.hold == HI_BOOK; }));  // ateşin başında
+  shot("h-ates-ders");
+  swRunning = false;
+  // Pota: parmakla atılan top girer, sayılır; kahramanın atışlarının çoğu girer
+  hSetForce = SE_HOOP, hSet = HeroSet();
+  homeShow(), awake(), run(500);
+  CHECK(hSetUp(SE_HOOP));
+  auto throwAt = [](float vx, float vy, float y) {
+    heroPlaceStrip(40), hIdle(20000);
+    hBall.held = hBall.fly = 0, hBall.x = 200, hBall.y = y, hBall.vx = vx, hBall.vy = vy;
+    uint32_t s = hSet.scoreAt;
+    until(1500, [] { return hBall.vx == 0; });
+    return hSet.scoreAt != s;
+  };
+  int in = 0;
+  for (float v = 3; v < 12; v += 0.5f) in += throwAt(v, -1.4f, 108);
+  printf("    pota: 18 farklı hızın %d tanesi girdi\n", in);
+  CHECK(in >= 3 && in <= 14);  // nişan ister ama imkânsız değil
+  CHECK(hSet.score >= 1);
+  int made = 0, tries = 0;
+  uint32_t s0 = hSet.scoreAt;
+  for (int k = 0; k < 12; k++) {
+    heroPlaceStrip(180), hBall.held = hBall.fly = 0, hBall.x = 170, hBall.y = 129, hBall.vx = hBall.vy = 0;
+    hAct(A_HOOP);
+    for (int i = 0; i < 1200 && H.act == A_HOOP; i++) {
+      awake(), run(33);
+      if (H.ph == 3 && H.phT == 20) tries++;
+      if (hSet.scoreAt != s0) s0 = hSet.scoreAt, made++;
+    }
+    CHECK(H.act != A_HOOP);
+  }
+  printf("    kahraman: %d atış, %d basket\n", tries, made);
+  CHECK(tries >= 24 && made * 100 / tries >= 50 && made < tries);
+  // Salıncak: dokununca sallanır ve kahraman biner; üstündeyken dokununca hızlanır; atlayıp iner
+  hSetForce = SE_SWING, hSet = HeroSet();
+  homeShow(), awake(), run(500);
+  heroPlaceStrip(180), hIdle(20000);
+  tap(SET_X, 120);
+  CHECK(H.act == A_SWINGS && fabsf(hSet.w) > 0.02f);
+  CHECK(until(6000, [] { return H.act == A_SWINGS && H.ph == 2; }));
+  run(3000);
+  shot("h-salincakta");
+  float w0 = fabsf(hSet.w);
+  tap(SET_X, 118);
+  CHECK(H.act == A_SWINGS && H.ph == 2);
+  float amp = 0;
+  until(4000, [&] { amp = std::max(amp, fabsf(hSet.a)); return false; });
+  CHECK(amp > 0.3f && amp <= 0.85f);
+  (void)w0;
+  CHECK(until(20000, [] { return H.act != A_SWINGS; }) && H.y == ST_FLOOR && H.ground);
+  // sallanırken hızlı top düşürür, parmak kaldırabilir; hep şeride döner
+  hAct(A_SWINGS), H.ph = 2;
+  run(1500);
+  hBall.x = H.x - 14, hBall.y = H.y - 10, hBall.vx = 9, hBall.vy = 0, hBallUser = true, hBall.held = hBall.fly = 0, hCatchCool = 0;
+  CHECK(until(1000, [] { return H.act == A_KNOCK; }));
+  CHECK(until(20000, [] { return H.y == ST_FLOOR && H.ground && !hBusy() && H.act != A_KNOCK; }));
+  // Ateş: dokununca harlar, kahraman gelir oturur
+  hSetForce = SE_FIRE, hSet = HeroSet();
+  homeShow(), awake(), run(500);
+  hSet.lvl = 3;
+  heroPlaceStrip(150), hIdle(20000);
+  tap(SET_X, 124);
+  CHECK(hSet.lvl == 4 && H.act == A_FIRE);
+  CHECK(until(12000, [] { return H.act == A_FIRE && H.ph == 2 && H.hold == HI_STICK; }) && hSet.lvl == 8);
+  // Yaprak yığını, çiçekler
+  hSetForce = SE_LEAVES, hSet = HeroSet();
+  homeShow(), awake(), run(500);
+  heroPlaceStrip(150), hIdle(20000);
+  tap(SET_X, 128);
+  CHECK(hSet.lvl == 5 && H.act == A_LEAF);
+  CHECK(until(12000, [] { return H.act == A_LEAF && H.ph == 3; }) && fabsf(H.x - SET_X) < 20);
+  hSetForce = SE_FLOWERS, hSet = HeroSet();
+  homeShow(), awake(), run(500);
+  heroPlaceStrip(150), hIdle(20000);
+  tap(SET_X, 124);
+  CHECK(hSet.lvl == 4 && H.act == A_GARDEN);
+  // Bütün nesneler bütün mevsimlerde: yazıya değmez, iz bırakmaz
+  static const int MO[4] = {12, 4, 7, 10};
+  static const uint8_t AC[] = {A_IDLE, A_SETUP, A_FIRE, A_HOOP, A_SWINGS, A_LEAF, A_GARDEN};
+  g_touch = g_smear = 0;
+  ok = true;
+  for (int m : MO)
+    for (int k = SE_SNOWMAN; k < SE_N; k++) {
+      setClock(2025, m, 25, 15, 1);
+      hSetForce = k, hSet = HeroSet();
+      homeShow();
+      awake(), run(300);
+      heroPlaceStrip(150);
+      hAct(AC[k]);
+      if (AC[k] == A_SETUP) hSet.grow = 0;
+      homeDraw(true);
+      ok &= watch(16000, "nesne", true);
+    }
+  CHECK(ok && !g_touch && !g_smear);
+  hSetForce = -1, hSet = HeroSet();
+}
+
 static void testTour() {
   group("5 dakika dokunulmayınca Uygulamalar");
   setClock(2025, 12, 23, 15, 0);
@@ -425,6 +595,7 @@ int main(int argc, char** argv) {
   auto want = [&](const char* n) { return only.empty() || only == n; };
   if (want("gun")) testDay();
   if (want("top")) testBall();
+  if (want("nesne")) testSet();
   if (want("tur")) testTour();
   if (want("uyg")) testApps();
   if (want("tepki")) testMoods();
@@ -438,6 +609,7 @@ int main(int argc, char** argv) {
   if (want("kis")) testTouchless(mins, 12, 23, "uzun çalışma: kış", 3);
   if (want("yagmur")) testTouchless(mins, 4, 10, "uzun çalışma: ilkbahar, yağmur", 63);
   if (want("yaz")) testTouchless(mins, 7, 10, "uzun çalışma: yaz, açık", 0);
+  if (want("guz")) testTouchless(mins, 10, 20, "uzun çalışma: sonbahar", 2);
   printf("%d geçti, %d başarısız\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }

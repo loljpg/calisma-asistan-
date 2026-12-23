@@ -5,14 +5,6 @@
 //   21:55–22:00  evini yapar (kışın iglo, öbür mevsimlerde çadır), 22:00'de girip uyur
 //   09:10–09:15  ev erir (çadır toplanır), 09:15'te uyanır
 
-enum HeroActId : uint8_t {
-  A_IDLE, A_WALK, A_PARK, A_KICK, A_TRICK, A_SNOWMAN, A_SHOOT, A_TASTE, A_ANGEL, A_SLED, A_SIT, A_WHEEL, A_TEA, A_STARS, A_MAP,
-  A_JUGGLE, A_SWIRL, A_ROAM, A_DANCE, A_UMBR, A_GLIDE, A_GROOVE,  // kendi seçtikleri
-  A_CHOICE_N,
-  A_STUDY = A_CHOICE_N, A_MAIL, A_HAPPY, A_TICKLE, A_ANGRY, A_KNOCK, A_FETCH, A_THROWB, A_DANGLE, A_FALLING, A_BUILD, A_ENTER, A_SLEEP,
-  A_PEEK, A_WAKE, A_PARTY, A_LEVEL, A_GREET, A_COME, A_TOUR, A_ARRIVE, A_LN, A_GAME, A_N
-};
-
 static uint8_t hAt = HW_HOME;     // yaşadığı ekran (ana ekran ya da başlatıcı)
 static bool hAuto = false;        // başlatıcıya kendi geçti (kullanıcı açmadı)
 static uint32_t hAutoAt = 0;      // başlatıcıya geçtiği an
@@ -60,7 +52,7 @@ static HeroProp* propFind(uint8_t kind) {
 }
 static void propsLeave(bool all = false) {  // parkur bitti: engeller batar
   for (int i = 0; i < HPROP_N; i++)
-    if (hProp[i].kind && (all || (hProp[i].kind != PK_SNOWMAN && hProp[i].kind != PK_ANGEL))) hProp[i].leave = true;
+    if (hProp[i].kind && (all || (hProp[i].kind != PK_ANGEL))) hProp[i].leave = true;
 }
 static void propsTick() {
   for (int i = 0; i < HPROP_N; i++) {
@@ -258,17 +250,22 @@ struct HeroChoice {
   uint8_t act, w, rest, lvl;  // ağırlık, dinlenme (×10 sn), en az seviye
 };
 static const HeroChoice HCH[] = {
-    {A_WALK, 14, 0, 1},    {A_PARK, 26, 4, 1},   {A_KICK, 18, 1, 1},  {A_TRICK, 12, 3, 1},  {A_SNOWMAN, 8, 60, 1}, {A_SHOOT, 7, 30, 1},
+    {A_WALK, 14, 0, 1},    {A_PARK, 26, 4, 1},   {A_KICK, 18, 1, 1},  {A_TRICK, 12, 3, 1},  {A_SHOOT, 7, 30, 1},
     {A_TASTE, 7, 12, 1},   {A_ANGEL, 5, 30, 1},  {A_SLED, 8, 24, 1},  {A_SIT, 7, 9, 1},     {A_WHEEL, 7, 15, 1},   {A_TEA, 5, 60, 1},
     {A_STARS, 10, 30, 1},  {A_MAP, 4, 40, 1},    {A_JUGGLE, 10, 12, 8}, {A_SWIRL, 8, 20, 10}, {A_ROAM, 26, 2, 1},  {A_DANCE, 5, 20, 1},
     {A_UMBR, 12, 20, 1},   {A_GLIDE, 10, 12, 4},   {A_GROOVE, 170, 1, 1},
+    {A_HOOP, 24, 6, 1},    {A_SWINGS, 22, 6, 1},   {A_FIRE, 44, 5, 1},   {A_LEAF, 22, 5, 1},   {A_GARDEN, 20, 9, 1},
 };
 static bool hAllowed(uint8_t a) {
   bool hasHouse = hDay != HD_DAY;
   switch (a) {
     case A_PARK:
-    case A_SLED: return !hasHouse && !propFind(PK_SNOWMAN);
-    case A_SNOWMAN: return hSnowOn() && !hasHouse && !propFind(PK_SNOWMAN);
+    case A_SLED: return !hasHouse;
+    case A_HOOP: return hSetUp(SE_HOOP) && (hBall.held == 1 || (!hBall.held && !hBall.fly && (int)hBall.y > ST_Y));
+    case A_SWINGS: return hSetUp(SE_SWING);
+    case A_FIRE: return hSetUp(SE_FIRE);
+    case A_LEAF: return hSetUp(SE_LEAVES);
+    case A_GARDEN: return hSetUp(SE_FLOWERS);
     case A_SHOOT:
     case A_TASTE:
     case A_ANGEL: return hSnowOn();
@@ -284,6 +281,7 @@ static bool hAllowed(uint8_t a) {
 }
 static uint8_t heroChoose() {
   if (swRunning && !pomoBreak) return A_STUDY;
+  if (hSet.kind && !hSet.leave && hSet.grow < SET_GROW && hDay == HD_DAY) return A_SETUP;  // yeni nesneyi kurar
   int total = 0;
   uint8_t pick = A_IDLE;
   for (const HeroChoice& c : HCH) {
@@ -317,7 +315,7 @@ static void hIdle(int ms) {
 static void parkourBuild() {  // rastgele parkur: engeller zeminden çıkar
   static const uint8_t K[] = {PK_LOG, PK_ROCK, PK_ICE, PK_PLAT, PK_LOG, PK_BAR};
   int x = 62 + hRnd(20), prev = -1;
-  while (x < 250) {
+  while (x < hEdgeR() - 48 + (hSet.kind ? 22 : 0)) {
     int k = hRnd(hLvl() >= 3 ? 6 : 5);
     if (K[k] == prev) k = (k + 1) % 5;
     if (hXmas && x < TREE_X + 40) x = TREE_X + 42;
@@ -366,6 +364,11 @@ static void hPatrol() {
   hPose(HP_WALK);
 }
 
+static bool hBusy() {  // bu sırada başka işe geçmez
+  return H.act == A_SLEEP || H.act == A_PEEK || H.act == A_WAKE || H.act == A_ENTER || H.act == A_BUILD || H.act == A_DANGLE;
+}
+#include "setlife.h"  // mevsimin nesnesi
+
 // ============================================================================
 // Davranışlar (her karede bir kez)
 // ============================================================================
@@ -395,7 +398,7 @@ static void actTick() {
     // --- Parkur: engeller çıkar, koşup hepsini aşar ---
     case A_PARK:
       if (H.ph == 0) {  // başlangıç çizgisi
-        if (!t) H.goal = H.x < 160 ? 20 : 300;
+        if (!t) H.goal = H.x < 160 ? 20 : hEdgeR();
         if (hGo(H.goal, 1.6f)) {
           H.dir = H.x < 160 ? 1 : -1;
           parkourBuild();
@@ -403,7 +406,7 @@ static void actTick() {
         }
       } else if (H.ph == 1) {  // ısınma
         hPose(HP_STRETCH);
-        if (pt > 34) hPh(2), H.goal = H.dir > 0 ? 298 : 22, H.jumps = 0;
+        if (pt > 34) hPh(2), H.goal = H.dir > 0 ? hEdgeR() : 22, H.jumps = 0;
       } else if (H.ph == 2) {
         HeroProp* p = propAhead(H.x, H.dir, 40);
         float d = p ? (p->x - H.x) * H.dir : 99;
@@ -587,35 +590,6 @@ static void actTick() {
       return;
 
     // --- Kar ---
-    case A_SNOWMAN: {
-      static int px;
-      if (!t) {
-        px = 90 + hRnd(120);
-        if (abs(px - (int)H.x) < 24) px += px > 150 ? -50 : 50;
-        H.jumps = 0;
-      }
-      HeroProp* p = propFind(PK_SNOWMAN);
-      if (H.ph == 0) {
-        if (hGo(px - 16, 1.4f)) {
-          H.dir = 1;
-          if (!p) p = propAdd(PK_SNOWMAN, px, 900000UL);
-          if (!p) return hIdle(500);
-          hPh(1);
-        }
-      } else if (H.ph == 1) {
-        if (!p) return hIdle(900);  // yıkıldı
-        hPose((pt / 40) & 1 ? HP_PUSH : HP_CROUCH);
-        if (pt % 12 == 0) hSpark(H.x + 10, H.y - 2 - p->stage * 6, hRf(-0.8f, 0.8f), -1, 10, 0, H_SNOW);
-        if (pt == 70) p->stage = 1;
-        if (pt == 150) p->stage = 2;
-        if (pt == 230) p->stage = 3, hPh(2);
-      } else {
-        hPose(HP_CHEER);
-        if (!pt) hFace(HF_HAPPY, 1600), hEmote(HE_HEART, 1500);
-        if (pt > 50) hIdle(1500);
-      }
-      return;
-    }
     case A_SHOOT:  // kar topu yapıp ekrana atar
       H.vx = 0;
       if (H.ph == 0) {
@@ -658,7 +632,7 @@ static void actTick() {
       return;
     case A_SLED: {
       if (H.ph == 0) {
-        if (!t) H.goal = H.x < 160 ? 20 : 300;
+        if (!t) H.goal = H.x < 160 ? 20 : hEdgeR();
         if (hGo(H.goal, 1.6f)) {
           H.dir = H.x < 160 ? 1 : -1;
           propAdd(PK_SLED, (int)H.x + H.dir * 4, 20000);
@@ -671,7 +645,7 @@ static void actTick() {
         HeroProp* p = propFind(PK_SLED);
         if (!p) return hIdle(1000);
         float v = pt < 20 ? pt * 0.16f : std::max(0.f, 3.2f - (pt - 20) * 0.022f);
-        if ((H.dir > 0 && H.x > 292) || (H.dir < 0 && H.x < 28)) v = 0;
+        if ((H.dir > 0 && H.x > hEdgeR() - 6) || (H.dir < 0 && H.x < 28)) v = 0;
         H.x += v * H.dir;
         p->x = (int)H.x;
         hPose(HP_SIT);
@@ -787,6 +761,7 @@ static void actTick() {
       if (hit && ++H.jumps > H.goal && H.ground) H.jumps = 0, hIdle(700 + hRnd(1200));
       return;
     }
+    case A_SETUP: case A_HOOP: case A_SWINGS: case A_FIRE: case A_LEAF: case A_GARDEN: return hSetAct(t, pt);
     case A_UMBR:
       H.hold = HI_UMBRELLA;
       if (!t) H.goal = H.x < 160 ? 280 : 40;
@@ -801,6 +776,10 @@ static void actTick() {
         H.hold = HI_NONE;
         if (swElapsedMs() > 1500000UL) say("Harika çalıştın!"), hAct(A_LEVEL), H.ph = 2;
         else hIdle(800);
+        return;
+      }
+      if (t < 300 && hSetUp(SE_FIRE) && fabsf(H.x - (SET_X - 24)) > 2) {  // ateşin başında okur
+        if (hGo(SET_X - 24, 1.2f)) H.dir = 1;
         return;
       }
       H.hold = HI_BOOK, H.face = t % 140 < 5 ? HF_BLINK : HF_GLASS, H.faceUntil = millis() + 500;
@@ -1123,9 +1102,6 @@ static uint8_t hGrab = 0;                 // 1 top, 2 kahraman (basıldı, henü
 static bool hGrabMoved = false;
 static int hGrabX = 0, hGrabY = 0;
 
-static bool hBusy() {  // bu sırada başka işe geçmez
-  return H.act == A_SLEEP || H.act == A_PEEK || H.act == A_WAKE || H.act == A_ENTER || H.act == A_BUILD || H.act == A_DANGLE;
-}
 static void hHitTest() {
   if (H.hidden || H.gust || hBall.held || hBall.fly || !hBallUser || hWhere == HW_GAME) return;
   if (fabsf(hBall.x - H.x) > 10 || hBall.y < H.y - 27 || hBall.y > H.y + 3) return;
@@ -1236,6 +1212,7 @@ static void heroTap(int x, int y) {
     noticeOpen();
     return;
   }
+  if (hSetPoke(x, y)) return;
   if (hBusy() || H.gust || H.hidden || H.act == A_KNOCK) return;
   if (!hBall.held && !hBall.fly && abs(x - (int)hBall.x) < 13 && abs(y - (int)hBall.y) < 13) {  // topa vuruş
     hBall.vx = hBall.x >= x ? 3.2f : -3.2f, hBall.vy = -2.6f, hBallUser = false;

@@ -34,7 +34,9 @@ static const uint16_t H_ICE = rgbn(104, 136, 160), H_RED = rgbn(172, 58, 54), H_
 // --- Sahnenin çizilen bölgesi (ekran koordinatı); çizim tuvalde (os/hero.h) ---
 static int hcX = 0, hcY = 0, hcW = 0, hcH = 0;
 static bool hcHit(int x, int y, int w, int h) { return x < hcX + hcW && x + w > hcX && y < hcY + hcH && y + h > hcY; }
+static int hcTop = 0;  // bunun üstüne çizilmez (şeridin nesneleri yazılara taşmasın)
 static void hRect(int x, int y, int w, int h, uint16_t c) {
+  if (y < hcTop) h -= hcTop - y, y = hcTop;
   if (w <= 0 || h <= 0 || !hcHit(x, y, w, h)) return;
   hcFill(x - hcX, y - hcY, w, h, sprC(c));
 }

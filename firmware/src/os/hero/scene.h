@@ -12,6 +12,15 @@ enum HeroWhere : uint8_t { HW_NONE, HW_HOME, HW_LAUNCHER, HW_GAME };
 enum HeroSeason : uint8_t { HS_WINTER, HS_SPRING, HS_SUMMER, HS_AUTUMN };
 enum HeroDayPart : uint8_t { HD_DAY, HD_BUILD, HD_NIGHT, HD_MELT, HD_PARTY };
 
+enum HeroActId : uint8_t {
+  A_IDLE, A_WALK, A_PARK, A_KICK, A_TRICK, A_SHOOT, A_TASTE, A_ANGEL, A_SLED, A_SIT, A_WHEEL, A_TEA, A_STARS, A_MAP,
+  A_JUGGLE, A_SWIRL, A_ROAM, A_DANCE, A_UMBR, A_GLIDE, A_GROOVE,  // kendi seçtikleri
+  A_SETUP, A_HOOP, A_SWINGS, A_FIRE, A_LEAF, A_GARDEN,            // mevsimin nesnesiyle (setlife.h; sırası NEED ile aynı)
+  A_CHOICE_N,
+  A_STUDY = A_CHOICE_N, A_MAIL, A_HAPPY, A_TICKLE, A_ANGRY, A_KNOCK, A_FETCH, A_THROWB, A_DANGLE, A_FALLING, A_BUILD, A_ENTER, A_SLEEP,
+  A_PEEK, A_WAKE, A_PARTY, A_LEVEL, A_GREET, A_COME, A_TOUR, A_ARRIVE, A_LN, A_GAME, A_N
+};
+
 // --- Kahraman ---
 struct HeroState {
   float x, y, vx, vy;  // ayaklarının ortası, zeminin ilk satırı
@@ -28,7 +37,7 @@ struct HeroState {
   uint8_t hold;     // elindeki: aşağıdaki HI_*
   uint8_t wind;     // kıyafet (HWINDS sırası)
 };
-enum HeroItem : uint8_t { HI_NONE, HI_BALL, HI_SNOW, HI_BLOCK, HI_BOOK, HI_TEA, HI_SCOPE, HI_UMBRELLA, HI_WHEEL, HI_MAIL, HI_SWORD, HI_MAP, HI_LAMP };
+enum HeroItem : uint8_t { HI_NONE, HI_BALL, HI_SNOW, HI_BLOCK, HI_BOOK, HI_TEA, HI_SCOPE, HI_UMBRELLA, HI_WHEEL, HI_MAIL, HI_SWORD, HI_MAP, HI_LAMP, HI_STICK, HI_CAN };
 static HeroState H;
 static uint8_t hWhere = HW_NONE;
 static uint32_t hT = 0;  // kare sayacı
@@ -59,14 +68,13 @@ static HeroBall hBall;
 static const int BALL_R = 4;
 
 // --- Eşyalar ---
-enum HeroPropKind : uint8_t { PK_NONE, PK_LOG, PK_ROCK, PK_ICE, PK_BAR, PK_PLAT, PK_SNOWMAN, PK_ANGEL, PK_SLED, PK_HEAP, PK_STAR };
+enum HeroPropKind : uint8_t { PK_NONE, PK_LOG, PK_ROCK, PK_ICE, PK_BAR, PK_PLAT, PK_ANGEL, PK_SLED, PK_HEAP, PK_STAR };
 struct HeroProp {
   uint8_t kind;
   int16_t x, y;     // orta, alt
   uint8_t grow;     // 0..8: yerden çıkma / batma
   bool leave, got;
   uint32_t until;
-  uint8_t stage;    // kardan adamın aşaması, yıkılışı
 };
 static const int HPROP_N = 9;
 static HeroProp hProp[HPROP_N];
@@ -309,20 +317,6 @@ static void drawProp(const HeroProp& p) {
       hRect(x - 13, yy, 26, 2, H_SNOW), hRect(x - 11, yy + 2, 22, 1, H_ICE), hRect(x - 6, yy + 3, 12, 1, H_ICE);
       break;
     }
-    case PK_SNOWMAN: {
-      int lean = p.leave ? (8 - p.grow) * 2 : 0;
-      if (p.stage > 0) hDisc(x, y - 5 + sink / 2, 6, H_SNOW), hRect(x + 3, y - 8, 2, 6, H_SNOWS);
-      if (p.stage > 1) hDisc(x + lean, y - 14 + sink, 4, H_SNOW), hRect(x + 2 + lean, y - 16 + sink, 1, 4, H_SNOWS);
-      if (p.stage > 2) {
-        int hy = y - 21 + sink * 2;
-        hDisc(x + lean * 2, hy, 3, H_SNOW);
-        hRect(x - 1 + lean * 2, hy - 1, 1, 1, H_EYE), hRect(x + 1 + lean * 2, hy - 1, 1, 1, H_EYE), hRect(x + lean * 2, hy, 3, 1, H_WARM);
-        hRect(x - 3 + lean * 2, hy - 3, 7, 1, HWINDS[H.wind].jkS), hRect(x - 2 + lean * 2, hy - 6, 5, 3, HWINDS[H.wind].hatA);
-        hLine(x - 4 + lean, y - 15 + sink, x - 9 + lean, y - 18 + sink, 1, H_WOOD), hLine(x + 4 + lean, y - 15 + sink, x + 9 + lean, y - 19 + sink, 1, H_WOOD);
-        hRect(x + lean, y - 14 + sink, 1, 1, H_EYE), hRect(x + lean, y - 11 + sink, 1, 1, H_EYE);
-      }
-      break;
-    }
     case PK_ANGEL:
       hRect(x - 10, y - 2, 20, 1, H_SNOWS), hRect(x - 14, y - 1, 28, 1, H_ICE);
       break;
@@ -344,6 +338,8 @@ static void drawProp(const HeroProp& p) {
       break;
   }
 }
+
+#include "set.h"  // mevsimin nesnesi
 
 static void drawGround() {  // yerdeki kar
   if (hWhere != HW_HOME || hSeason != HS_WINTER || !hcHit(0, ST_FLOOR - 4, SCR_W, 4)) return;
@@ -419,6 +415,10 @@ static void drawItem(int x, int y, int d) {
     case HI_SWORD: hLine(x + d, y, x + 8 * d, y - 8, 1, H_WHITE), hLine(x + 2 * d, y, x + 9 * d, y - 7, 1, H_GREY), hLine(x, y - 3, x + 3 * d, y, 1, H_WARM); break;
     case HI_MAP: hRect(x - 5, y - 4, 11, 7, H_WARM), hRect(x - 2, y - 4, 1, 7, H_HAIR), hRect(x + 2, y - 4, 1, 7, H_HAIR), hRect(x - 4, y - 1, 2, 1, H_RED); break;
     case HI_LAMP: hRect(x + d - 1, y - 1, 3, 1, H_GREY), hRect(x + d - 2, y, 5, 5, H_WARM), hRect(x + d, y + 1, 1, 3, H_WHITE), hRect(x + d - 2, y + 5, 5, 1, H_GREY); break;
+    case HI_STICK:  // çubukta lokum: közlendikçe kızarır
+      hLine(x, y, x + 9 * d, y - 3, 1, H_WOOD), hRect(x + 9 * d - 1, y - 5, 4, 4, H.phT > 150 ? H_SKINS : H_WHITE);
+      break;
+    case HI_CAN: hRect(x + d - 3, y - 2, 7, 5, C_ACC), hLine(x + 4 * d, y - 1, x + 8 * d, y - 4, 1, C_ACC), hRect(x + d - 2, y - 4, 5, 1, H_GREY); break;
   }
 }
 
@@ -542,11 +542,13 @@ static void heroPaint1(int x, int y, int w, int h) {
     drawTree();
     drawHouse();
     drawGround();
+    if (hSet.kind != SE_LEAVES || H.act != A_LEAF) drawSet();
     for (int i = 0; i < HPROP_N; i++) drawProp(hProp[i]);
   }
   bool front = hBall.fly;
   if (!front) drawBall();
   drawHero();
+  if (hWhere == HW_HOME && hSet.kind == SE_LEAVES && H.act == A_LEAF) drawSet();  // yığının içinde
   if (front) drawBall();
   drawFlakes();
   drawBits();

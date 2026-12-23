@@ -305,12 +305,13 @@ static float bStep(float dx, float dy, bool& hx, bool& hy) {  // kutulara takıl
   }
   return gone;
 }
+static void hSetBall(float x0, float y0);  // setlife.h
 static void hBallPhys() {
   if (hBall.held || hBall.fly) return;
   if (!bUnstick()) return;
   hBall.vy = std::min(hBall.vy + 0.3f, 9.f);
   bool hx, hy;
-  float vy = hBall.vy;
+  float vy = hBall.vy, x0 = hBall.x, y0 = hBall.y;
   bStep(hBall.vx, hBall.vy, hx, hy);
   hBall.a += hBall.vx / BALL_R;
   if (hx) hBall.vx = -hBall.vx * 0.62f;
@@ -319,14 +320,6 @@ static void hBallPhys() {
     hBall.vx *= 0.975f;
   } else hBall.vx *= 0.996f;
   if (fabsf(hBall.vx) < 0.05f) hBall.vx = 0;
-  // kardan adama hızlı çarparsa yıkar
-  for (int i = 0; i < HPROP_N; i++) {
-    HeroProp& p = hProp[i];
-    if (p.kind == PK_SNOWMAN && !p.leave && p.stage > 0 && fabsf(hBall.x - p.x) < 9 && hBall.y > p.y - 24 && fabsf(hBall.vx) > 3) {
-      p.leave = true;
-      hPuff(p.x, p.y - 8, 10, H_SNOW), hPuff(p.x, p.y - 16, 6, H_SNOW);
-      hBall.vx *= -0.4f;
-    }
-  }
+  hSetBall(x0, y0);
   if (hBall.vx || hBall.vy) hBall.restAt = hT;
 }

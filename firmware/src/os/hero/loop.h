@@ -46,12 +46,19 @@ static HRect hBallRect() {
 }
 
 // Şerit her karede boyanmalı mı (kar, eşya, ev, süs)
-static bool hStripBusy() {
+static bool hStripBusy1() {
   if (hWhere != HW_HOME) return false;
   if (hFall != FL_NONE || hDay != HD_DAY || hXmas || hMusA > 0) return true;
   for (int i = 0; i < HPROP_N; i++)
     if (hProp[i].kind) return true;
-  return false;
+  const HeroSet& s = hSet;
+  return s.kind && (s.kind == SE_FIRE || s.kind == SE_FLOWERS || s.leave || s.jig || s.grow < SET_GROW || s.a || s.w);
+}
+static bool hStripBusy() {  // durduktan sonra bir kare daha: son hali kalsın
+  static bool was = false;
+  bool b = hStripBusy1(), r = b || was;
+  was = b;
+  return r && hWhere == HW_HOME;
 }
 
 static void heroFrame() {
@@ -136,9 +143,12 @@ static void heroStep() {
     }
   }
   if (hWhere != HW_GAME) {
-    uint8_t was = H.act;
+    uint8_t was = H.act, ph = H.ph;
     actTick();
-    if (H.act == was) H.actT++, H.phT++;
+    if (H.act == was) {
+      H.actT++;
+      if (H.ph == ph) H.phT++;  // yeni evre 0'dan başlar
+    }
     heroZ();
   } else {
     heroGameTick();
@@ -146,7 +156,7 @@ static void heroStep() {
   }
   if (hBlockedX && (H.act == A_KNOCK || H.act == A_FALLING)) H.vx = 0;
   heldTick();
-  if (!H.gust && !H.hidden && H.act != A_DANGLE && !(H.act == A_SLED && H.ph == 2) && hWhere != HW_GAME) {
+  if (!H.gust && !H.hidden && H.act != A_DANGLE && !(H.act == A_SLED && H.ph == 2) && !(H.act == A_SWINGS && H.ph == 2) && hWhere != HW_GAME) {
     hPhys();
     if (H.ground && !hFits(H.x, H.y, H.tuck) && H.act != A_COME) {  // yazı ya da kutu üstüne geldi (saat değişti, balon açıldı)
       float x, y;
@@ -155,7 +165,7 @@ static void heroStep() {
     }
     footprints();
     hHitTest();
-  }
+  } else if (H.act == A_SWINGS) hHitTest();  // salıncaktayken de top değer
   if (hWhere != HW_GAME) hBallPhys();
   if (hBall.fly && ++hBall.fly > 26) {
     hBall.fly = 0, hBall.x = hBall.tx, hBall.y = hBall.ty, hBall.vx = 0, hBall.vy = 0.4f, hBallUser = false;
@@ -164,7 +174,7 @@ static void heroStep() {
   }
   if (hBallUser && !hBall.vx && !hBall.vy && hT - hBall.restAt > 10) hBallUser = false;
   propsTick();
-  if (hWhere == HW_HOME) flakesTick();
+  if (hWhere == HW_HOME) flakesTick(), hSetTick();
   bitsTick();
   hTailTick();
   shotTick();
