@@ -353,7 +353,7 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Yok: PFE 13'te (ayrı yazılım), Gölge Kılıcı'nda oyun akarken, satranç analizinde.
 - **Kartta denenmedi:** kare hızı, dokunma hissi, top fırlatma eşikleri (hızlı/yavaş).
 
-## Etüt güncellemesi: telefondan müzik, pomodoro müziği, sözler, nesneler (dev/daxen, 23.12.2026)
+## Etüt güncellemesi: telefondan müzik, pomodoro müziği, sözler, nesneler (main 28bfdff, fw-v203, muzik-kopru-v5, 23.12.2026)
 - Kullanıcı (Dec 23, kart onayıyla): kart etütte 14:30–18:40 masada, zamanın ~%70'i müzik + pomodoro. Yalnız SD var, aklına
   gelen şarkıyı açamıyor. Telefon aynı Wi-Fi'de, ekranı kapalı, zemin katta. Spotify ve YouTube Premium var. İstekler:
   ana ekran sekmesi geri, istediği şarkı (Wi-Fi → kart → BT), senkron söz, pomodoro listeleri + haftalık istatistik + dans,
