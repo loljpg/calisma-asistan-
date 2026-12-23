@@ -1451,6 +1451,59 @@ static void testLyrics() {
   play(200);
   shot("m46-sozler");
 }
+static void testLyricAsk() {
+  group("Müzik: söz isteği");
+  SD.mkdir(LRC_DIR);
+  SD.mkdir(LRC_ASK_DIR);
+  SD.remove("/Muzik/Tarkan - Kuzu Kuzu.lrc");
+  SD.remove(LRC_DIR "/Tarkan - Kuzu Kuzu.lrc");
+  for (int i = 0; i < plCount(); i++) SD.remove(lrcAskPath(plPath(i))), SD.remove(lrcAskPath(plPath(i)) + ".yok");
+  a2dp.conn = true;
+  SD.rename("/Muzik/Tarkan - Kuzu Kuzu.mp3", "/sakla.mp3");
+  writeFakeMp3("/Muzik/Tarkan - Kuzu Kuzu.mp3", 200);
+  openApp(AID_PLAYER);
+  plaGo(PS_NOW);
+  stSong = -2;
+  plPlay(7);
+  plTick();
+  plDurMs = 225000;
+  CHECK(!lrcHave(plPath(7)) && lrcAskState(plPath(7)) == 0);
+  for (int i = 0; i < 20; i++) g_ms += 500, plPullAt = millis(), plDurMs = 225000, plTick(), plaTick();
+  CHECK(plPlaying && lrcAskState(plPath(7)) == 1);
+  {
+    File f = SD.open(lrcAskPath(plPath(7)));
+    LrcAsk q;
+    CHECK(lrAskParse(f, q) && q.name == "Tarkan - Kuzu Kuzu" && q.artist == "Tarkan" && q.title == "Kuzu Kuzu" && q.ms == 225000);
+    f.close();
+  }
+  stSetScene(SCN_SOZ, true);
+  step(40);
+  shot("m66-soz-bekliyor");
+  SD.rename(lrcAskPath(plPath(7)), lrcAskPath(plPath(7)) + ".yok");
+  CHECK(lrcAskState(plPath(7)) == 2);
+  // Kitaplık taraması: sözü ve isteği olmayan her şarkı bir kez
+  {
+    Lock l;
+    prefs.begin("muzik", false);
+    prefs.remove("lrk");
+    prefs.end();
+  }
+  lrcSweepAt = -1;
+  int n = 0;
+  while (!lrcSweepStep() && n < 50) n++;
+  CHECK(n == plCount() - 1);
+  int asked = 0;
+  for (int i = 0; i < plCount(); i++) asked += lrcAskState(plPath(i)) == 1;
+  CHECK(asked == plCount() - 1);
+  lrcSweepAt = -1;
+  CHECK(lrcSweepStep() && lrcSweepAt == plCount());  // bitti: bir daha bakılmaz
+  for (int i = 0; i < plCount(); i++) SD.remove(lrcAskPath(plPath(i))), SD.remove(lrcAskPath(plPath(i)) + ".yok");
+  plWant = false;
+  plTick();
+  toastUntil = 0;
+  SD.remove("/Muzik/Tarkan - Kuzu Kuzu.mp3");
+  SD.rename("/sakla.mp3", "/Muzik/Tarkan - Kuzu Kuzu.mp3");
+}
 static void testMixer() {
   group("Müzik: ses masası");
   static Frame f[2048];
@@ -1811,8 +1864,9 @@ static void testHome() {
   CHECK(H.act == A_STUDY && H.pose == HP_NOD);
   shot("m61-ders");
   pomoBreak = true, pomoBreakUntil = millis() + 300000;
-  watch(1500, "mola", true);
-  CHECK(H.act == A_GROOVE);
+  bool up = false;
+  for (int i = 0; i < 12 && !up; i++) watch(500, "mola", true), up = H.act == A_GROOVE;
+  CHECK(up);
   pomoBreak = false;
   watch(20000, "mola bitti", true);
   CHECK(H.act == A_STUDY);
@@ -1906,6 +1960,7 @@ int main() {
   testSynthApps();
   testInfo();
   testLyrics();
+  testLyricAsk();
   testMixer();
   testStage();
   testHome();

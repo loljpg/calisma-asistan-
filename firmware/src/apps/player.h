@@ -159,6 +159,7 @@ static bool plaRaw(uint8_t ev, int x, int y) {
 // Hangi ekranda olunursa olunsun: çözümleme, şarkının bilgisi, kesintide yavaşlama. false: ekran kapalı
 static bool muLiveTick(uint32_t ms) {
   if (muSounding() && !svMid) scStep(ms, (float*)svBuf);
+  if (!svMid) lrcSweepTick(ms);
   if (scrOff) return false;  // ekran kapalı: yalnızca ses
   stSongTick(ms);
   stCalmTick(ms);

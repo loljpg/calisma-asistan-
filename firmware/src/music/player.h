@@ -389,6 +389,7 @@ struct PlXing {
   uint32_t frames = 0, bytes = 0, durMs = 0;
   uint8_t toc[100];
   bool hasToc = false;
+  uint16_t kbps = 0;  // ilk çerçevenin bit hızı
 };
 static PlXing plX;  // seçili şarkının
 static uint32_t plBe32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
@@ -402,6 +403,8 @@ static bool plParseXing(File& f, uint32_t start, PlXing& x) {
     int ver = (b[i + 1] >> 3) & 3, layer = (b[i + 1] >> 1) & 3, bri = b[i + 2] >> 4, sri = (b[i + 2] >> 2) & 3;
     if (ver == 1 || layer != 1 || bri == 0 || bri == 15 || sri == 3) continue;  // Layer III çerçeve başı değil
     static const uint16_t RATES[3] = {44100, 48000, 32000};
+    static const uint8_t KB1[15] = {0, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40}, KB2[15] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20};
+    x.kbps = (ver == 3 ? KB1 : KB2)[bri] * 8;
     uint32_t rate = RATES[sri] >> (ver == 3 ? 0 : ver == 2 ? 1 : 2);
     uint32_t spf = ver == 3 ? 1152 : 576;
     bool mono = (b[i + 3] >> 6) == 3;

@@ -4,6 +4,7 @@
 //   dokun: denetimler · çift dokun: favori · sola/sağa: şarkı · yukarı/aşağı: sahne · sağ kenar: ses
 //   plağa basılı tut: iğnenin altında durur, çevirince sarar · başka sahnede basılı tut: sahne listesi
 #include "shelf.h"
+#include "lrcask.h"
 
 static void homeEnter(int dir);  // os/home.h
 
@@ -110,7 +111,10 @@ static void stTexts() {
   if (soz && plCur >= 0) {
     svText(plTitle, F_MD, 160, mid - 28, 300, C_TEXT, 1);
     svText(plArtist.length() ? plArtist : plFolder, F_SM, 160, mid - 2, 300, ST_T2, 1);
-    svText("Söz için: şarkıyla aynı adda .lrc dosyası", F_XS, 160, mid + 24, 300, C_TEXT2, 1);
+    static int seen = -2, state = 0;
+    static uint32_t at = 0;
+    if (seen != plCur || millis() - at > 5000) seen = plCur, at = millis(), state = lrcAskState(plPath(plCur));
+    svText(state == 2 ? "Zamanlı sözü bulunamadı (.lrc dosyası koyabilirsin)" : "Sözü, Araçlar'a geçince Wi-Fi'den iner", F_XS, 160, mid + 24, 300, C_TEXT2, 1);
     return;
   }
   struct tm t;
@@ -469,7 +473,9 @@ static void stTick(uint32_t ms) {
 
 // Çalan şarkı değişti mi; dalga, kapak ve sözler (hangi ekranda olunursa olunsun)
 static void stSongTick(uint32_t ms) {
+  static bool asked = false;
   if (plCur != stSong) {
+    asked = false;
     stSong = plCur;
     stSongAt = ms;
     stLrcTried = false;
@@ -488,6 +494,11 @@ static void stSongTick(uint32_t ms) {
       stTextDirty = true;
       if (stAuto && plPlaying) stSetScene(SCN_SOZ, false);
     }
+  }
+  if (!lrc && !asked && plPlaying && plDurMs && ms - stSongAt > 8000) {  // sözü yok: Araçlar'dan istenir
+    asked = true;
+    String p = plPath(plCur);
+    if (!lrcHave(p) && !lrcAskState(p)) lrcAskWrite(p, plArtist, plTitle, plDurMs), stTextDirty = true;
   }
   static uint32_t last = 0;
   uint32_t wait = si.stage == 0 ? 120 : 1200;  // önce çaların ön belleği dolsun

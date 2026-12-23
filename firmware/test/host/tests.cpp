@@ -6,6 +6,7 @@
 #include "core/calib.h"
 #include "sys/ota_roots.h"
 #include "market_sample.h"
+#include "core/lrcjson.h"
 
 #include <cmath>
 #include <cstdio>
@@ -4816,6 +4817,63 @@ static void testInterface() {
   }
 }
 
+// Şarkı sözü araması: LRCLIB yanıtının akışta okunması ve eşleştirme (core/lrcjson.h)
+struct LrcOut : LrcScan {
+  std::string s;
+  int begins = 0;
+  void begin() override { s.clear(), begins++; }
+  void put(char c) override { s += c; }
+};
+static void testLyricSearch() {
+  group("Şarkı sözü araması");
+  auto fold = [](const char* s) {
+    char b[64];
+    lrFold(s, b, sizeof b);
+    return std::string(b);
+  };
+  CHECK(fold("İkimizin Yerine") == "ikimizin yerine" && fold("ŞIMARIK") == "simarik" && fold("Çok Güzel  (Akustik)") == "cok guzel");
+  CHECK(fold("Beyoncé feat. Jay-Z") == "beyonce" && fold("Don't Stop - 2011") == "dont stop 2011" && fold("[Remix]") == "");
+  CHECK(fold(std::string(200, 'a').c_str()).size() == 63 && fold("\xC4") == "" + fold("\xC4"));
+  CHECK(lrScore("a b c", "tarkan", 200, "a b c", "tarkan", 201) == 100 && lrScore("a b c", "tarkan", 200, "a b c", "tarkan", 230) == 0);
+  CHECK(lrScore("a b c", "tarkan", 200, "a b c", "baskasi", 200) == 0 && lrScore("a b c", "", 0, "a b c", "x", 5) == 65);
+  const char* J =
+      "[{\"id\":1,\"name\":\"X\",\"trackName\":\"Gülpembe (Live)\",\"artistName\":\"Barış Manço\",\"albumName\":\"a, \\\"b\\\"\",\"duration\":310.0,"
+      "\"instrumental\":false,\"plainLyrics\":\"\\\"syncedLyrics\\\": \\\"tuzak\\\"\",\"syncedLyrics\":\"[00:01.00] yanlış sürüm\"},"
+      "{\"id\":2,\"name\":\"X\",\"trackName\":\"Gülpembe\",\"artistName\":\"Baris Manco\",\"albumName\":null,\"duration\":264,\"instrumental\":false,"
+      "\"plainLyrics\":\"a\\nb\",\"syncedLyrics\":null},"
+      "{\"id\":3,\"name\":\"X\",\"trackName\":\"G\\u00fclpembe\",\"artistName\":\"Barış Manço\",\"albumName\":\"b\",\"duration\":269.1,\"instrumental\":false,"
+      "\"plainLyrics\":\"a\",\"syncedLyrics\":\"[00:10.00] iyi\\n[00:12.00] \\u015fark\\u0131\"},"
+      "{\"id\":4,\"name\":\"X\",\"trackName\":\"Gülpembe\",\"artistName\":\"Barış Manço\",\"albumName\":\"b\",\"duration\":264.9,\"instrumental\":false,"
+      "\"plainLyrics\":\"a\",\"syncedLyrics\":\"[00:10.50] Sen gülünce \\\"güller\\\" açar\\n[00:15.00] \\ud83c\\udf39 Gülpembe\\n\"},"
+      "{\"id\":5,\"trackName\":\"Gülpembe\",\"artistName\":\"Barış Manço\",\"duration\":264.9,\"syncedLyrics\":\"sonra gelen\"}]";
+  for (int step : {1, 7, 4096}) {  // parça sınırları nereye düşerse düşsün
+    LrcOut o;
+    o.want("Gülpembe", "Barış Manço", 265.f);
+    for (size_t i = 0; i < strlen(J); i += step) o.feed((const uint8_t*)J + i, std::min<size_t>(step, strlen(J) - i));
+    CHECK(o.done && o.best == 100 && o.seen == 4 && o.begins == 2);
+    CHECK(o.s == "[00:10.50] Sen gülünce \"güller\" açar\n[00:15.00] \xF0\x9F\x8C\xB9 Gülpembe\n");
+  }
+  {
+    LrcOut o;
+    o.want("Firuze", "Sezen Aksu", 240.f);
+    o.feed((const uint8_t*)J, strlen(J));
+    CHECK(!o.done && o.best == 0 && o.begins == 0 && o.seen == 5);
+    LrcOut e;
+    e.want("x", "y", 0);
+    e.feed((const uint8_t*)"[]", 2);
+    CHECK(e.seen == 0 && !e.best);
+  }
+  // Bozuk veri: rasgele baytlar taşırmaz
+  for (int k = 0; k < 300; k++) {
+    LrcOut o;
+    o.want("g", "b", 1);
+    std::string s = J;
+    for (int m = 0; m < 30; m++) s[esp_random() % s.size()] = (char)esp_random();
+    o.feed((const uint8_t*)s.data(), s.size());
+  }
+  CHECK(lrUrl("Barış & Manço") == "Bar%C4%B1%C5%9F+%26+Man%C3%A7o");
+}
+
 int main() {
   setupState();
   testCalib();
@@ -4853,6 +4911,7 @@ int main() {
   testFetch();
   testPrep();
   testSatoshi();
+  testLyricSearch();
   testElab();  // en sonda: esp_random dizisini kaydırır
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);  // her kullanım begin()/end() içinde

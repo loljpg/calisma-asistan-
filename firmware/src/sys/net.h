@@ -882,6 +882,8 @@ static void wifiAutoPick() {
   else WiFi.begin(ssid.c_str());
 }
 
+#include "lyrics.h"  // şarkı sözleri (müzik oturumunun istekleri)
+
 static void netTask(void*) {
   uint32_t lastView = 0, lastStatus = 0, nextWeather = 0, lastReconnect = 0, lastTimerPoll = 0;
   uint32_t downSince = 0, lastAuto = 0;
@@ -997,6 +999,7 @@ static void netTask(void*) {
       nextWeather = now + (ok ? WEATHER_EVERY_MS : 30000UL);
     }
     mkNetPump();
+    lyPump();
     if (netHold) {
       // Kullanıcının başlattığı ağ aracı ya da web sunucusu belleğe ihtiyaç duyuyor: bulut bekler
       if (live.c) liveClose();

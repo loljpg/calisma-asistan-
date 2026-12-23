@@ -56,6 +56,21 @@ jobs:
       # kart Wi-Fi'den bağlanırken Google kökleriyle doğrular, olmazsa güncellemenin kökleriyle dener
       - name: Piyasa geçidinin zinciri kartın kökleriyle doğrulanıyor mu
         run: python3 firmware/tools/check_ota_chains.py --ca firmware/certs/google-roots.pem daxen-piyasa-sn-1cd0.vercel.app
+      # Şarkı sözleri (sys/lyrics.h): dış sunucu, sonucu yayını durdurmaz; günlükte görünür
+      - name: LRCLIB zinciri ve yanıtı
+        continue-on-error: true
+        run: |
+          for ca in google-roots ota-roots; do python3 firmware/tools/check_ota_chains.py --ca firmware/certs/$ca.pem lrclib.net || true; done
+          H=firmware/test/host
+          g++ -std=gnu++17 -fno-exceptions -DHOST=1 -w -I$H -I$H/shim -Ifirmware/src -c $H/runtime.cpp -o rt.o
+          g++ -std=gnu++17 -fno-exceptions -DHOST=1 -w -I$H/shim -c $H/shim/WString.cpp -o ws.o
+          gcc -w -I$H/shim -c $H/shim/stdlib_noniso.c -o ni.o
+          g++ -std=gnu++17 -fno-exceptions -DHOST=1 -w -I$H -I$H/shim -Ifirmware/src $H/lrc_live.cpp rt.o ws.o ni.o -o lrc_live
+          curl -sS -A daxen-vane -G https://lrclib.net/api/search --data-urlencode "track_name=Gülpembe" --data-urlencode "artist_name=Barış Manço" -o a.json -w "%{http_code} %{size_download} bayt\n"
+          head -c 400 a.json; echo
+          ./lrc_live "Gülpembe" "Barış Manço" 0 < a.json
+          curl -sS -A daxen-vane -G https://lrclib.net/api/search --data-urlencode "q=Tarkan Kuzu Kuzu" -o b.json -w "%{http_code} %{size_download} bayt\n"
+          ./lrc_live "Kuzu Kuzu" "Tarkan" 0 < b.json
 
   build:
     needs: [test, sertifika]
