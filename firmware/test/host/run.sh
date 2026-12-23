@@ -76,7 +76,8 @@ akis_kopru() {
   command -v javac >/dev/null || { echo "javac yok: telefon tarafının denemesi atlandı"; return 0; }
   local d="$SD/kopru" i=0 p="$HERE/../../../muzik-kopru/app/src/main/java/tr/daxen/muzik"
   mkdir -p "$d"
-  javac -d "$d/cls" "$p/Encoder.java" "$p/Wire.java" "$p/Sender.java" "$HERE/AkisKopru.java"
+  javac -encoding UTF-8 -Xlint:-deprecation -d "$d/cls" "$p"/{Encoder,Wire,Sender,Core,Pace,Mp3Frames,Icy,Names}.java "$HERE/AkisKopru.java"
+  java -cp "$d/cls" tr.daxen.muzik.AkisKopru parca
   java -cp "$d/cls" tr.daxen.muzik.AkisKopru uret "$d/s.raw" 12
   java -cp "$d/cls" tr.daxen.muzik.AkisKopru kodla "$d/s.raw" "$d/s.ak" 32
   "$BUILD/akis" kodek "$d/s.raw" "$d/s.ak"
@@ -91,6 +92,12 @@ akis_kopru() {
       wait $k
     ) & jobs+=($!)
   done
+  (  # telefonun bütün konuşma katmanı kartın ekranı ve bağlantısıyla (%8 kayıp)
+    "$BUILD/akisui" kopru 47910 & k=$!
+    sleep 0.4
+    java -cp "$d/cls" tr.daxen.muzik.AkisKopru hat 47910
+    wait $k
+  ) & jobs+=($!)
   for j in "${jobs[@]}"; do wait "$j"; done
 }
 

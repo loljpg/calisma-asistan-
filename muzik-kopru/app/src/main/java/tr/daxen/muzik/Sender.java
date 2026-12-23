@@ -26,7 +26,7 @@ final class Sender {
     private final Encoder enc = new Encoder();
     private final java.util.ArrayDeque<Pkt> queue = new java.util.ArrayDeque<>();
     private final Pkt[] window = new Pkt[Wire.MAX_SLOTS];
-    private int key, epoch = 1, gen;
+    private int key, epoch = new java.util.Random().nextInt(0x10000), gen;
     private long nextSeq, base;           // sıradaki numara; kartın beklediği
     private int slots = 8;
     private boolean cardOnEpoch;
@@ -37,7 +37,7 @@ final class Sender {
     private final int[] words = new int[Wire.PAYW];
     // ayar
     private int step = 2, lastUnder = -1, lastSkip = -1;
-    private long calmAt, rttMs = 60, statusAt, lastNew;
+    private long calmAt, rttMs = 60, statusAt, lastNew, moveAt;
     int queuedFrames;
     // sayaçlar (tanı)
     long sent, resent;
@@ -85,6 +85,19 @@ final class Sender {
         return queuedFrames * 256 * 10 / 441;
     }
 
+    /** Kartta ve telefonda bekleyen bütün ses, ms */
+    synchronized int bufferedMs() {
+        int f = queuedFrames + curFrames;
+        for (long q = base; q < nextSeq; q++) if (at(q) != null) f += at(q).frames;
+        return f * 256 * 10 / 441;
+    }
+
+    /** Kartın halkası dolunca tuttuğu ses, ms (şimdiki kalitede) */
+    synchronized int capacityMs() {
+        int perPacket = Math.min(14, Wire.PAYW * 4 / (STEPS[step] * 4 + 1));
+        return slots * perPacket * 256 * 10 / 441;
+    }
+
     synchronized boolean full() {
         return queue.size() >= QUEUE;
     }
@@ -129,8 +142,25 @@ final class Sender {
         slots = Math.max(1, Math.min(Wire.MAX_SLOTS, s.slots));
         statusAt = now;
         cardLevel = s.level;
-        if (!s.open || s.epoch != epoch) return;
+        int ahead = (short) (s.epoch - epoch);
+        if (s.open && ahead > 0) {  // uygulama yeniden başlamış, kart eski akışın numarasında: onun ötesinden sürülür
+            epoch = s.epoch;
+            restart(gen);
+            return;
+        }
+        if (!s.open || ahead != 0) {
+            if (cardOnEpoch) restart(gen);  // kart yeniden başlamış
+            return;
+        }
         cardOnEpoch = true;
+        // Yolluyoruz ama kartta ses yok. Kartın yeri bizimkinden gerideyse yeniden başlayıp yoldaki eski paketle
+        // açılmıştır: pencereler hiç buluşmaz
+        if (s.base > base || s.level > 0 || nextSeq == base) moveAt = now;
+        else if (now - moveAt > (s.base < base ? 400 : 2500)) {
+            moveAt = now;
+            restart(gen);
+            return;
+        }
         if (s.base > base) base = Math.min(s.base, nextSeq);
         for (int i = 0; i < slots; i++) {
             Pkt p = i < 32 && (s.bitmap >>> i & 1) != 0 ? at(s.base + i) : null;

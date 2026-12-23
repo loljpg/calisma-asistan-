@@ -357,20 +357,31 @@ static void ftPrefetch() {
   }
   if (ftOtaReady || !sdOk || satRunning() || ESP.getFreeHeap() < 60000) return;
   if (need < 0) {
-    bool used;
+    bool used[2];  // müzik, telefondan müzik
     {
       Lock l;
       prefs.begin("muzik", true);
-      used = prefs.isKey("yol") || prefs.isKey("kul");
+      used[0] = prefs.isKey("yol") || prefs.isKey("kul");
+      prefs.end();
+      prefs.begin("akis", true);
+      used[1] = prefs.isKey("key");
       prefs.end();
     }
-    need = used && !ssSlotReady(SS_MUSIC) && !ssSlotReady(SS_FUTBOL) && ssSdBuild(SS_MUSIC) != FW_BUILD;
+    need = 0;
+    uint8_t first = ssLast() == SS_AKIS ? 1 : 0;
+    bool keep = ssSlotReady(SS_FUTBOL);  // yuvadakinin SD'de kopyası yoksa üstüne yazılmaz
+    for (int i = 0; i < 2; i++) keep = keep || (ssSlotReady(i ? SS_AKIS : SS_MUSIC) && ssSdBuild(i ? SS_AKIS : SS_MUSIC) != FW_BUILD);
+    for (int i = 0; i < 2 && !need && !keep; i++) {
+      uint8_t k = first ^ i;
+      if (used[k] && ssSdBuild(k ? SS_AKIS : SS_MUSIC) != FW_BUILD) need = k ? SS_AKIS : SS_MUSIC;
+    }
   }
   if (!need) return;
   tries++;
+  uint8_t kind = need;
   need = -1;
   nextAt = millis() + 900000;
-  ftStart(SS_MUSIC, true);
+  ftStart(kind, true);
 }
 
 // Ağ görevinin döngüsünden, Wi-Fi bağlıyken. true: iş sürüyor, bulut ve ötekiler bu turda bekler
@@ -506,7 +517,7 @@ static bool ftUpBegin(uint32_t total) {
   }
   esp_ota_mark_app_valid_cancel_rollback();
   ftForget();
-  uint8_t kind = ftJ.kind == SS_FUTBOL ? SS_FUTBOL : SS_MUSIC;
+  uint8_t kind = ftJ.kind == SS_TOOLS ? (uint8_t)SS_MUSIC : ftJ.kind;
   ftJ = FtJob();
   ftJ.kind = kind;
   ftJ.size = total;
@@ -552,9 +563,9 @@ static bool ftUpEnd(bool ok, String& msg) {
     ftShow(ftJ);
     String v;
     int b = -1;
-    static const char* const PAT[3] = {"CSFW:", "DXMU:", "DXFB:"};
+    static const char* const PAT[4] = {"CSFW:", "DXMU:", "DXFB:", "DXAK:"};  // Session sırasıyla
     int k = -1;
-    for (int i = 0; i < 3 && k < 0; i++)
+    for (int i = 0; i < 4 && k < 0; i++)
       if (ssScanSlot(p, ftJ.size, PAT[i], v, b, nullptr, nullptr)) k = i;
     if (k < 0) ftUpErr = "Bu bir DAXEN VANE yazılımı değil";
     else if (v != FW_VARIANT) ftUpErr = "Bu dosya başka bir kart modeli için (" + v + "); gereken: " FW_VARIANT;

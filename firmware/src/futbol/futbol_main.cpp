@@ -22,6 +22,8 @@ static Config cfg;  // yalnız dokunmatik ayarının eski kaydı için (core/tou
 // Sürüm işareti: Araçlar indirdiği/SD'deki dosyanın bu karta ve sürüme ait olduğunu bununla anlar
 static const char FB_MARKER[] = "DXFB:" FW_VARIANT ":" STR(FW_BUILD) ";";
 
+extern "C" bool verifyRollbackLater() { return true; }  // hiç "sağlam" işaretlenmez (yukarıda)
+
 #define FB_SWAP 1  // renkler ekranın bayt sırasında üretilir (DMA olduğu gibi yollar)
 #include "../apps/games/futbol/fb_app.h"
 

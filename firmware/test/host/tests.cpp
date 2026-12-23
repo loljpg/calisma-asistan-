@@ -2382,19 +2382,28 @@ static void testSession() {
   openApp(AID_SESSION);
   shot("28-muzik-oturumu");
   CHECK(curApp == &APP_SESSION && !strcmp(APP_SESSION.label, "Müzik"));
-  tap(160, HDR_H + 140);
+  tap(160, SSA_ASK_Y + 14);
   CHECK(!ssAsk());
-  tap(160, HDR_H + 140);
+  tap(160, SSA_ASK_Y + 14);
   CHECK(ssAsk());
   int r0 = g_restarts;
   g_ssSwitch = -1;
-  tap(160, 214);
+  tap(160, SSA_Y + 20);
   CHECK(ov.kind == OV_DIALOG);
   auto cb = ov.cb;
   ov = Overlay();
   cb(0);  // vazgeç
   CHECK(g_ssSwitch == -1 && g_restarts == r0);
-  tap(160, 214);
+  tap(160, SSA_Y + SSA_STEP + 20);  // ikinci satır: telefondan müzik
+  shot("28b-telefondan-muzik");
+  cb = ov.cb;
+  ov = Overlay();
+  cb(1);
+  CHECK(g_ssSwitch == SS_AKIS && ssTakeOnce() == SS_AKIS);
+  ssSetOnce(SS_AKIS);
+  CHECK(ssBootPick() == SS_AKIS && ssLast() == SS_AKIS);  // o da "son oturum" olur
+  r0 = g_restarts;
+  tap(160, SSA_Y + 20);
   cb = ov.cb;
   ov = Overlay();
   cb(1);

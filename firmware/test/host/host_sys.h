@@ -494,7 +494,6 @@ static void ssSwitchTo(uint8_t s) {
   sysRestart();
 }
 static String g_ssInfo = "Müzik yazılımı hazır";
-static String ssOtherInfo() { return g_ssInfo; }
 static String ssKindInfo(uint8_t) { return g_ssInfo; }
 #ifndef DX_MUSIC
 // Yazılım indirme (gerçeği: sys/fetch.h): ekran g_ft'deki duruma bakar

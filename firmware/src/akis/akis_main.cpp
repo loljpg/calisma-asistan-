@@ -93,7 +93,11 @@ static String akDiagLine(int i) {
                      (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024)); break;
     case 1: snprintf(b, sizeof b, "Wi-Fi %s, %d dBm, kanal %d, %u kopma", akW.st == 2 ? akW.ssid : "yok", akW.rssi, akW.ch, (unsigned)akW.drops); break;
     case 2: snprintf(b, sizeof b, "Kulaklık %s, %u gecikme (en çok %u ms), %u tıkanma", akConn() ? "bağlı" : "yok", (unsigned)akHic, (unsigned)akHicMax, (unsigned)akStalls); break;
-    case 3: snprintf(b, sizeof b, "Ses payı %d/%d paket (%d komut belleğinde), %u ms", akRing.level(), akRing.n, akIramSlots, (unsigned)(akRing.level() * AK_SLOT_MS)); break;
+    case 3: {
+      int pk = 0, f = akRing.level(&pk);
+      snprintf(b, sizeof b, "Ses payı %d/%d paket (%d komut belleğinde), %d ms", pk, akRing.n, akIramSlots, f * 5805 / 1000);
+      break;
+    }
     case 4: snprintf(b, sizeof b, "Gelen %u, atlanan %u, boşalan %u, bozuk %u", (unsigned)akL.rxAudio, (unsigned)akRing.skipped, (unsigned)akRing.under, (unsigned)akDec.bad); break;
     case 5: snprintf(b, sizeof b, "Çözme en çok %u us, gönderilemeyen %u", (unsigned)akDecUs, (unsigned)akTxFail); break;
     default:

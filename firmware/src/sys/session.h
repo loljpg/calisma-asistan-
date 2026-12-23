@@ -11,17 +11,18 @@
 // Araçlar kendini güncelleyince yuva yeni Araçlar'la dolar; Müzik kullanılıyorsa yeni sürümü kart boştayken
 // kendiliğinden iner (ftPrefetch). Müzik yazılımı kendini hiç "sağlam" işaretlemez: çökerse kart Araçlar'a döner.
 #define SS_MU_DIR "/daxen/sys"
-// Boştaki yuvaya yazılan oturum: Müzik ya da Futbol (src/futbol/futbol_main.cpp). Yuva bir seferde
+// Boştaki yuvaya yazılan oturum: Müzik, Telefondan müzik (src/akis) ya da Futbol (src/futbol). Yuva bir seferde
 // birini tutar; NVS "oturum"/"knd" hangisinin yazıldığını söyler.
 static uint8_t ssKind = SS_MUSIC;
-static const char* ssSlug(uint8_t k) { return k == SS_FUTBOL ? "futbol" : "muzik"; }
+static const char* ssSlug(uint8_t k) { return k == SS_FUTBOL ? "futbol" : k == SS_AKIS ? "akis" : "muzik"; }
+static int ssIx(uint8_t k) { return k == SS_FUTBOL ? 1 : k == SS_AKIS ? 2 : 0; }  // saklanan bilgilerin yeri
 static String ssFileName(uint8_t k) {
   return (k == SS_TOOLS ? String("firmware-") : String("oturum-") + ssSlug(k) + "-") + FW_VARIANT ".bin";
 }
 static String ssFile(uint8_t k) { return SS_MU_DIR "/" + ssFileName(k); }
 static String ssTmp() { return String(SS_MU_DIR "/oturum-") + ssSlug(ssKind) + ".tmp"; }
-static const char* ssMarkPat(uint8_t k) { return k == SS_FUTBOL ? "DXFB:" : "DXMU:"; }
-static String ssKN() { return SS_NAME[ssKind]; }  // "Müzik" / "Futbol"
+static const char* ssMarkPat(uint8_t k) { return k == SS_FUTBOL ? "DXFB:" : k == SS_AKIS ? "DXAK:" : "DXMU:"; }
+static String ssKN() { return SS_NAME[ssKind]; }
 
 static String ssErr;  // son denemenin sorunu (açılışta ve Müzik ekranında gösterilir)
 static bool ssWantMusic = false;  // açılışta Müzik seçildi (henüz açılmadı)
@@ -29,8 +30,8 @@ static bool ssWantDl = false;     // açılışta: müzik istendi, yazılımı i
 static int ssPrepKind = -1;       // açılış bitince hazırlık ekranı bu oturum için açılır (apps/prep.h)
 static volatile bool ssInfoStale = false;  // yuva değişti: ekrandaki durum yeniden hesaplansın
 static bool ssClockKnown() { return time(nullptr) > 1700000000; }
-static int ssSdCacheB[2] = {-2, -2};  // SD'deki kopyaların sürümü (-2: bakılmadı, -1: yok ya da başka model)
-static uint32_t ssSdCacheSize[2] = {0, 0};
+static int ssSdCacheB[3] = {-2, -2, -2};  // SD'deki kopyaların sürümü (-2: bakılmadı, -1: yok ya da başka model)
+static uint32_t ssSdCacheSize[3] = {0, 0, 0};
 
 static void ssMarkSlot(const esp_partition_t* p) {
   uint8_t sha[32];
@@ -67,7 +68,7 @@ static bool ssSlotReady(uint8_t kind) {
 
 // SD'deki kopyanın sürümü (-1: yok ya da bu karta değil). Dosya boyu değişmedikçe yeniden taranmaz.
 static int ssSdBuild(uint8_t k) {
-  int i = k == SS_FUTBOL ? 1 : 0;
+  int i = ssIx(k);
   String fn = ssFile(k);
   if (!sdOk || !SD.exists(fn)) return -1;
   File f = SD.open(fn, FILE_READ);
@@ -88,13 +89,13 @@ static int ssSdBuild(uint8_t k) {
 
 // Oturum ekranındaki durum (yuvanın özeti ~0,3 sn sürer: 10 sn saklanır)
 static String ssKindInfo(uint8_t k) {
-  static String cache[2];
-  static uint32_t at[2] = {0, 0};
-  int i = k == SS_FUTBOL ? 1 : 0;
+  static String cache[3];
+  static uint32_t at[3] = {0, 0, 0};
+  int i = ssIx(k);
   if (ssErr.length() && k == ssKind) return ssErr;
   if (ssInfoStale) {
     ssInfoStale = false;
-    cache[0] = cache[1] = "";
+    cache[0] = cache[1] = cache[2] = "";
   }
   if (cache[i].length() && millis() - at[i] < 10000) return cache[i];
   at[i] = millis();
@@ -103,7 +104,6 @@ static String ssKindInfo(uint8_t k) {
                                         : String("Henüz kartta yok; önce indirilecek (~1,5 MB)");
   return cache[i];
 }
-static String ssOtherInfo() { return ssKindInfo(SS_MUSIC); }
 // Oturum yazılımı kartta (yuvada ya da SD'de) hazır mı; değilse önce indirilir
 static bool ssHaveLocal(uint8_t k) { return FW_BUILD == 0 || ssSlotReady(k) || ssSdBuild(k) == FW_BUILD; }
 
@@ -258,7 +258,7 @@ static bool ssCheckAndCache(const esp_partition_t* p, uint32_t size, void (*prog
     String fn = ssFile(ssKind);
     if (SD.exists(fn)) SD.remove(fn);
     SD.rename(ssTmp(), fn);
-    ssSdCacheB[ssKind == SS_FUTBOL ? 1 : 0] = -2;
+    ssSdCacheB[ssIx(ssKind)] = -2;
   } else if (sdOk && SD.exists(ssTmp())) {
     SD.remove(ssTmp());
     if (ok) sysLog("oturum", "SD karta kopyalanamadı (yer yok?); yazılım yuvada hazır");
@@ -298,7 +298,7 @@ static void ssWaitClockThenLaunch() {
 // Çalışırken oturuma geçiş. Yazılım yuvada hazırsa doğrudan oradan açılır; SD'deyse istek yazılır, kart yeniden
 // başlar ve açılışta yuvaya yazılır (ssLaunchLocal); kartta yoksa hazırlık ekranı indirir, sonra geçer.
 static void ssSwitchTo(uint8_t s) {
-  if (s != SS_MUSIC && s != SS_FUTBOL) return;
+  if (s == SS_TOOLS || s > SS_AKIS) return;
   ssErr = "";
   bool slot = !ftActive() && ssSlotReady(s);
   if (!slot && !ssHaveLocal(s)) {
@@ -306,7 +306,7 @@ static void ssSwitchTo(uint8_t s) {
     return;
   }
   ssKind = s;
-  if (slot && (s == SS_FUTBOL || ssClockKnown())) {
+  if (slot && (s != SS_MUSIC || ssClockKnown())) {  // öteki ikisi saatini internetten alır ya da saatsiz çalışır
     uiSplashDrawn = false;
     uiSplash(ssKN() + " oturumu açılıyor…");
     ssBootSlot(esp_ota_get_next_update_partition(nullptr));  // dönerse açılamadı
@@ -325,10 +325,11 @@ static void ssSwitchTo(uint8_t s) {
 // Wi-Fi'den saat alınır (main.cpp, ssAfterWifi): müzik oturumunda internet yok, saat oradan sürer.
 static void ssBoot(bool haveWifi) {
   esp_reset_reason_t r = esp_reset_reason();
-  bool crashed = ssLast() == SS_MUSIC && (r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT ||
+  uint8_t was = ssLast();
+  bool crashed = was != SS_TOOLS && (r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT ||
                                           r == ESP_RST_BROWNOUT);
   if (crashed) {
-    ssBootNote = r == ESP_RST_BROWNOUT ? "Müzik oturumunda voltaj düştü" : "Müzik oturumu beklenmedik şekilde kapandı";
+    ssBootNote = String(SS_NAME[was]) + (r == ESP_RST_BROWNOUT ? " oturumunda voltaj düştü" : " oturumu beklenmedik şekilde kapandı");
     sysLog("oturum", ssBootNote);
   }
   uint8_t pick = ssBootPick(crashed ? SS_TOOLS : -1, crashed);
@@ -336,9 +337,9 @@ static void ssBoot(bool haveWifi) {
   // Müzik'ten dönüldü: bu yazılım geçişten önce sağlamdı (ssBootSlot işaretledi); geçiş açılış kaydını
   // yeniden yazdığı için hemen yeniden işaretlenir (45 sn beklemeden)
   if (ssOnceUsed == SS_TOOLS) esp_ota_mark_app_valid_cancel_rollback();
-  if (pick != SS_MUSIC && pick != SS_FUTBOL) return;
+  if (pick == SS_TOOLS) return;
   ssKind = pick;
   ssWantMusic = true;
-  // Futbolun saate ihtiyacı yok: beklemeden açılır
-  if (pick == SS_FUTBOL || ssClockKnown() || !haveWifi) ssAfterWifi();
+  // Futbolun saate ihtiyacı yok, telefondan müzik kendisi alır: beklemeden açılır
+  if (pick != SS_MUSIC || ssClockKnown() || !haveWifi) ssAfterWifi();
 }

@@ -479,7 +479,137 @@ static void testFuzz() {
   }
   CHECK(true);
 }
-int main() {
+// Telefonun gerçek konuşma katmanı (muzik-kopru Core, AkisKopru.java hat) ile: gerçek UDP, gerçek saat, %8 kayıp
+#include <arpa/inet.h>
+#include <chrono>
+#include <sys/socket.h>
+#include <unistd.h>
+static int g_sock = -1;
+static sockaddr_in g_from, g_peer;
+static uint32_t g_rnd = 99;
+static bool drop() {
+  g_rnd = g_rnd * 1664525 + 1013904223;
+  return (g_rnd >> 16) % 100 < 8;
+}
+static void flushOut() {
+  for (auto& p : out) {
+    if (p.to == TO_ALL || drop()) continue;
+    sockaddr_in a = p.to == TO_SENDER ? g_from : g_peer;
+    if (a.sin_port) sendto(g_sock, p.b.data(), p.b.size(), 0, (sockaddr*)&a, sizeof a);
+  }
+  out.clear();
+}
+static int kopru(int port) {
+  g_sock = socket(AF_INET, SOCK_DGRAM, 0);
+  sockaddr_in a = {};
+  a.sin_family = AF_INET, a.sin_port = htons(port), a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (bind(g_sock, (sockaddr*)&a, sizeof a)) return 2;
+  timeval tv{0, 2000};
+  setsockopt(g_sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+  auto t0 = std::chrono::steady_clock::now();
+  uint32_t base = g_ms, at = 0;
+  int step = 0, shown = 0, lyrMax = 0;
+  double pulled = 0, rms = 0;
+  long rn = 0;
+  group("Telefonun gerçek koduyla");
+  akBtStart();
+  akAudio = true;
+  while (g_ms - base < 40000 && step < 11) {
+    g_ms = base + (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    alignas(4) uint8_t b[1600];
+    socklen_t sl = sizeof g_from;
+    int n = recvfrom(g_sock, b, sizeof b, 0, (sockaddr*)&g_from, &sl);
+    if (n > 0 && !drop() && akRx(b, n, g_ms)) g_peer = g_from;
+    akNetTick(g_ms);
+    flushOut();
+    akUiTick(g_ms);
+    uint32_t ms = g_ms - base;
+    if (akTake)
+      for (; pulled < (ms - at) * 44.1; pulled += 128) {
+        static Frame f[128];
+        a2dp.dataCb(f, 128);
+        for (auto& x : f) rms += (double)x.channel1 * x.channel1, rn++;
+      }
+    switch (step) {
+      case 0:
+        if (akL.ask == AA_WAIT) akDlg.on = false, akAskAnswer(true, g_ms), step++;
+        break;
+      case 1:
+        if (akPhone()) a2dp.conn = true, akRingGrow(14, 0), akTake = true, at = ms, akVol = 100, step++;
+        break;
+      case 2:
+        if (ms - at < 3000) break;
+        CHECK(!strcmp(akM.title, "Şarkı 1") && !strcmp(akM.artist, "Sanatçı") && akM.durMs == 200000 && akM.flags == 11);
+        CHECK(akHasLyr() && akL.lyr.total == 60);
+        CHECK(akL.covVer && akL.covVer == akL.st.cover);
+        {
+          uint16_t l = svCover(akCover, 10, 30), r = svCover(akCover, 50, 30);
+          CHECK((l >> 11) > 20 && (l & 31) < 9 && (r & 31) > 20 && (r >> 11) < 9);
+        }
+        CHECK(rn && sqrt(rms / rn) > 3000 && akSounding() && akRing.skipped == 0);
+        CHECK(abs((int)akPos() - (int)(ms - at)) < 1500);
+        liKind = 0, liQuery[0] = "günaydın şarkısı";
+        akGo(AS_LIST);
+        liAsk();
+        shown = ms, step++;
+        break;
+      case 3: {
+        uint8_t q, s, k;
+        if (ms - shown < 1200) break;
+        CHECK(akListHead(q, s, k) && q == liReq && s == 1 && k == 5 && ls.n == 5);
+        AkRow r;
+        CHECK(akListRow(4, r) && !strcmp(r.title, "Sonuç 4") && !strcmp(r.sub, "Sanatçı 4"));
+        akCmd2(AO_PICK, liReq, 2);
+        shown = ms, step++;
+        break;
+      }
+      case 4:
+        if (ms - shown < 2500) break;
+        CHECK(!strcmp(akM.title, "Şarkı 2") && akRing.gen == 2 && akSounding() && akHasLyr());
+        shown = ms, step++;
+        break;
+      case 5:  // söz penceresi ilerledikçe yenisi gelir: söylenen satır hep pencerede
+        if (akHasLyr() && akL.lyr.find(akPos()) >= 0) lyrMax = std::max(lyrMax, akL.lyr.find(akPos()) + akL.lyr.first);
+        if (ms - shown < 3000) break;
+        CHECK(lyrMax >= 4 && akL.lyr.gen == 2);
+        akPlay(false);
+        shown = ms, step++;
+        break;
+      case 6:
+        if (ms - shown < 1500) break;
+        CHECK(!akSounding() && !akL.qn && akRing.under == 0);
+        akPlay(true);
+        shown = ms, step++;
+        break;
+      case 7:  // telefondaki uygulama yeniden başlamış gibi: kartın akış numarası onunkinden ileride
+        if (ms - shown < 2000) break;
+        CHECK(akSounding());
+        akRing.restart(akRing.epoch + 300, g_ms);
+        shown = ms, step++;
+        break;
+      case 8:
+        if (ms - shown < 2500) break;
+        CHECK(akSounding());
+        for (int i = 0; i < akRing.n; i++) akRing.s[i].seq1 = 0;  // kart yeniden başlamış gibi
+        akRing.base = akRing.top = 0, akRing.fi = 0, akRing.wi = 0, akRing.epoch = 0, akRing.open = false, akRing.filling = true;
+        akL.cmdId = 0;
+        shown = ms, step++;
+        break;
+      case 9:
+        if (ms - shown < 2500) break;
+        CHECK(akSounding() && akRing.epoch);
+        shown = ms, step++;
+        break;
+      case 10:
+        if (ms - shown > 200) step++;
+    }
+  }
+  CHECK(step == 11);
+  printf("akis kopru: %d denetim geçti, %d hata; %u ses paketi, %u boşalma, adım %d\n", g_pass, g_fail, akL.rxAudio, (unsigned)akRing.under, step);
+  close(g_sock);
+  return g_fail ? 1 : 0;
+}
+int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   g_ms = 5000;
   tft.init();
@@ -490,6 +620,7 @@ int main() {
   svSinInit();
   scDelayMs = 200;
   akGo(AS_PLAY);
+  if (argc > 2) return kopru(atoi(argv[2]));
   testPair();
   testLink();
   testPlay();

@@ -604,6 +604,7 @@ static bool rfPicked(int dir) {
 }
 static void stOptions() { plaGo(PS_OPT); }
 static void opTap(int x, int y) {
+  if (headerHit(x, y) == 0) return plaGo(PS_HELP);
   switch (opHit(x, y)) {
     case 0: return plaGo(PS_POMO);
     case 1: wkSel = -1; return plaGo(PS_WEEK);
@@ -624,7 +625,7 @@ static void opTap(int x, int y) {
       break;
     case 7: return stDelayMenu();
     case 8: return plaGo(PS_BT);
-    case 9: return plaGo(PS_HELP);
+    case 9: return ssAskSwitch(SS_AKIS);
     default: return;
   }
   plSave();

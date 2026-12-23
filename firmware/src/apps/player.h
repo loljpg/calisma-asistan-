@@ -122,8 +122,8 @@ static void plaTap(int x, int y) {
     return;
   }
   if (plaScr == PS_SCENES) return scnTap(x, y);
-  if (plaScr >= PS_OPT && y < HDR_H) return;
   if (plaScr == PS_OPT) return opTap(x, y);
+  if (plaScr >= PS_OPT && y < HDR_H) return;
   if (plaScr == PS_POMO) return pmoTap(x, y);
   if (plaScr == PS_PICK) return pkTap(x, y);
   if (plaScr == PS_WEEK) return wkTap(x, y);

@@ -16,6 +16,7 @@ static int opHit(int x, int y) {
 static void opDraw(bool full) {
   if (full) {
     header("Seçenekler");
+    headerAction(0, I_EYE);  // hareketler (dokunma ve kaydırma)
     fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
   }
   WkDay w = wkSum(wkToday(), 7);
@@ -29,7 +30,7 @@ static void opDraw(bool full) {
   opTile(6, "Plak gibi dur", plStopFx ? "açık" : "kapalı", plStopFx);
   opTile(7, "Gecikme", String(scDelayMs) + " ms");
   opTile(8, "Kulaklık", plTarget.length() ? plTarget : String("seçilmedi"), plBtConnected());
-  opTile(9, "Hareketler", "dokunma ve kaydırma");
+  opTile(9, "Telefondan müzik", "aklındaki şarkı, radyo");
 }
 
 // --- Pomodoro müziği ---

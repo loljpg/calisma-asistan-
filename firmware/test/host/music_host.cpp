@@ -702,7 +702,7 @@ static void testScreens() {
   CHECK(curApp == &APP_SESSION);
   shot("m18-araclar-oturumu");
   int r0 = g_restarts;
-  tap(160, 214);
+  tap(160, SSA_Y + SSA_STEP + 20);
   cb = ov.cb;
   ov = Overlay();
   cb(1);
@@ -715,6 +715,19 @@ static void testScreens() {
   ssSetOnce(SS_MUSIC);
   uint32_t t0 = g_ms;
   CHECK(ssBootPick(SS_MUSIC) == SS_MUSIC && g_ms - t0 < 100);  // Araçlar'dan gelindi: sorulmaz
+  // Seçeneklerden telefondan müziğe
+  openApp(AID_PLAYER);
+  plaGo(PS_OPT);
+  tap(hdrActX(0) + 14, 14);
+  CHECK(plaScr == PS_HELP);
+  plaGo(PS_OPT);
+  tap(240, OP_Y + 4 * (OP_H + OP_GAP) + 10);
+  CHECK(ov.kind == OV_DIALOG);
+  cb = ov.cb;
+  ov = Overlay();
+  cb(1);
+  CHECK(g_ssSwitch == SS_AKIS && ssTakeOnce() == SS_AKIS);
+  plaGo(PS_NOW);
   homeShow();
 }
 
