@@ -51,6 +51,7 @@ static void ssSwitchTo(uint8_t s) {
   if (s != SS_TOOLS) return;
   plWant = false;
   plSave();
+  wkSave();
   plGuardOk();  // düzgün çıkış (açılış koruması sayacı sıfırlanır)
   ssSetOnce(SS_TOOLS);
   sysLog("oturum", "Araçlar oturumuna geçiliyor");
@@ -112,7 +113,10 @@ static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, tanı
       uiToast("Mola zamanı: 5 dakika ara ver");
       sysBeep(2);
     }
-    if (pomoBreak && (int32_t)(millis() - pomoBreakUntil) > 0) pomoBreak = false;
+    if (pomoBreak && (int32_t)(millis() - pomoBreakUntil) > 0) {
+      pomoBreak = false;
+      if (swRunning && !pmOn) uiToast("Mola bitti: çalışmaya devam");  // pomodoro müziği açıksa o söyler
+    }
   }
   applyRemoteTimer();  // açılışta SD'den geri yüklenen kronometre
   if (dataDirty) {
@@ -191,6 +195,8 @@ void setup() {
   uiSplash("Şarkılar okunuyor…");
   plLoadPrefs();
   mixLoad();
+  pmLoad();
+  wkLoad();
   plScan(plLast);
   uiSplash("Kulaklık başlatılıyor…");
   plBtStart();

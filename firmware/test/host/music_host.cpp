@@ -452,12 +452,12 @@ static void testFeatures() {
 
   group("Müzik: favoriler");
   plFav.clear();
-  CHECK(plFavToggle(2) && plFavToggle(5) && plIsFav(2) && !plIsFav(3) && SD.exists(PL_FAV_FILE));
+  CHECK(plFavToggle(2) && plFavToggle(5) && plIsFav(2) && !plIsFav(3) && SD.exists(PL_SET_FILE[0]));
   CHECK(!plFavToggle(5) && plFav.size() == 1);
   plFavToggle(6);
   plScan(plLast);  // yeniden tarama: favoriler dosyadan
   CHECK(plFav.size() == 2 && plFav[0] == 2 && plFav[1] == 6);
-  plFavOnly = true;
+  plFrom = PF_FAV;
   plRepeat = 1;
   plCur = 2;
   CHECK(plNextIndex(1) == 6 && plNextIndex(-1) == 6);
@@ -469,7 +469,7 @@ static void testFeatures() {
   plCur = 2;
   for (int i = 0; i < 5; i++) CHECK(plNextIndex(1) == 6);
   plShuffle = false;
-  plFavOnly = false;
+  plFrom = PF_ALL;
   plPlay(2);
 
   group("Müzik: uyku zamanlayıcısı");
@@ -524,20 +524,19 @@ static void testFeatures() {
   plaDraw(true);
   CHECK(stPanel && svY0 == ST_PY && svH == ST_PH);
   tap(265, 14);  // seçenekler → uyku
-  CHECK(ov.kind == OV_MENU);
+  CHECK(plaScr == PS_OPT);
   shot("m22-muzik-secenekler");
+  tap(60, OP_Y + 1 * (OP_H + OP_GAP) + 15);
   {
-    auto cb = ov.cb;
-    ov = Overlay();
-    cb(0);
     CHECK(ov.kind == OV_MENU);
-    cb = ov.cb;
+    auto cb = ov.cb;
     ov = Overlay();
     cb(2);
     CHECK(plSleepLeftMin() == 30);
     plSleepSet(0);
     toastUntil = 0;
   }
+  CHECK(plaBack() && plaScr == PS_NOW);
   plaDraw(true);
   tap(12 + 148, ST_WY + 12);  // dalganın ortası: sar
   CHECK(plBaseMs > 90000 && plBaseMs < 110000);
@@ -546,11 +545,11 @@ static void testFeatures() {
   CHECK(plIsFav(2) && svHeart > 0);
   tap(60, 14);  // Raf
   CHECK(plaScr == PS_LIB && rfTab == 0);
-  tap(156, 14);  // Favori
+  tap(110, 14);  // Favori
   CHECK(rfTab == 1 && rfCount() == (int)plFav.size());
   tap(160, RF_TOP + 10);
-  CHECK(plCur == plFav[0] && plFavOnly && plaScr == PS_NOW);
-  plFavOnly = false;
+  CHECK(plCur == plFav[0] && plFrom == PF_FAV && plaScr == PS_NOW);
+  plFrom = PF_ALL;
   plWant = false;
   plTick();
   { File e = SD.open("/Muzik/Sezen Aksu - Gidiyorum.mp3", FILE_WRITE); e.close(); }
@@ -1020,9 +1019,262 @@ static void testSynthApps() {
   homeShow();
 }
 
+// Listeler, sıra, karışık; pomodoro müziği; haftalık özet
+static void menuPick(int c) {
+  CHECK(ov.kind == OV_MENU);
+  auto cb = ov.cb;
+  ov = Overlay();
+  if (cb) cb(c);
+}
+static void longHold(int x, int y) {
+  shellTouch(true, x, y);
+  for (int i = 0; i < 14; i++) step(50), shellTouch(true, x, y);
+  shellTouch(false, 0, 0);
+  g_ms += 50;
+  shellTouch(false, 0, 0);
+}
+static void testLists() {
+  group("Müzik: listeler, sıra, karışık");
+  for (int s = 0; s < PL_SETS; s++) plSets[s].clear(), SD.remove(PL_SET_FILE[s]);
+  plScan();
+  plFrom = PF_ALL;
+  plRepeat = 1;
+  plShuffle = false;
+  CHECK(plNextIndex(1) >= 0);
+  // Karışık diziliş: her n için bir permütasyon
+  bool perm = true;
+  for (int n = 2; n <= 700; n += n < 40 ? 1 : 61) {
+    std::vector<int> c(n, 0);
+    for (int k = 0; k < n; k++) c[plShufAt(k, n, 12345u + n)]++;
+    for (int v : c) perm &= v == 1;
+  }
+  CHECK(perm);
+  plShuffle = true;
+  plShN = 0;
+  std::set<int> seen;
+  plCur = -1;
+  for (int i = 0; i < 8; i++) seen.insert(plCur = plNextIndex(1));
+  CHECK(seen.size() == 8);  // sekiz şarkı, sekizi de bir kez
+  int last = plCur, back = plNextIndex(-1);
+  plCur = back;
+  CHECK(plNextIndex(1) == last);  // geri, sonra ileri: aynı sıra
+  plShuffle = false;
+  plQueue = {5, 1};
+  plCur = 3;
+  CHECK(plNextIndex(1) == 5 && plNextIndex(1) == 1 && plNextIndex(1) == 4 && plQueue.empty());
+
+  group("Müzik: raftan listeye ekleme");
+  a2dp.conn = true;
+  plTick();
+  openApp(AID_PLAYER);
+  plaGo(PS_LIB);
+  tap(60, 14);
+  CHECK(rfTab == RF_ALL);
+  rfY = 0;
+  rfPaint();
+  int was = plCur;
+  longHold(120, RF_TOP + RF_ROW * 2 + 12);
+  CHECK(ov.kind == OV_MENU && plCur == was);
+  shot("m60-raf-menu");
+  menuPick(1);
+  CHECK(plInSet(1, 2) && SD.exists(PL_SET_FILE[1]) && toastUntil);
+  toastUntil = 0;
+  plaDraw(true);
+  longHold(120, RF_TOP + RF_ROW * 4 + 12);
+  menuPick(2);
+  CHECK(plInSet(2, 4));
+  toastUntil = 0;
+  plaDraw(true);
+  longHold(120, RF_TOP + RF_ROW * 1 + 12);
+  menuPick(0);
+  CHECK(plQueue.size() == 1 && plQueue[0] == 1);
+  plQueue.clear();
+  toastUntil = 0;
+  tap(290, 14);  // Klasör
+  longHold(120, RF_TOP + RF_ROW + 12);
+  menuPick(2);  // Sezen Aksu → Mola
+  CHECK(plSets[2].size() >= 4 && plInSet(2, 3));
+  toastUntil = 0;
+  longHold(120, RF_TOP + RF_ROW + 12);
+  menuPick(0);
+  CHECK(plFrom == PF_DIR && plCur == 3 && plDirA == 3 && plaScr == PS_NOW);
+  plaGo(PS_LIB);
+  tap(176, 14);
+  CHECK(rfTab == 2 && rfCount() == 1);
+  shot("m61-raf-odak");
+  tap(230, 14);
+  CHECK(rfTab == 3 && rfCount() == (int)plSets[2].size());
+  plScan();
+  CHECK(plSets[1].size() == 1 && plSets[1][0] == 2 && plInSet(2, 3));  // dosyadan geri gelir
+
+  group("Müzik: pomodoro müziği");
+  plaGo(PS_NOW);
+  tap(265, 14);
+  tap(60, OP_Y + 12);
+  CHECK(plaScr == PS_POMO);
+  tap(290, 49);
+  CHECK(pmOn && cfg.pomodoro);
+  tap(200, 114);  // Molada
+  CHECK(plaScr == PS_PICK && pmoPick == 1);
+  shot("m62-kaynak");
+  int px, py;
+  pkCell(7 + 1, px, py);  // yağmur
+  tap(px + 20, py + 10);
+  CHECK(plaScr == PS_POMO && pmKind[1] == PM_NOISE + NZ_RAIN && pmKind[0] == PM_ODAK);
+  tap(200, 82);
+  pkCell(6, px, py);
+  tap(px + 20, py + 10);
+  CHECK(plaScr == PS_LIB && rfTab == RF_DIRS);
+  tap(120, RF_TOP + RF_ROW + 12);
+  CHECK(plaScr == PS_POMO && pmKind[0] == PM_DIR && pmDir[0] == "Sezen Aksu");
+  pmKind[0] = PM_ODAK;
+  pmKind[1] = PM_MOLA;
+  pmSave();
+  pmLoad();
+  CHECK(pmKind[1] == PM_MOLA && pmOn);
+  pmoDraw(true);
+  shot("m63-pomodoro");
+  for (int i = 0; i < 8; i++) writeFakeMp3(plPath(i).c_str(), 400);
+  timerReset();
+  plWant = false;
+  plTick();
+  pmSec = 6;
+  auto run = [&](int ms) {
+    for (int i = 0; i < ms; i += 20) g_ms += 20, plTick();
+  };
+  run(100);
+  timerToggleRun();  // çalışma başladı: ses yok, hemen odak listesi
+  run(100);
+  CHECK(plWant && plCur == 2 && plFrom == PF_ODAK && pmPhase == 1);
+  run(3200);
+  CHECK(plPhaseQ == 256);
+  plFilePos = 7777;
+  pomoBreak = true;  // mola: önce kısılır
+  run(3000);
+  CHECK(plCur == 2 && plPhaseQ > 90 && plPhaseQ < 170);
+  run(3100);
+  CHECK(plInSet(2, plCur) && plWant && plFrom == PF_MOLA);
+  int mola = plCur;
+  run(1500);
+  CHECK(plPhaseQ > 60 && plPhaseQ < 200);  // açılıyor
+  run(2000);
+  CHECK(plPhaseQ == 256 && pmPlace[0].track == 2 && pmPlace[0].off == 7777);
+  plFilePos = 5555;
+  pomoBreak = false;  // moladan dönüş: odak şarkısı kaldığı yerden
+  run(6200);
+  CHECK(plCur == 2 && plWant && pmPlace[1].track == mola);
+  run(3200);
+  timerToggleRun();  // duraklat, sürdür: bölüm değişmez
+  run(200);
+  timerToggleRun();
+  run(200);
+  CHECK(plCur == 2 && !pmNext);
+  plWant = false;  // elle durduruldu: molada kendiliğinden başlamaz
+  run(100);
+  pomoBreak = true;
+  run(7000);
+  CHECK(!plWant && syMode == SY_OFF);
+  pomoBreak = false;
+  run(200);
+  pmKind[1] = PM_QUIET;
+  plPlay(2);
+  run(100);
+  pomoBreak = true;  // molada sessizlik, dönüşte kendisi başlatır
+  run(6500);
+  CHECK(!plWant && pmHushed);
+  pomoBreak = false;
+  run(500);
+  CHECK(plWant && !pmHushed && plCur == 2);
+  pmKind[1] = PM_NOISE + NZ_CAFE;
+  run(3200);
+  pomoBreak = true;
+  run(6500);
+  CHECK(syMode == SY_NOISE && syNoise == NZ_CAFE && !plWant);
+  pomoBreak = false;
+  run(6500);
+  CHECK(syMode == SY_OFF && plWant && plCur == 2);
+  plSets[1].clear();
+  pmPhase = 2;
+  toastUntil = 0;
+  run(6500);
+  CHECK(toastUntil && plWant);  // boş liste: çalan sürer, söyler
+  toastUntil = 0;
+  timerReset();
+  pmOn = false;
+  pmSave();
+  run(100);
+
+  group("Müzik: haftalık özet");
+  memset(wkDays, 0, sizeof wkDays);
+  SD.remove(WK_LOG);
+  uint16_t day = wkToday();
+  CHECK(day > 20000);
+  plAudio = true;
+  plPlay(1);
+  plTick();
+  for (int i = 0; i < 100; i++) g_ms += 1000, plPosFr = plPosFr + 44100, plPullAt = millis(), plTick();
+  CHECK(wkDay(day) && wkDay(day)->listen >= 95 && wkDay(day)->listen <= 102 && wkDay(day)->songs == 1);
+  timerToggleRun();
+  for (int i = 0; i < 60; i++) g_ms += 1000, plPosFr = plPosFr + 44100, plPullAt = millis(), plTick();
+  CHECK(wkDay(day)->work >= 58 && wkDay(day)->work <= 61 && wkDay(day)->songs == 1);
+  timerReset();
+  static const uint16_t LI[13] = {95, 40, 0, 120, 60, 75, 30, 160, 95, 205, 40, 0, 110}, WO[13] = {60, 30, 20, 90, 45, 0, 25, 130, 120, 190, 75, 25, 100};
+  for (int i = 0; i < 13; i++) {
+    WkDay& d = wkSlot(day - 13 + i);
+    d.listen = LI[i] * 60, d.work = WO[i] * 60, d.pomo = WO[i] / 25, d.songs = LI[i] / 4, d.amb = i * 40;
+  }
+  {
+    File f = SD.open(WK_LOG, FILE_APPEND);
+    for (int k = 0; k < 9; k++) f.print(String(day - k % 5) + "\t" + plPath(7) + "\n");
+    for (int k = 0; k < 5; k++) f.print(String(day - 1) + "\t" + plPath(0) + "\n");
+    for (int k = 0; k < 30; k++) f.print(String(day - 9) + "\t" + plPath(4) + "\n");  // geçen hafta: sayılmaz
+    f.close();
+  }
+  WkTop top[3];
+  int n = wkTop(day - 6, day, top, 3, svBuf, sizeof svBuf);
+  CHECK(n == 3 && top[0].path == plPath(7) && top[0].n == 9 && top[1].path == plPath(0) && top[1].n == 5 && top[2].path == plPath(1) && top[2].n == 1);
+  wkDirty = true;
+  wkSave();
+  WkDay keep[WK_N];
+  memcpy(keep, wkDays, sizeof keep);
+  memset(wkDays, 0, sizeof wkDays);
+  wkLoad();
+  CHECK(!memcmp(keep, wkDays, sizeof keep));
+  plaGo(PS_OPT);
+  tap(240, OP_Y + 12);
+  CHECK(plaScr == PS_WEEK && wkSel == -1);
+  shot("m64-haftam");
+  tap(12 + 3 * 42 + 15, 130);
+  CHECK(wkSel == 3);
+  shot("m65-gun");
+  CHECK(plaBack() && plaScr == PS_OPT && plaBack() && plaScr == PS_NOW);
+  // Günlük büyüyünce son yarısı kalır, ilk satır bütün
+  {
+    File f = SD.open(WK_LOG, FILE_APPEND);
+    String l = String(day) + "\t" + plPath(2) + "\n";
+    for (int k = 0; k < 4000; k++) f.print(l);
+    f.close();
+    wkLoad();
+    f = SD.open(WK_LOG, FILE_READ);
+    CHECK(f.size() < 66000 && f.size() > 60000 && f.readStringUntil('\n') + "\n" == l);
+    f.close();
+  }
+  SD.remove(WK_LOG);
+  for (int i = 0; i < 8; i++) {
+    File e = SD.open(plPath(i), FILE_WRITE);
+    e.close();
+  }
+  plWant = false;
+  plAudio = false;
+  a2dp.conn = false;
+  plTick();
+  plScan();
+  toastUntil = 0;
+}
+
 static void testJump() {
   group("Müzik oturumu: kitaplıkta harfe ve klasöre atlama");
-  plFavOnly = false;
+  plFrom = PF_ALL;
   plScan();
   CHECK(plLetter.size() == 8 && plLetter[0] == 1 && plLetter[1] == 14 && plLetter[3] == 6 && plLetter[7] == 23);  // B M F T
   CHECK(plDirAt.size() == 2 && plDirAt[0] == 0 && plDirAt[1] == 3);  // Muzik, Sezen Aksu
@@ -1053,8 +1305,8 @@ static void testJump() {
   CHECK(plCur == cur && plaScr == PS_LIB && rfY < rfMax());
   for (int i = 0; i < 40; i++) step(20);
   CHECK(rfV == 0 && rfY >= 0);
-  tap(240, 14);  // Klasör
-  CHECK(rfTab == 2 && rfCount() == 2);
+  tap(290, 14);  // Klasör
+  CHECK(rfTab == RF_DIRS && rfCount() == 2);
   shot("m31-klasorler");
   tap(100, RF_TOP + RF_ROW + 10);  // Sezen Aksu: şarkılarının başına
   CHECK(rfTab == 0 && rfY == std::min(rfMax(), 3.f * RF_ROW));
@@ -1646,6 +1898,7 @@ int main() {
   testSafeBoot();
   testFeatures();
   testFreeUp();
+  testLists();
   testJump();
   testAfh();
   testLook();

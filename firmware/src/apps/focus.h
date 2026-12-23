@@ -3,7 +3,7 @@
 // bellek yok; music/synth.h, music/ambient.h). Kulaklıktan çalar; uygulamadan çıkınca da sürer (ana ekrandaki
 // kartta görünür). İki kullanım: "Tek başına" (şarkı duraklar; süre seçilirse son 30 sn'de azalarak durur) ve
 // "Şarkıyla" (çalan şarkının altına karışır, düzeyi az/orta/çok). Kulaklığın çal/duraklat tuşu odak sesini durdurur.
-#include "player.h"
+#include "../music/player.h"
 
 static const uint8_t FOC_ORDER[NZ_COUNT] = {NZ_LOFI, NZ_RAIN, NZ_CAFE, NZ_FIRE, NZ_NIGHT, NZ_STORM, NZ_SEA, NZ_TRAIN, NZ_BROWN, NZ_PINK, NZ_WHITE};
 static const int FOC_Y = HDR_H + 32, FOC_W = 98, FOC_H = 32, FOC_GAP = 4, FOC_X = 9, FOC_DUR_Y = 209, FOC_MODE_W = 206, FOC_DUR_X = 222;
@@ -12,6 +12,7 @@ static const char* const FOC_DUR[4] = {"Süresiz", "25 dk", "50 dk", "90 dk"};
 static const char* const FOC_LV[3] = {"Az", "Orta", "Çok"};
 static const char* const FOC_MODE[2] = {"Tek başına", "Şarkıyla"};
 static uint8_t focDur = 0, focMode = 0;
+static void playerOpenBt();  // apps/player.h
 static bool focLoaded = false;
 static uint32_t focShownAt = 0;
 

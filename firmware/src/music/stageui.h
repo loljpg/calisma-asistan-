@@ -585,29 +585,37 @@ static void stDelayMenu() {  // kulaklık sesi geç çalar; sahne o kadar bekler
     mixSave();
   }, scDelayMs / 100);
 }
-static void stOptions() {
-  std::vector<String> o = {plSleepAt ? "Uyku · " + String(plSleepLeftMin()) + " dk" : plSleepEnd ? String("Uyku · şarkı bitince") : String("Uyku zamanlayıcısı"),
-                           String("Bağlanınca çal · ") + (plAutoPlay ? "açık" : "kapalı"),
-                           String("Odakta çal · ") + (plFocusPlay ? "açık" : "kapalı"),
-                           String("Plak gibi dur · ") + (plStopFx ? "açık" : "kapalı"),
-                           "Gecikme · " + String(scDelayMs) + " ms", String("Dokunma hareketleri")};
-  menu("Seçenekler", o, [](int c) {
-    if (c == 0) return stSleepMenu();
-    if (c == 1) {
+#include "muopt.h"
+static bool rfPicked(int dir) {
+  if (pmoPick < 0) return false;
+  pkSet(PM_DIR, plFolderOf(plDirAt[dir]));
+  return true;
+}
+static void stOptions() { plaGo(PS_OPT); }
+static void opTap(int x, int y) {
+  switch (opHit(x, y)) {
+    case 0: return plaGo(PS_POMO);
+    case 1: wkSel = -1; return plaGo(PS_WEEK);
+    case 2: return stSleepMenu();
+    case 3: return appOpen(&APP_FOCUS);
+    case 4:
       plAutoPlay = !plAutoPlay;
       toast(plAutoPlay ? "Kulaklık bağlanınca kaldığın yerden çalar" : "Bağlanınca çalma kapalı");
-    } else if (c == 2) {
+      break;
+    case 5:
       plFocusPlay = !plFocusPlay;
       toast(plFocusPlay ? "YKS odak modu başlayınca çalar, bitince durur" : "Odak modunda çalma kapalı");
-    } else if (c == 3) {
+      break;
+    case 6:
       plStopFx = !plStopFx;
       mixSave();
       toast(plStopFx ? "Duraklatınca plak gibi yavaşlayarak durur" : "Duraklatınca hemen susar");
-    } else if (c == 4) {
-      return stDelayMenu();
-    } else if (c == 5) {
-      return plaGo(PS_HELP);
-    }
-    if (c >= 0) plSave();
-  });
+      break;
+    case 7: return stDelayMenu();
+    case 8: return plaGo(PS_BT);
+    case 9: return plaGo(PS_HELP);
+    default: return;
+  }
+  plSave();
+  opDraw(false);
 }
