@@ -144,6 +144,20 @@ Kurallar:
 5. Web sunucusu ya da ağ aracı belleğe sığmazsa bulutun canlı akışı iş boyunca duraklatılır
    (şifreli bağlantı on binlerce bayt tutar); iş bitince geri açılır.
 
+## Telefondan müzik
+
+Wi-Fi ile klasik Bluetooth'un bir arada açık olduğu tek yazılım ([akis.md](akis.md)). CI'da (23.12.2026): 1,55 MB (yuvanın
+%79'u), durağan değişkenler 80,7 KB (müzik oturumunda 77,5 KB). Bluetooth Mesh burada da çıkarılır (`music/nomesh.c`: −6 KB
+durağan, −120 KB flaş).
+
+- Yer açmak için yok: SD, MP3 çözücü, uygulamalar, glif önbelleği. Yazı tipleri flaşta hazır durur (52 KB).
+- Wi-Fi sürücüsü az arabellekle açılır (4 sabit alma, paket birleştirme kapalı).
+- Ses halkası kulaklık bağlandıktan sonra ayrılır: önce komut belleğinden, sonra genel bellekten; Bluetooth'un ses sırasına
+  30 KB pay kalır. Yer darsa pay 22, sonra 15 KB'a iner; en az 5 paket sığmazsa çalmaz ve söyler.
+
+**Kartta ölçülmedi:** Bluetooth başladıktan sonra kalan bellek. Günlükte "bellek: başta …, Wi-Fi …, BT … KB" ve "ses payı N
+paket"; Seçenekler → Tanı'da da görünür.
+
 ## Kendiliğinden kapananlar
 
 - **Web sunucusu:** yalnızca Aktarım (ya da Ayarlar → Bulut hesabı → *Tarayıcıdan gir*) açıkken
