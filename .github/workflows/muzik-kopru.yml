@@ -68,5 +68,5 @@ jobs:
             DAXEN VANE'nin "Telefondan müzik" oturumu için telefon uygulaması (Android 10 ve sonrası).
             Telefonda çalan müziği, internet radyosunu ve telefondaki şarkıları Wi-Fi'den karta yollar; kart Bluetooth kulaklığa çalar. Karttan şarkı aranır, sözler ve kapak kartta görünür.
             Kurulum: aşağıdaki .apk dosyasını telefona indir, aç, Başlat'a dokun ve izinleri ver. Telefon ile kart aynı Wi-Fi'de olmalı.
-            Spotify sesini başka uygulamalara vermiyor, onunla çalışmaz; YouTube Music, Deezer gibi uygulamalarla kullan.
+            Spotify sesini başka uygulamalara vermiyor, onunla çalışmaz. YouTube Music gibi uygulamalar gerçek telefonda henüz denenmedi; sesini paylaşmayan uygulamada kart uyarı yazar.
           files: muzik-kopru-v${{ github.run_number }}.apk
