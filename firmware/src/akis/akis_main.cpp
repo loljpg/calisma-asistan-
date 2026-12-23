@@ -112,10 +112,14 @@ static void akRingTick(uint32_t ms) {
   bool c = akConn();
   if (c) off = 0;
   if (c && !akTake && ms - akConnAt > 1500) {
-    if (akRing.n < 14) akRingGrow(14, 30 * 1024);
+    // Bluetooth'un ses sırasına 30 KB pay; yer darsa payı kısıp en azını tamamla (sık kesilirse kalite iner)
+    static const uint8_t WANT[3] = {14, 8, 5};
+    static const uint8_t KEEP[3] = {30, 22, 15};
+    for (int k = 0; k < 3; k++)
+      if (akRing.n < WANT[k]) akRingGrow(WANT[k], KEEP[k] * 1024u);
     akLog("ses payı %d paket, %u KB boş", akRing.n, (unsigned)(ESP.getFreeHeap() / 1024));
     akTake = akRing.n >= 5;
-    if (!akTake) akToast("Bellek yetmedi: kartı yeniden başlat");
+    if (!akTake) akToast("Bellek yetmedi: ses başlatılamıyor (Seçenekler → Tanı)");
   }
   if (!c && akTake) {  // kulaklık gitti: telefon durur, dönerse sürer
     akTake = false;

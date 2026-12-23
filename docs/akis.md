@@ -73,7 +73,7 @@ Biçim `src/akis/proto.h` ve telefonda `Wire.java`; ikisi birlikte değişir (s�
 ## Bellek
 
 Wi-Fi ve Bluetooth aynı anda açıkken yer dar; bu yüzden ayrı yazılım: SD, MP3 çözücü, uygulamalar yok, yazı tipleri
-flaşta. Ses halkası kalan yere göre 8–24 paket (≈0,4–1,3 sn), önce komut belleğinden (IRAM) alınır. Wi-Fi uykusu açık kalmak
+flaşta. Ses halkası kalan yere göre 5–14 paket (≈0,35–1 sn), önce komut belleğinden (IRAM) alınır. Wi-Fi uykusu açık kalmak
 zorunda (Bluetooth'la birlikte kapatılırsa sürücü durur). Sayılar: [bellek.md](bellek.md).
 
 ## İnternet kaynakları (telefon sorar)
