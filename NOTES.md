@@ -334,7 +334,7 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 
 ## Ana ekranın kahramanı (kedinin yerine; main 81879dc, fw-v189, 22.12.2026)
 - **ADI YOK, ad takma.** Kullanıcı (Dec 23): "Kahramanın adı poyraz değil saçma sapan isim takma". Hazır ad ve
-  kıyafet adları kaldırıldı (dev/daxen; main'e "yayınla" ile). Adı isterse kendisi kimlik kartından verir.
+  kıyafet adları kaldırıldı ("Direkt yayınlasın" → main 9a97383, fw-v193). Adı isterse kendisi kimlik kartından verir.
   fw-v189/v191'in kaydettiği "Poyraz" açılışta silinir.
 - Kullanıcı (Dec 22): kedi yerine tek karakter, seçenek yok, her şeye kendi karar verir; engel parkuru, top
   (hızlı çarparsa düşer, yavaşsa yakalayıp bize atar), her yerde gezinme ama yazı ve kutulara değmeme, 5 dk
