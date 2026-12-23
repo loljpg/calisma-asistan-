@@ -8,7 +8,7 @@ struct HeroLife {
   uint16_t pets = 0, petsToday = 0, rally = 0, rallyDay = 0;  // rally: en uzun paslaşma; rallyDay: bugün top XP'si
   int16_t petDay = -1;
   bool met = false;  // tanışıldı (ilk açılışta kendini tanıtır)
-  String name = "Poyraz", why;
+  String name, why;   // ad: yalnızca kullanıcı verirse; boşsa hiçbir yerde ad yazmaz
 };
 static HeroLife hl;
 static bool hlLoaded = false;
@@ -29,7 +29,8 @@ static void heroLifeLoad() {  // Lock tutularak çağrılır
   hl.lastXp = prefs.getUInt("lastxp", 0);
   hl.pets = prefs.getUShort("pets", 0);
   hl.rally = prefs.getUShort("pas", 0);
-  hl.name = prefs.getString("kad", "Poyraz");
+  hl.name = prefs.getString("kad", "");
+  if (hl.name == "Poyraz") hl.name = "";  // fw-v189 ve fw-v191'in kendiliğinden koyduğu ad
   hl.met = prefs.getBool("tanis", false);
   prefs.end();
 }
@@ -74,8 +75,8 @@ static void heroAddXp(int xp, const char* why) {  // her görevden çağrılabil
     hlLevelUp = after;
     String extra;
     for (int i = 0; i < HWIND_N; i++)
-      if (HWINDS[i].lvl > before && HWINDS[i].lvl <= after) extra = String(". Yeni rüzgâr: ") + HWINDS[i].name;
-    notify(I_HEART, hl.name + " " + String(after) + ". seviyeye çıktı (" + why + ")" + extra);
+      if (HWINDS[i].lvl > before && HWINDS[i].lvl <= after) extra = String(". Yeni kıyafet ve hareket: ") + HWINDS[i].move;
+    notify(I_HEART, (hl.name.length() ? hl.name : String("Kahramanın")) + " " + String(after) + ". seviyeye çıktı (" + why + ")" + extra);
   }
 }
 

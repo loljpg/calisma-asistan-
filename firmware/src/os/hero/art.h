@@ -1,27 +1,26 @@
 #pragma once
 // Kahramanın çizimi: gövde parçaları (kafa, gövde, kol, bacak), pozlar, kıyafetler, küçük işaretler.
 // Karakter bize ait: başındaki şapka bir rüzgâr tulumudur (hava alanlarındaki çizgili rüzgâr çorabı); kuyruğu
-// gerçek rüzgâra göre savrulur. Elindeki rüzgâr gülüyle esintiye dönüşür. Kıyafetleri rüzgâr gülünün sekiz
-// Türkçe rüzgârıdır (Yıldız, Poyraz, Gündoğusu, Keşişleme, Kıble, Lodos, Günbatısı, Karayel); XP ile açılır.
+// gerçek rüzgâra göre savrulur. Elindeki rüzgâr gülüyle esintiye dönüşür. Sekiz kıyafeti rüzgâr gülünün
+// sekiz yönüdür; XP ile açılır. Kahramanın da kıyafetlerin de hazır adı yoktur (adını isterse kullanıcı verir).
 // Bütün parçalar elle çizilmiş küçük kareler ve oranlardır, hazır görüntü yoktur.
 
 // --- Kıyafetler (açıldıkları seviyeye göre) ---
 struct HeroWind {
-  const char* name;
   uint8_t lvl;
   uint8_t dir8;  // rüzgâr gülündeki yönü: 0 kuzey, saat yönünde
   uint16_t hatA, hatB, jk, jkS;
   const char* move;  // onunla açılan hareket
 };
 static const HeroWind HWINDS[] = {
-    {"Poyraz", 1, 1, rgbn(92, 126, 156), rgbn(196, 202, 208), rgbn(64, 88, 114), rgbn(42, 58, 78), "koşu, zıplama, kartopu"},
-    {"Lodos", 2, 5, rgbn(172, 98, 66), rgbn(210, 194, 164), rgbn(118, 72, 56), rgbn(80, 48, 38), "çift zıplama"},
-    {"Karayel", 3, 7, rgbn(104, 92, 138), rgbn(176, 168, 196), rgbn(66, 58, 96), rgbn(44, 38, 66), "kayarak geçme"},
-    {"Yıldız", 4, 0, rgbn(176, 200, 214), rgbn(98, 138, 164), rgbn(88, 118, 140), rgbn(58, 80, 98), "rüzgâr gülüyle süzülme"},
-    {"Kıble", 5, 4, rgbn(192, 154, 82), rgbn(226, 210, 166), rgbn(126, 98, 56), rgbn(86, 66, 38), "havada takla"},
-    {"Keşişleme", 6, 3, rgbn(98, 138, 98), rgbn(196, 208, 178), rgbn(64, 94, 68), rgbn(42, 64, 46), "rüzgâr atılımı"},
-    {"Gündoğusu", 8, 2, rgbn(188, 108, 122), rgbn(224, 194, 194), rgbn(122, 70, 86), rgbn(82, 46, 58), "top cambazlığı"},
-    {"Günbatısı", 10, 6, rgbn(196, 116, 58), rgbn(116, 76, 118), rgbn(98, 62, 104), rgbn(66, 42, 72), "girdap"},
+    {1, 1, rgbn(92, 126, 156), rgbn(196, 202, 208), rgbn(64, 88, 114), rgbn(42, 58, 78), "koşu, zıplama, kartopu"},
+    {2, 5, rgbn(172, 98, 66), rgbn(210, 194, 164), rgbn(118, 72, 56), rgbn(80, 48, 38), "çift zıplama"},
+    {3, 7, rgbn(104, 92, 138), rgbn(176, 168, 196), rgbn(66, 58, 96), rgbn(44, 38, 66), "kayarak geçme"},
+    {4, 0, rgbn(176, 200, 214), rgbn(98, 138, 164), rgbn(88, 118, 140), rgbn(58, 80, 98), "rüzgâr gülüyle süzülme"},
+    {5, 4, rgbn(192, 154, 82), rgbn(226, 210, 166), rgbn(126, 98, 56), rgbn(86, 66, 38), "havada takla"},
+    {6, 3, rgbn(98, 138, 98), rgbn(196, 208, 178), rgbn(64, 94, 68), rgbn(42, 64, 46), "rüzgâr atılımı"},
+    {8, 2, rgbn(188, 108, 122), rgbn(224, 194, 194), rgbn(122, 70, 86), rgbn(82, 46, 58), "top cambazlığı"},
+    {10, 6, rgbn(196, 116, 58), rgbn(116, 76, 118), rgbn(98, 62, 104), rgbn(66, 42, 72), "girdap"},
 };
 static const int HWIND_N = sizeof HWINDS / sizeof HWINDS[0];
 

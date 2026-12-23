@@ -1,9 +1,12 @@
-# Poyraz: ana ekranın kahramanı
+# Ana ekranın kahramanı
 
 Ana ekranda yaşayan küçük piksel karakter. Şapkası çizgili bir rüzgâr tulumu (uçları gerçek zamanlı
-salınır), eşyası bir rüzgâr gülü. Adı basılı tutunca açılan kartta değiştirilebilir. Eski kedinin yerini
-aldı; XP'si, yaşı ve sevilme sayısı ona geçti. Karakter, çizimleri ve adı bu projeye özgüdür: piksel
-haritaları kodda durur (`src/os/hero/art.h`), dışarıdan resim kullanılmaz.
+salınır), eşyası bir rüzgâr gülü. Eski kedinin yerini aldı; XP'si, yaşı ve sevilme sayısı ona geçti.
+Karakter ve çizimleri bu projeye özgüdür: piksel haritaları kodda durur (`src/os/hero/art.h`), dışarıdan
+resim kullanılmaz.
+
+**Hazır adı yoktur** ve ad verilmedikçe hiçbir yerde ad yazmaz. İstersen kimlik kartındaki *Ad ver* ile sen
+verirsin (boş bırakınca kalkar). Kart: kahramana basılı tut ya da Görünüm → Kahramanın kimlik kartı.
 
 Ne yapacağını **kendi seçer**; ayarı ya da kipi yoktur. Kararını saat, mevsim, gerçek hava durumu, çalışan
 kronometre, bildirimler, seviyesi ve dokunuşlar etkiler.
@@ -46,24 +49,24 @@ atar. Art arda paslaşma sayılır (en uzunu kartında yazar).
 Kahramanı parmağınla tutup kaldırabilirsin. Dokunuşa tepkisi art arda dokunuş sayısına göre değişir:
 sevinir, gıdıklanır, sonunda kızar.
 
-## Seviye ve rüzgârlar
+## Seviye, kıyafet ve hareketler
 
 XP: YKS kronometresi (dakikada 1), Oda Nöbetçisi (saatte 5), Gölge Kılıcı (oyun sonunda), paslaşma (günde en
-çok 10), dokunmak (günde ilk 5). Seviye L için toplam 25·L·(L−1) XP gerekir. Yeni rüzgârlar kıyafet ve
-hareket açar:
+çok 10), dokunmak (günde ilk 5). Seviye L için toplam 25·L·(L−1) XP gerekir. Bu seviyelerde yeni bir
+kıyafet ve hareket açılır:
 
-| Seviye | Rüzgâr | Hareket |
-| --- | --- | --- |
-| 1 | Poyraz | koşu, zıplama, kartopu |
-| 2 | Lodos | çift zıplama |
-| 3 | Karayel | kayarak geçme |
-| 4 | Yıldız | rüzgâr gülüyle süzülme |
-| 5 | Kıble | havada takla |
-| 6 | Keşişleme | rüzgâr atılımı |
-| 8 | Gündoğusu | top cambazlığı |
-| 10 | Günbatısı | girdap |
+| Seviye | Hareket |
+| --- | --- |
+| 1 | koşu, zıplama, kartopu |
+| 2 | çift zıplama |
+| 3 | kayarak geçme |
+| 4 | rüzgâr gülüyle süzülme |
+| 5 | havada takla |
+| 6 | rüzgâr atılımı |
+| 8 | top cambazlığı |
+| 10 | girdap |
 
-Basılı tut: kimlik kartı (seviye, rüzgâr gülü, ruh hali, yaş, ad değiştirme).
+Basılı tut: kimlik kartı (seviye, rüzgâr gülü, ruh hali, yaş, ad verme).
 
 ## Oyunlarda
 

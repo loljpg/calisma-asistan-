@@ -560,7 +560,7 @@ static void vuLine(int y, uint16_t* d) {
 }
 
 // ============================================================================
-// Poyraz DJ: ana ekranın kahramanı kabinde, kulaklığını takmış; vuruşta sallanır, elleri plaklarda, rüzgâr
+// DJ: ana ekranın kahramanı kabinde, kulaklığını takmış; vuruşta sallanır, elleri plaklarda, rüzgâr
 // tulumu şapkasının ucu ritimle savrulur. Arkada ışıklı duvar.
 // ============================================================================
 static const int DJ_W = 26, DJ_H = 20;
@@ -619,7 +619,7 @@ static void djFrame(bool) {
   svPal[133] = rgbn(222, 224, 226);
   svPal[134] = rgbn(28, 30, 40);
   svPal[135] = rgbn(204, 142, 120);  // yanak
-  svPal[136] = rgbn(92, 126, 156);   // şapka: Poyraz'ın renkleri
+  svPal[136] = rgbn(92, 126, 156);   // şapka: kahramanın ilk kıyafeti
   svPal[137] = rgbn(196, 202, 208);
   svPal[138] = svDim(svC1, 5);
   svPal[139] = svC2;                 // atkı
@@ -804,6 +804,6 @@ static void szLine(int y, uint16_t* d) {
 enum : uint8_t { SCN_PLAK, SCN_SEHIR, SCN_BULUT, SCN_TUNEL, SCN_UFUK, SCN_VU, SCN_DJ, SCN_GECE, SCN_SOZ, SCENE_N };
 static const Scene SCENES[SCENE_N] = {
     {"Plak", pkFrame, pkLine},      {"Şehir", ctFrame, ctLine}, {"Bulutsu", nbFrame, nbLine}, {"Tünel", tnFrame, tnLine},
-    {"Ufuk", ufFrame, ufLine},      {"Hi-fi", vuFrame, vuLine}, {"Poyraz DJ", djFrame, djLine}, {"Gece", gcFrame, gcLine},
+    {"Ufuk", ufFrame, ufLine},      {"Hi-fi", vuFrame, vuLine}, {"DJ", djFrame, djLine}, {"Gece", gcFrame, gcLine},
     {"Sözler", szFrame, szLine},
 };

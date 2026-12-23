@@ -332,7 +332,10 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - **Kartta hiç denenmedi:** kare hızı, efektlerin işlemci yükü, en az bellek, gerçek MP3 kapakları (ROM JPEG
   çözücüsü bilgisayarda sahte), .lrc.
 
-## Kahraman Poyraz (kedinin yerine; main'e doğrudan yayın, 22.12.2026)
+## Ana ekranın kahramanı (kedinin yerine; main 81879dc, fw-v189, 22.12.2026)
+- **ADI YOK, ad takma.** Kullanıcı (Dec 23): "Kahramanın adı poyraz değil saçma sapan isim takma". Hazır ad ve
+  kıyafet adları kaldırıldı (dev/daxen; main'e "yayınla" ile). Adı isterse kendisi kimlik kartından verir.
+  fw-v189/v191'in kaydettiği "Poyraz" açılışta silinir.
 - Kullanıcı (Dec 22): kedi yerine tek karakter, seçenek yok, her şeye kendi karar verir; engel parkuru, top
   (hızlı çarparsa düşer, yavaşsa yakalayıp bize atar), her yerde gezinme ama yazı ve kutulara değmeme, 5 dk
   dokunulmazsa Uygulamalar, yılbaşı ve kar, 21:55 iglo / 22:00 uyku / 09:10 erime, **yalnız oyunlara girer**,
@@ -346,6 +349,6 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   Oyunda dokunuş almaz; tepki `heroCheer(HC_*)`, köşe `heroStage`, yer yoksa `heroStageOff`.
 - NVS alanı hâlâ "kedi" (XP, yaş, sevilme oradan geçti); ad anahtarı "kad".
 - Testler: `hero_host.cpp`, `hero_games.h` (run.sh test içinde). Satranç dahil bütün oyunlar kahramanlı ve
-  kahramansız ikiz oynatılır. Müzik'in "Kedi DJ" sahnesi dev'de "Poyraz DJ" oldu. Boyut: +53 KB flaş, +2,8 KB durağan bellek, 2,4 KB harita.
+  kahramansız ikiz oynatılır. Müzik'in "Kedi DJ" sahnesi kahramanlı "DJ" oldu. Boyut: +53 KB flaş, +2,8 KB durağan bellek, 2,4 KB harita.
 - Yok: PFE 13'te (ayrı yazılım), Gölge Kılıcı'nda oyun akarken, satranç analizinde.
 - **Kartta denenmedi:** kare hızı, dokunma hissi, top fırlatma eşikleri (hızlı/yavaş).

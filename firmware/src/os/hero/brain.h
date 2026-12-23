@@ -814,7 +814,7 @@ static void actTick() {
     case A_GREET:
       H.vx = 0;
       hPose(HP_WAVE);
-      if (t == 10) say("Merhaba! Ben " + hl.name, 4200), hFace(HF_HAPPY, 4000);
+      if (t == 10) say(hl.name.length() ? "Merhaba! Ben " + hl.name : String("Merhaba!"), 4200), hFace(HF_HAPPY, 4000);
       if (t == 150) say("Topu bana atsana", 4200);
       if (t > 290) hIdle(600);
       return;

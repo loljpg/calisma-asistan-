@@ -31,8 +31,8 @@ static void heroCardDraw() {
   uint32_t a = heroNeed(lvl), b = heroNeed(lvl + 1);
   panel(8, 6, 304, 200, C_SURF, C_LINE);
   tft.fillRect(8, 6, 304, 3, C_ACC);
-  text("RÜZGÂR YOLCUSU", 20, 21, F_XS, C_TEXT3, C_SURF, ML_DATUM);
-  text(fit(c.name, F_MD, 120), 20, 42, F_MD, C_TEXT, C_SURF, ML_DATUM);
+  text("Kimlik kartı", 20, c.name.length() ? 21 : 33, F_XS, C_TEXT3, C_SURF, ML_DATUM);
+  if (c.name.length()) text(fit(c.name, F_MD, 150), 20, 42, F_MD, C_TEXT, C_SURF, ML_DATUM);
   // portre: kahraman 3 kat büyük
   uint8_t win = std::min<int>(H.wind, HWIND_N - 1);
   HeroLook k;
@@ -55,18 +55,18 @@ static void heroCardDraw() {
   if (c.born && timeOk()) age = String(std::max<long>(1, ((long)time(nullptr) - (long)c.born) / 86400 + 1)) + " gün";
   row(122, "Birlikte", age);
   heroRose(242, 74, 46, lvl, win);
-  text(String(HWINDS[win].name) + " kıyafeti", 242, 138, F_XS, C_TEXT2, C_SURF, MC_DATUM);
-  // sıradaki rüzgâr
-  String nx = "Bütün rüzgârlar açıldı";
+  text(String("Kıyafet ") + String(heroWindFor(lvl)) + " / " + String(HWIND_N), 242, 138, F_XS, C_TEXT2, C_SURF, MC_DATUM);
+  // sıradaki kıyafet ve hareket
+  String nx = "Bütün kıyafet ve hareketler açıldı";
   for (int i = HWIND_N - 1; i >= 0; i--)
-    if (HWINDS[i].lvl > lvl) nx = String(HWINDS[i].lvl) + ". seviye: " + HWINDS[i].name + ", " + HWINDS[i].move;
+    if (HWINDS[i].lvl > lvl) nx = String(HWINDS[i].lvl) + ". seviye: " + HWINDS[i].move;
   text(fit(nx, F_XS, 280), 20, 156, F_XS, C_TEXT2, C_SURF, ML_DATUM);
   int w = 280, f = b > a ? (int)((uint64_t)(c.xp - a) * w / (b - a)) : w;
   tft.fillRect(20, 167, w, 7, C_BG);
   tft.fillRect(20, 167, f, 7, C_ACC);
   text(String(c.pets) + " dokunuş · en uzun paslaşma " + String(c.rally), 20, 188, F_XS, C_TEXT3, C_SURF, ML_DATUM);
   text(String(c.xp - a) + " / " + String(b - a) + " XP", 300, 188, F_XS, C_TEXT3, C_SURF, MR_DATUM);
-  button(8, 212, 120, 24, "Adını değiştir", B_NORMAL);
+  button(8, 212, 120, 24, c.name.length() ? "Adını değiştir" : "Ad ver", B_NORMAL);
   button(192, 212, 120, 24, "Kapat", B_PRIMARY);
 }
 static void heroCardTap(int x, int y) {
@@ -79,8 +79,7 @@ static void heroCardTap(int x, int y) {
     ov = Overlay();
     textInput("Kahramanın adı", cur, [](const String& v) {
       String n = v;
-      n.trim();
-      if (!n.length()) return;
+      n.trim();  // boş bırakılırsa ad kalkar
       Lock l;
       hl.name = n.substring(0, 20);
       heroLifeSave();

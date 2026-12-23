@@ -21,7 +21,7 @@ Kart açılışta iki oturumdan birini sorar (5 sn dokunmazsan son kullandığı
 
 Üstte tarih ve sistem alanı: Wi-Fi (müzik oturumunda kulaklık) ve arka planda süren işler
 (Aktarım, arka plandaki Lua uygulaması, ağ taraması, kronometre, odak, çalan müzik). Ortada saat ve hava durumu, altında YKS'ye kalan
-gün ve seri (alev), ekranda yaşayan kahraman (Poyraz), şimdiki ya da sıradaki oturum kartı ve alt çubuk:
+gün ve seri (alev), ekranda yaşayan kahraman, şimdiki ya da sıradaki oturum kartı ve alt çubuk:
 YKS, Notlar, Ayarlar, Uygulamalar.
 
 Dokunma: dokun, **basılı tut** (bağlam menüsü), kaydır. Ekranın **sol kenarından sağa kaydırmak**
@@ -38,10 +38,10 @@ uygulamasının `sistem.kutucuk()` ile yazdığı), bekleme ekranı (büyük saa
 alarm, yeni sürüm, kahramanın seviyesi ve Lua'nın `sistem.bildir()`'i buraya düşer; son 40'ı
 `/daxen/sys/bildirim.txt`'de kalır.
 
-**Kahraman (Poyraz):** ne yapacağını kendi seçen piksel karakter: parkur aşar, karda oynar, topuyla sana pas
+**Kahraman:** ne yapacağını kendi seçen piksel karakter: parkur aşar, karda oynar, topuyla sana pas
 atar, akşam iglosunu yapıp uyur, oyunlarda kenardan destekler. Çalıştıkça (YKS kronometresi, dakikada 1 XP),
 Nöbetçi kuruluyken (saatte 5), Gölge Kılıcı'nda ve sevildikçe seviye atlar; yeni kıyafet ve hareketler açılır.
-Basılı tut: kimlik kartı. Ayrıntılar: [docs/kahraman.md](../docs/kahraman.md).
+Basılı tut: kimlik kartı (istersen ad verirsin; hazır adı yoktur). Ayrıntılar: [docs/kahraman.md](../docs/kahraman.md).
 
 **Güvenlik:** Ayarlar → Güvenlik'te PIN, ekran kilidi, geliştirici seviyesi (Terminal'in
 yönetim komutları, 10 dk) ve ayar yedeği. Bulut girişi Google'ın kökleriyle doğrulanır, şifre

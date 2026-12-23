@@ -114,7 +114,7 @@ static void heroStep() {
       heroLvlRefresh();
       String w;
       for (int i = 0; i < HWIND_N; i++)
-        if (HWINDS[i].lvl == hlLevelUp) w = String(HWINDS[i].name) + " rüzgârı açıldı";
+        if (HWINDS[i].lvl == hlLevelUp) w = String("Yeni: ") + HWINDS[i].move;
       hlLevelUp = 0;
       propsLeave();
       hAct(A_LEVEL);

@@ -4720,6 +4720,33 @@ static void testInterface() {
     heroAddXp(0, "yok");
     heroAddXp(-3, "yok");
     CHECK(hlLevelUp == 0);
+    // hazır adı yok; eski sürümün kendiliğinden koyduğu ad silinir, kullanıcının verdiği kalır
+    auto reload = [](const char* saved) {
+      prefs.begin("kedi", false);
+      if (saved) prefs.putString("kad", saved);
+      else prefs.remove("kad");
+      prefs.end();
+      hlLoaded = false;
+      heroLifeLoad();
+      return hl.name;
+    };
+    CHECK(reload(nullptr) == "" && reload("Poyraz") == "" && reload("Tosun") == "Tosun");
+    auto rename = [](const char* v) {
+      heroCardOpen();
+      CHECK(ov.kind == OV_PANEL);
+      ov.ptap(20, 220);
+      CHECK(kbm.active);
+      kbm.value = v;
+      kbmFinish(true);
+      return hl.name;
+    };
+    CHECK(rename(" Can ") == "Can" && rename("") == "");
+    hlLoaded = false;
+    heroLifeLoad();
+    CHECK(hl.name == "");
+    heroAddXp((int)(heroNeed(heroLevel(hl.xp) + 1) - hl.xp), "test");
+    CHECK(notices.back().msg.startsWith("Kahramanın "));
+    hlLevelUp = 0;
   }
 
   group("Bildirimler");
