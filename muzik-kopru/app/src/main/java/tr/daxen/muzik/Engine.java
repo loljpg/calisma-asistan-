@@ -857,7 +857,7 @@ final class Engine implements Core.Host, Capture.Out, Radio.Events, Player.Event
     /** Ana ekrandaki iki satır: durum ve ayrıntısı */
     String[] status() {
         Wire.Status s = core.st;
-        if (core.state == Core.ASKING) return new String[]{"Kartta onay bekleniyor", "Kartın ekranındaki soruya “Bağlan” de"};
+        if (core.state == Core.ASKING) return new String[]{"Kartta onay bekleniyor", "Kartın ekranındaki soruda “Bağla”ya dokun"};
         if (core.state == Core.REFUSED) return new String[]{"Kart reddetti", "Bir dakika sonra kendiliğinden yeniden sorar"};
         if (!core.linked()) return wifiNet == null ? new String[]{"Wi-Fi kapalı", "Telefonu kartla aynı Wi-Fi'ye bağla"}
                 : new String[]{"Kart aranıyor", "Kartta “Telefondan müzik” oturumu açık olmalı, ikisi aynı Wi-Fi'de"};

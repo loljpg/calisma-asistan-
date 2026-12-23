@@ -1,5 +1,5 @@
 #pragma once
-// Şarkı sözü araması · LRCLIB yanıtı (docs/muzik.md). Yanıt 100 KB'ı geçebilir: tümü bellekte tutulmaz, bayt
+// Şarkı sözü araması · LRCLIB yanıtı (docs/oturumlar.md). Yanıt 100 KB'ı geçebilir: tümü bellekte tutulmaz, bayt
 // bayt okunur. Her sonucun adı, sanatçısı ve süresi istenenle karşılaştırılır; o ana kadarkilerden iyiyse
 // zamanlı sözü doğrudan dosyaya yazılır. Tam uyan bulununca indirme kesilir.
 // Alan sırası (belgelenen yanıt): trackName, artistName, albumName, duration, …, plainLyrics, syncedLyrics.

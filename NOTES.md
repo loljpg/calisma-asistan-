@@ -352,3 +352,20 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   kahramansız ikiz oynatılır. Müzik'in "Kedi DJ" sahnesi kahramanlı "DJ" oldu. Boyut: +53 KB flaş, +2,8 KB durağan bellek, 2,4 KB harita.
 - Yok: PFE 13'te (ayrı yazılım), Gölge Kılıcı'nda oyun akarken, satranç analizinde.
 - **Kartta denenmedi:** kare hızı, dokunma hissi, top fırlatma eşikleri (hızlı/yavaş).
+
+## Etüt güncellemesi: telefondan müzik, pomodoro müziği, sözler, nesneler (dev/daxen, 23.12.2026)
+- Kullanıcı (Dec 23, kart onayıyla): kart etütte 14:30–18:40 masada, zamanın ~%70'i müzik + pomodoro. Yalnız SD var, aklına
+  gelen şarkıyı açamıyor. Telefon aynı Wi-Fi'de, ekranı kapalı, zemin katta. Spotify ve YouTube Premium var. İstekler:
+  ana ekran sekmesi geri, istediği şarkı (Wi-Fi → kart → BT), senkron söz, pomodoro listeleri + haftalık istatistik + dans,
+  SD'siz odak sesleri + lofi radyo, mevsimlik nesneler. "Direkt yayınlansın" (bitip testler geçince main).
+- **Spotify Connect kartta olmaz** (PSRAM yok); **Spotify telefondan da yakalanamaz** (uygulama kapatıyor). Aşılmaya
+  çalışılmayacak. Kaynaklar ve gerekçe: docs/akis.md.
+- **Dördüncü yazılım** `src/akis/` (ortamlar akis_cyd, akis_cyd_st7789; işaret `DXAK:`; dosya oturum-akis-*.bin). Wi-Fi +
+  Bluetooth bir arada olduğu için SD, MP3 ve uygulamalar yok. Kodek ve UDP bağı kendi yazımımız.
+- **Telefon uygulaması** `muzik-kopru/` (tr.daxen.muzik, iş akışı muzik-kopru.yml, main'de muzik-kopru-vN). Android'siz
+  parçalar (Wire, Encoder, Sender, Core, Pace, Mp3Frames, Icy, Names) run.sh'de kartın gerçek koduna karşı denenir;
+  Engine ve ekran Robolectric ile (CI: testReleaseUnitTest).
+- Kurallar: `Wire.java` ile `src/akis/proto.h` birlikte değişir (sürüm baytı); `Encoder.java` ile `codec.h` da. BT + Wi-Fi
+  açıkken WIFI_PS_NONE yapma (sürücü abort eder). Araçlar'da flaş payı ~30 KB: büyük şey ekleme.
+- Oturum numaraları: 0 Araçlar, 1 Müzik, 2 Futbol, 3 Telefondan müzik (`os/session.h`).
+- **Kartta denenmedi:** bu güncellemenin tamamı. Öncelik: Telefondan müzik'te ses kesintisi ve boş bellek (Tanı ekranı).

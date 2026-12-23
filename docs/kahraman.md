@@ -27,6 +27,25 @@ yapar, kızakla kayar, kar topu yapıp ekrana atar. Yağmurda şemsiye açar, so
 
 Kronometre çalışırken o da sessizce kitap okur. Yeni bildirimi haber verir.
 
+## Mevsimin nesnesi
+
+Şeridin sağında, saatte bir değişen büyük bir eşya durur (`os/hero/set.h`, `setlife.h`). Kahraman onu kendi kurar ve
+kendi kullanır; sen de dokunabilir, topla oynayabilirsin.
+
+| Nesne | Ne zaman | Dokununca, top değince |
+| --- | --- | --- |
+| Kardan adam | kış | Sallanır; top hızlı çarparsa yıkılır, kahraman yeniden yapar |
+| Salıncak | her mevsim | İtince sallanır |
+| Pota | her mevsim | Topu at: 45 sn içindeki basketler sayılır |
+| Kamp ateşi | akşam | Odun atılır, harlanır |
+| Yaprak yığını | sonbahar | Yapraklar savrulur |
+| Çiçekler, günebakanlar | ilkbahar, yaz | Sallanır, zamanla uzar |
+
+## Müzik oturumunda
+
+Müzik çalarken ana ekranda ritme göre dans eder: vuruşlar çalan sesten bulunur (`music/scope.h`), şarkı hızlanınca o
+da hızlanır. Ses durunca her zamanki işlerine döner.
+
 ## Gezinme
 
 Şeritle sınırlı değildir: ekranın boş yerlerinde dolaşır. Yazıların ve kutuların üstünden geçmez; aralarından
