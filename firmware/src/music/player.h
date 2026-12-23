@@ -519,6 +519,7 @@ static uint32_t plCueOff = 0, plCueStart = 0, plCueSize = 0;
 static int32_t plCueMs = -1;  // sarmada istenen konum (ms); -1: kaldığın yerden hesaplanır
 static bool plAutoPlay = false;   // kulaklık bağlanınca kaldığın yerden çal
 static bool plFocusPlay = false;  // YKS odak modu başlayınca çal, bitince dur
+static uint8_t muTab = 0;  // oturumun en son açık sekmesi: 0 ana ekran, 1 Sahne
 static int plVol = 60;  // 0-100
 static bool plShuffle = false;
 static uint8_t plRepeat = 1;  // 0 kapalı, 1 liste, 2 tek şarkı
@@ -1003,6 +1004,7 @@ static void plSave() {
   prefs.putBool("otc", plAutoPlay);
   prefs.putBool("odk", plFocusPlay);
   prefs.putBool("fav", plFavOnly);
+  prefs.putUChar("ekr", muTab);
   prefs.end();
 }
 
@@ -1295,6 +1297,8 @@ static bool plFavToggle(int i) {  // true: şimdi favori
   return on;
 }
 
+static bool muSounding() { return plAudio && plPlaying; }  // kulaklıkta müzik duyuluyor (sahne ve kahraman canlanır)
+
 // Uyku zamanlayıcısı: süre dolunca son 30 sn'de ses azalır ve durur; ya da şarkı bitince durur
 static uint32_t plSleepAt = 0;   // millis; 0: kapalı
 static bool plSleepEnd = false;  // bu şarkı bitince dur
@@ -1404,6 +1408,7 @@ static void plLoadPrefs() {
   plAutoPlay = prefs.getBool("otc", false);
   plFocusPlay = prefs.getBool("odk", false);
   plFavOnly = prefs.getBool("fav", false);
+  muTab = prefs.getUChar("ekr", 0) == 1;
   plWifiCh = prefs.getUChar("wch", 0);
   String k = prefs.getString("kul", "");
   prefs.end();

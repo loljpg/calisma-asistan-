@@ -198,7 +198,7 @@ void setup() {
 
   lastInteract = millis();
   noticeBootCheck();
-  homeShow();
+  musicEnter();  // en son açık sekme: ana ekran ya da Sahne
   bootDoneMs = millis();
   sysLog("bellek", "açılış bitti (" + String(bootDoneMs / 100 / 10.0f, 1) + " sn): " + String(sysHeapFree() / 1024) + " KB boş");
   if (cfg.lockOn && authHasPin()) lockActive = true;

@@ -1,10 +1,15 @@
 // Müzik oturumunun yazılımı bilgisayarda (DX_MUSIC): gerçek arayüz ve çalar kodu, sahte ekran, sahte
 // kulaklık (mshim/BluetoothA2DPSource.h) ve sahte MP3 çözücü. Birim denetimleri ve ekran görüntüleri
 // (out/m*.png). run.sh test ve preview ikisinde de çalıştırır.
-#include "host_sys.h"
-
+#include <cmath>
 #include <cstdio>
+#include <functional>
+#include <map>
+#include <set>
 #include <string>
+#include <vector>
+#include "fake_clock.h"
+#include "host_sys.h"
 
 static int g_fail = 0, g_pass = 0;
 static std::string g_group;
@@ -39,16 +44,32 @@ static void testLauncher() {
     for (int j = 0; j < i; j++) CHECK(lnApp(i) != lnApp(j));
   }
   CHECK(sessions == 1 && lnCount() == 11 && lnPages() == 1);
-  homeShow();  // oturumun ana ekranı Sahne; ilk açılışta hareketleri anlatır
-  CHECK(shScreen == SH_APP && curApp == &APP_PLAYER && plaScr == PS_HELP);
+  // İki sekme: ana ekran (kahraman orada gezer) ve Sahne; oturum en son açık olanla açılır
+  musicEnter();
+  CHECK(shScreen == SH_HOME && curApp == nullptr && muTab == 0 && hWhere == HW_HOME);
+  drag(80, 60, 220, 62);  // sağa kaydır: Sahne; ilk açılışta hareketleri anlatır
+  CHECK(shScreen == SH_APP && curApp == &APP_PLAYER && plaScr == PS_HELP && muTab == 1);
   shot("m10-hareketler");
   tap(160, 218);
   CHECK(plaScr == PS_NOW && stPanel);
-  appBack();  // geri: uygulamalar
-  CHECK(shScreen == SH_LAUNCHER);
+  tap(16, 14);  // ev simgesi: ana ekran
+  CHECK(shScreen == SH_HOME && muTab == 0);
+  tap(260, 40);  // çalan şarkının kartı: Sahne
+  CHECK(curApp == &APP_PLAYER && plaScr == PS_NOW);  // hareketleri bir daha anlatmaz
+  drag(8, 90, 160, 92);  // sol kenardan sağa: ana ekran
+  CHECK(shScreen == SH_HOME);
+  openApp(AID_PLAYER);
+  plSave();
+  muTab = 0;
+  plLoadPrefs();
+  CHECK(muTab == 1);
+  musicEnter();
+  CHECK(shScreen == SH_APP && curApp == &APP_PLAYER);
+  appBack();  // geri: ana ekran
+  CHECK(shScreen == SH_HOME);
+  launcherShow();
   shot("m11-uygulamalar");
   homeShow();
-  CHECK(curApp == &APP_PLAYER && plaScr == PS_NOW);  // bir daha anlatmaz
 }
 
 // Sahte MP3 (mshim/MP3DecoderHelix.h): n çerçeve, sıraları 1..n; başta ve arada çöp baytlar
@@ -649,7 +670,7 @@ static void testScreens() {
   appBack();
   CHECK(plaScr == PS_NOW && curApp == &APP_PLAYER);
   appBack();
-  CHECK(curApp == nullptr && shScreen == SH_LAUNCHER);
+  CHECK(curApp == nullptr && shScreen == SH_HOME);
   a2dp.conn = false;
   plTick();
   CHECK(!plPlaying && plWant);
@@ -1123,6 +1144,7 @@ static void testLyrics() {
   CHECK(lrcAt(11900) == -1 && lrcAt(12000) == 0 && lrcAt(17600) == 1 && lrcAt(23600) == 2 && lrcAt(47800) == 4 && lrcAt(900000) == 4);
   CHECK(lrcText(0) == "Şehir uyurken yollar bizim" && lrcText(1) == "Işıklar akıyor camdan" && lrcText(3) == "" && lrcText(2) == lrcText(4) && lrcText(9) == "");
   CHECK(!lrcLoad("/Muzik/Sezen Aksu/Firuze.mp3") && !lrc);
+  openApp(AID_PLAYER);
   stSong = -2;  // yeniden açılsın: söz bulunur, kendiliğinden kipte Sözler sahnesine geçilir
   stAuto = true;
   play(600);
@@ -1140,7 +1162,7 @@ static void testLyrics() {
 static void testMixer() {
   group("Müzik: ses masası");
   static Frame f[2048];
-  homeShow();
+  openApp(AID_PLAYER);
   plaGo(PS_MIX);
   CHECK(mxPage == 0 && !fxC.c.eqMask);
   play(300);
@@ -1235,7 +1257,7 @@ static void testMixer() {
 static void testStage() {
   group("Müzik: sahneler ve dokunma");
   SD.remove("/Muzik/Tarkan - Kuzu Kuzu.lrc");
-  homeShow();
+  openApp(AID_PLAYER);
   stAuto = false;
   plPlay(7);
   plTick();
@@ -1375,6 +1397,172 @@ static void testStage() {
   homeShow();
 }
 
+// ---------------------------------------------------------------------------
+// Müzikli ana ekran: kart, kahramanın dansı, bellek (çalarken ara bellek yok)
+// ---------------------------------------------------------------------------
+#include "hero_watch.h"
+static void beatFeed() {  // 120 vuruş/dk: yarım saniyede bir bas vuruşu, arada hafif tiz
+  static double t = 0;
+  static double ph = 0;
+  for (int i = 0; i < 1455; i++) {  // 33 ms
+    double b = fmod(t, 0.5), env = b < 0.09 ? 1 - b / 0.09 : 0;
+    ph += 2 * M_PI * 62 / 44100;
+    float s = (float)(sin(ph) * env * 20000 + ((rand() % 2000) - 1000) * 0.6);
+    scTap(s, s);
+    t += 1.0 / 44100;
+  }
+}
+static void beatTick() {
+  if (plPlaying) beatFeed();
+  plPullAt = millis();
+  plTick();
+}
+static void testHome() {
+  group("Müzik: ana ekran, kahraman ritimle dans eder");
+  SD.remove("/Muzik/Tarkan - Kuzu Kuzu.lrc");
+  setClock(2025, 12, 23, 15, 0);
+  a2dp.conn = true;
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
+  plPullAt = millis();
+  plPlay(7);
+  plTick();
+  plDurMs = 200000;
+  CHECK(plPlaying && muSounding());
+  if (sprOk) spr.deleteSprite(), sprOk = false;  // çalarken bu bellek Bluetooth'undur
+  toastUntil = 0;
+  homeShow();
+  hDay = HD_DAY;
+  g_watchTick = beatTick;
+  g_live = HRect{218, MC_BAR, 94, 2};
+  scReset();
+  watch(16000, "ısınma", true);
+  CHECK(hWhere == HW_HOME && hMus.on && hMusA > 0.9f);
+  CHECK(sig.bpm > 114 && sig.bpm < 126);
+  // Vuruş sayacı duyulan vuruşlara kilitlenir
+  float worst = 0;
+  uint32_t b0 = hMus.beats;
+  float p0 = hBeatP;
+  for (int i = 0; i < 240; i++) {
+    uint32_t s0 = hMus.beats;
+    watch(33, "vuruş", true);
+    if (hMus.beats != s0) {
+      float f = hBeatP - floorf(hBeatP);
+      worst = std::max(worst, std::min(f, 1 - f));
+    }
+  }
+  printf("    %u vuruş, sayaç %.2f, en kötü sapma %.2f, tempo %.0f\n", hMus.beats - b0, hBeatP - p0, worst, sig.bpm);
+  CHECK(hMus.beats - b0 >= 13 && fabsf(hBeatP - p0 - 15.9f) < 1.2f && worst < 0.2f);
+  // Dans: her figür, yazıya değmeden, iz bırakmadan
+  g_touch = g_smear = 0;
+  std::set<int> poses;
+  for (int k = 0; k < 8; k++) {
+    H.gust = H.hidden = false;
+    heroPlaceStrip(70 + k * 24);
+    propsLeave(true);
+    hAct(A_GROOVE);
+    for (int i = 0; i < 180; i++) {
+      watch(33, "dans", true);
+      if (H.act == A_GROOVE) poses.insert(H.pose);
+    }
+    if (k < 4) shot(("m60-dans" + std::to_string(k)).c_str());
+  }
+  printf("    %zu poz, değen %d, iz %d\n", poses.size(), g_touch, g_smear);
+  CHECK(poses.size() >= 5 && !g_touch && !g_smear);
+  // Kendi seçince de çoğunlukla dans eder
+  int dance = 0;
+  for (int i = 0; i < 200; i++) dance += heroChoose() == A_GROOVE, hLastAct[A_GROOVE] = 0;
+  CHECK(dance > 60);
+  // Uzun süre: gezer, dans eder; iz yok
+  std::set<int> acts;
+  for (int i = 0; i < 150; i++) watch(2000, "müzikli ana ekran", true), acts.insert(H.act);
+  printf("    %zu davranış, değen %d, iz %d\n", acts.size(), g_touch, g_smear);
+  CHECK(acts.count(A_GROOVE) && acts.size() > 4 && !g_touch && !g_smear);
+  CHECK(!sprOk);
+  // Çalışırken kitabını okur, başıyla ritim tutar; molada kalkıp dans eder
+  heroPlaceStrip(150);
+  hIdle(100);
+  swRunning = true;
+  homeDraw(true);
+  watch(3000, "ders", true);
+  CHECK(H.act == A_STUDY && H.pose == HP_NOD);
+  shot("m61-ders");
+  pomoBreak = true, pomoBreakUntil = millis() + 300000;
+  watch(1500, "mola", true);
+  CHECK(H.act == A_GROOVE);
+  pomoBreak = false;
+  watch(20000, "mola bitti", true);
+  CHECK(H.act == A_STUDY);
+  swRunning = false;
+  homeDraw(true);
+  // Şarkı kartı: tuşlar ve Sahne
+  toastUntil = 0;
+  int c0 = plCur;
+  tap(300, 84);
+  CHECK(plCur != c0 && shScreen == SH_HOME);
+  tap(265, 84);
+  CHECK(!plWant);
+  plTick();
+  watch(4000, "duraklatıldı", true);
+  CHECK(!hMus.on && hMusA == 0 && H.act != A_GROOVE);
+  shot("m62-ana-duraklatilmis");
+  tap(265, 84);
+  CHECK(plWant);
+  tap(265, 45);
+  CHECK(curApp == &APP_PLAYER && muTab == 1);
+  homeShow();
+  // Söz varsa dans ederken mırıldanır
+  {
+    File f = SD.open("/Muzik/Tarkan - Kuzu Kuzu.lrc", FILE_WRITE);
+    for (int i = 0; i < 40; i++) {
+      char l[64];
+      snprintf(l, sizeof l, "[%02d:%02d.00]Satır %d burada\n", i * 3 / 60, i * 3 % 60, i);
+      f.print(l);
+    }
+    f.close();
+  }
+  plPlay(7);
+  plTick();
+  plDurMs = 120000;
+  watch(2000, "söz", true);
+  CHECK(lrc && lrc->n == 40);
+  heroPlaceStrip(120);
+  hAct(A_GROOVE);
+  bool said = false;
+  for (int i = 0; i < 200 && !said; i++) {
+    plA2dpData(nullptr, 0);
+    plPosFr = plPosFr + 1455;
+    watch(33, "mırıldanma", true);
+    said = hSay_.on;
+  }
+  CHECK(said);
+  shot("m63-mirildanma");
+  // Karttaki seçimler, odak sesi
+  syStart(SY_NOISE);
+  watch(500, "odak sesi", true);
+  CHECK(syMode == SY_NOISE);
+  shot("m64-ana-odak");
+  tap(265, 84);
+  CHECK(syMode == SY_OFF);
+  // Kesintiler olursa boyama seyrelir, kahraman yine de iz bırakmaz
+  plPlay(7);
+  plTick();
+  stCalm = 2;
+  g_touch = g_smear = 0;
+  hAct(A_GROOVE);
+  for (int i = 0; i < 200; i++) {
+    watch(33, "seyrek", true);
+    stCalm = 2;
+  }
+  stCalm = 0;
+  watch(400, "seyrek bitti", true);
+  CHECK(!g_touch);
+  g_watchTick = nullptr;
+  SD.remove("/Muzik/Tarkan - Kuzu Kuzu.lrc");
+  plWant = false;
+  plTick();
+  sprInit();
+}
+
 int main() {
   setupState();
   svSinInit();
@@ -1395,6 +1583,7 @@ int main() {
   testLyrics();
   testMixer();
   testStage();
+  testHome();
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);
   printf("\n%d denetim geçti, %d hata\n", g_pass, g_fail);

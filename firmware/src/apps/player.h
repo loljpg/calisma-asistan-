@@ -1,5 +1,6 @@
 #pragma once
-// Müzik oturumunun kendi alanı (DX_MUSIC). Oturumun ana ekranı burasıdır (os/home.h): Sahne, müzikle canlı.
+// Müzik oturumunun kendi alanı (DX_MUSIC): Sahne, müzikle canlı. Ana ekranın (os/home.h) yanındaki sekme;
+// oturum en son hangisi açıktıysa onunla açılır (muTab).
 //   Sahne (music/stageui.h) · Raf: şarkılar (music/shelf.h) · Masa: ses (music/mixui.h) · Kulaklık (burada)
 // Çalma arka planda sürer: uygulamalara geçince de çalar. Çalar: music/player.h, sahne motoru: music/stage.h.
 #include "../music/player.h"
@@ -138,12 +139,17 @@ static bool plaRaw(uint8_t ev, int x, int y) {
   if (plaScr == PS_MIX) return mxRaw(ev, x, y);
   return false;
 }
-static void plaTick() {
-  uint32_t ms = millis();
-  if (plPlaying && !svMid) scStep(ms, (float*)svBuf);
-  if (scrOff) return;  // ekran kapalı: yalnızca ses
+// Hangi ekranda olunursa olunsun: çözümleme, şarkının bilgisi, kesintide yavaşlama. false: ekran kapalı
+static bool muLiveTick(uint32_t ms) {
+  if (muSounding() && !svMid) scStep(ms, (float*)svBuf);
+  if (scrOff) return false;  // ekran kapalı: yalnızca ses
   stSongTick(ms);
   stCalmTick(ms);
+  return true;
+}
+static void plaTick() {
+  uint32_t ms = millis();
+  if (!muLiveTick(ms)) return;
   if (plaScr == PS_NOW) {
     if (plaSeenGen != plGen || plaSeenBt != plBtGen) {
       plaSeenGen = plGen, plaSeenBt = plBtGen;
@@ -153,7 +159,7 @@ static void plaTick() {
     return;
   }
   static uint32_t last = 0;  // öteki ekranlar da canlı: tayf ilerlesin
-  scShow(ms, std::min(0.1f, (ms - last) * 0.001f), plPlaying && plAudio);
+  scShow(ms, std::min(0.1f, (ms - last) * 0.001f), muSounding());
   last = ms;
   if (plaScr == PS_LIB) {
     if (plaSeenGen != plGen) plaSeenGen = plGen, rfDirty = true;
@@ -167,6 +173,7 @@ static void plaTick() {
 }
 static void plaOpen() {
   static bool once = false;
+  muTab = 1;
   plaScr = PS_NOW;
   if (once) return;
   once = true;

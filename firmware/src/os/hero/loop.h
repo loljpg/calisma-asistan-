@@ -20,7 +20,7 @@ static void hPaintOut(const HRect& r) {  // şerit zaten boyandıysa yalnız dı
 static void hMoved(HRect& prev, const HRect& cur) {
   if (!prev.w && !cur.w) return;
   HRect u = hUnion(prev, cur);
-  if (prev.w && cur.w && (u.w > prev.w + cur.w + 8 || u.h > SPR_H)) {
+  if (prev.w && cur.w && (u.w > prev.w + cur.w + 8 || u.h > HC_H)) {
     hPaintOut(prev);
     hPaintOut(cur);
   } else hPaintOut(u);
@@ -48,7 +48,7 @@ static HRect hBallRect() {
 // Şerit her karede boyanmalı mı (kar, eşya, ev, süs)
 static bool hStripBusy() {
   if (hWhere != HW_HOME) return false;
-  if (hFall != FL_NONE || hDay != HD_DAY || hXmas) return true;
+  if (hFall != FL_NONE || hDay != HD_DAY || hXmas || hMusA > 0) return true;
   for (int i = 0; i < HPROP_N; i++)
     if (hProp[i].kind) return true;
   return false;
@@ -84,6 +84,7 @@ static void heroZ() {
 
 static void heroStep() {
   hT++, H.poseT++;
+  hBeatTick();
   uint32_t ms = millis();
   if (H.faceUntil && (int32_t)(ms - H.faceUntil) > 0) H.face = HF_OPEN, H.faceUntil = 0;
   if (H.face == HF_OPEN && hT % 91 < 3) H.face = HF_BLINK;
@@ -120,7 +121,7 @@ static void heroStep() {
       hAct(A_LEVEL);
       say(w.length() ? w : "Seviye " + String(hLvl()) + "!", 4200);
     }
-    if (swRunning && H.act < A_CHOICE_N && H.act != A_ROAM && H.ground && H.y == ST_FLOOR && hDay != HD_NIGHT) {
+    if (swRunning && !pomoBreak && H.act < A_CHOICE_N && H.act != A_ROAM && H.ground && H.y == ST_FLOOR && hDay != HD_NIGHT) {
       propsLeave();
       if (hBall.held == 1) ballDrop(0.8f, 0);
       H.hold = HI_NONE;
@@ -174,7 +175,7 @@ static void heroStep() {
 
 // Bütün sahne (ekran baştan çizildikten sonra)
 static void heroPaintAll() {
-  if (!sprOk || hWhere == HW_NONE) return;
+  if (!hcOk() || hWhere == HW_NONE) return;
   if (hWhere == HW_HOME) {
     hSay_.on = false;
     heroPaint(0, ST_Y, SCR_W, ST_H);
@@ -263,7 +264,7 @@ static void heroArrive() {
 // Kabuk döngüsünden (ana ekran, başlatıcı, oyunlar)
 static void heroTick() {
   static uint32_t last = 0;
-  if (!sprOk || scrOff) return;
+  if (!hcOk() || scrOff) return;
   heroInit();
   uint32_t ms = millis();
   if (hWhere == HW_NONE) {
@@ -279,7 +280,11 @@ static void heroTick() {
   if (ms - last < every) return;
   last = ms - last > 200 ? ms : last + every;
   heroStep();
+#ifdef DX_MUSIC
+  if (!stCalm || hT % (1u << stCalm) == 0) heroFrame();  // ses kesiliyorsa daha seyrek boyanır (music/stageui.h)
+#else
   heroFrame();
+#endif
   uint8_t w = hWant;
   hWant = 0;
   if (w == 1) {
@@ -299,5 +304,5 @@ static void heroTick() {
 }
 // Oyun yerini baştan çizdiyse (skor, durum satırı) kahraman bir kare bile kaybolmasın
 static void heroRefresh() {
-  if (hWhere == HW_GAME && sprOk && !H.hidden) hPaintOut(hHeroRect());
+  if (hWhere == HW_GAME && hcOk() && !H.hidden) hPaintOut(hHeroRect());
 }

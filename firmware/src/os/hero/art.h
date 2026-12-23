@@ -31,12 +31,12 @@ static const uint16_t H_GREY = rgbn(140, 150, 166), H_HAIR = rgbn(106, 82, 66), 
 static const uint16_t H_BRIM = H_WHITE, H_BRIMS = H_GREY, H_BOOT = H_HAIR, H_WOOD = H_HAIR, H_SNOW = H_WHITE, H_SNOWS = H_GREY, H_DARK = H_EYE;
 static const uint16_t H_ICE = rgbn(104, 136, 160), H_RED = rgbn(172, 58, 54), H_GREEN = rgbn(54, 100, 68), H_WARM = rgbn(222, 168, 84);
 
-// --- Sahnenin çizilen bölgesi (ekran koordinatı); çizim ara bellekte (ui/theme.h spr) ---
+// --- Sahnenin çizilen bölgesi (ekran koordinatı); çizim tuvalde (os/hero.h) ---
 static int hcX = 0, hcY = 0, hcW = 0, hcH = 0;
 static bool hcHit(int x, int y, int w, int h) { return x < hcX + hcW && x + w > hcX && y < hcY + hcH && y + h > hcY; }
 static void hRect(int x, int y, int w, int h, uint16_t c) {
   if (w <= 0 || h <= 0 || !hcHit(x, y, w, h)) return;
-  spr.fillRect(x - hcX, y - hcY, w, h, sprC(c));
+  hcFill(x - hcX, y - hcY, w, h, sprC(c));
 }
 static void hDisc(int x, int y, int r, uint16_t c) {
   if (!hcHit(x - r, y - r, 2 * r + 1, 2 * r + 1)) return;
@@ -96,8 +96,10 @@ static void rLine(int x0, int y0, int x1, int y1, uint16_t c) {
 enum HeroPose : uint8_t {
   HP_STAND, HP_WALK, HP_RUN, HP_JUMP, HP_FALL, HP_FLIP, HP_SLIDE, HP_SIT, HP_CROUCH, HP_WINDUP, HP_THROW, HP_HOLD, HP_CHEER,
   HP_DANCE, HP_LIE, HP_GLIDE, HP_WAVE, HP_PUSH, HP_LOOKUP, HP_READ, HP_DRINK, HP_SHIVER, HP_DANGLE, HP_ANGEL, HP_CARRY, HP_STRETCH,
-  HP_SCOPE, HP_UMBRELLA, HP_SWORD, HP_CLAP, HP_FACEPALM, HP_SLEEP
+  HP_SCOPE, HP_UMBRELLA, HP_SWORD, HP_CLAP, HP_FACEPALM, HP_SLEEP,
+  HP_STEP, HP_POINT, HP_PUMP, HP_ROCK, HP_NOD, HP_SWING, HP_SHOOT  // ilk beşi müziğin vuruşuyla (t: 16 = bir vuruş)
 };
+static const int HP_N = HP_SHOOT + 1;
 enum HeroFace : uint8_t { HF_OPEN, HF_BLINK, HF_HAPPY, HF_SLEEP, HF_HURT, HF_WOW, HF_ANGRY, HF_GLASS };
 
 struct HeroPoseP {
@@ -259,6 +261,44 @@ static HeroPoseP heroPoseOf(uint8_t pose, uint32_t t) {  // t: pozun kaçıncı 
       break;
     case HP_SLEEP:
       p.by = 4, p.f1x = 4, p.f2x = 6, p.hy = 1 + (int)((t / 30) & 1), p.hx = 1;
+      break;
+    // --- Vuruşla: vuruşun başında çöker, ortasında doğrulur ---
+    case HP_STEP: {  // yana adım
+      int k = (t >> 4) & 1 ? 1 : -1, d = (t & 15) < 6;
+      p.lean = k, p.hx = k * (d ? 2 : 1), p.by = d;
+      p.f1x = k < 0 ? -5 : -1, p.f2x = k < 0 ? 0 : 4, p.f1y = k > 0 && !d ? -1 : 0, p.f2y = k < 0 && !d ? -1 : 0;
+      p.h1x = k < 0 ? -5 : -1, p.h1y = 2 + d, p.h2x = k < 0 ? 1 : 5, p.h2y = 2 + d;
+      break;
+    }
+    case HP_POINT: {  // bir vuruşta kol göğe, ötekinde belin yanına
+      int k = (t >> 4) & 1, d = (t & 15) < 5;
+      p.by = d, p.lean = k ? 0 : 1, p.f1x = -5, p.f2x = 3, p.f2y = k ? 0 : -d;
+      p.h2x = k ? -2 : 7, p.h2y = k ? 4 : -8 + d, p.h1x = -5, p.h1y = 3, p.hx = k ? -1 : 1, p.hy = k ? 0 : -1;
+      break;
+    }
+    case HP_PUMP: {  // eller havada, dizler sırayla
+      int k = (t >> 4) & 1, d = (t & 15) < 6;
+      p.by = d ? 1 : -1, p.h1x = -5, p.h1y = d ? -3 : -8, p.h2x = 5, p.h2y = d ? -3 : -8;
+      p.f1y = k && !d ? -3 : 0, p.f2y = !k && !d ? -3 : 0, p.hx = k ? 1 : -1;
+      break;
+    }
+    case HP_ROCK: {  // hayali gitar, kafa sallar
+      int d = (t & 15) < 7;
+      p.lean = d, p.hx = d ? 3 : 0, p.hy = d ? 2 : -1, p.f1x = -5, p.f2x = 4, p.by = 1;
+      p.h1x = 4, p.h1y = 4 + ((t >> 2) & 1) * 2, p.h2x = 7, p.h2y = -1;
+      break;
+    }
+    case HP_NOD:  // kitabını okurken başıyla ritim tutar
+      p = heroPoseOf(HP_READ, 0);
+      p.hy = (t & 15) < 6 ? 1 : 0, p.f2y = (t & 15) < 5 ? 0 : -1;
+      break;
+    case HP_SWING:  // salıncakta: eller iplerde (t: 0 geride … 4 önde)
+      p.by = 3, p.h1x = -2, p.h1y = -5, p.h2x = 1, p.h2y = -5, p.f1x = (int)t, p.f2x = (int)t + 3, p.f1y = -2, p.f2y = -2 - (t > 2);
+      p.lean = t > 2 ? -1 : 0, p.hx = t > 2 ? -1 : 1;
+      break;
+    case HP_SHOOT:  // basket atışı: çömelir, sıçrar, bileği kırar
+      p.by = t < 6 ? 2 : -1, p.h1x = t < 6 ? 3 : 4, p.h1y = t < 6 ? 0 : -8, p.h2x = t < 6 ? 4 : 6, p.h2y = t < 6 ? 0 : t < 9 ? -10 : -8;
+      p.hy = t < 6 ? 0 : -1;
       break;
   }
   return p;

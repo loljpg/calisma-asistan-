@@ -61,7 +61,7 @@ static void heroCheer(uint8_t k) {
 }
 // Oyunun seslenip hemen oraya gelmesini beklediği an (satrançta top atmadan önce)
 static bool heroPlaceNow() {
-  if (hWhere != HW_GAME || !sprOk || !hgZone()) return false;
+  if (hWhere != HW_GAME || !hcOk() || !hgZone()) return false;
   if (H.hidden) H.hidden = false, hTail.ok = false;
   H.x = constrain(H.x, hgX0 + 11.f, hgX1 - 11.f), H.y = hgFloor, H.dir = -1;
   return true;

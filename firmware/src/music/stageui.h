@@ -1,8 +1,11 @@
 #pragma once
-// Müzik oturumu · Sahne ekranı: oturumun ana ekranı. Sahne tam ekran çalar; dokununca denetimler gelir.
+// Müzik oturumu · Sahne ekranı. Sahne tam ekran çalar; dokununca denetimler gelir. Soldaki ev simgesi (ya da
+// sol kenardan sağa kaydırma) ana ekrana döner; ana ekranda sağa kaydırınca yine buraya gelinir.
 //   dokun: denetimler · çift dokun: favori · sola/sağa: şarkı · yukarı/aşağı: sahne · sağ kenar: ses
 //   plağa basılı tut: iğnenin altında durur, çevirince sarar · başka sahnede basılı tut: sahne listesi
 #include "shelf.h"
+
+static void homeEnter(int dir);  // os/home.h
 
 static const int ST_PY = 28, ST_PH = 100;  // denetimler açıkken sahnenin şeridi
 static bool stPanel = true;
@@ -163,7 +166,7 @@ static const int ST_CX[5] = {30, 92, 160, 228, 290};
 static void stTopBar() {
   btnClear();
   fillBg(0, 0, SCR_W, ST_PY);
-  drawIcon(I_APPS, 8, 4, 20, C_TEXT2, C_BG);
+  drawIcon(I_HOME, 8, 4, 20, C_TEXT2, C_BG);
   drawIcon(I_LIST, 46, 4, 20, C_TEXT2, C_BG);
   text("Raf", 69, 15, F_XS, C_TEXT2, C_BG, ML_DATUM);
   drawIcon(I_MIXER, 98, 4, 20, fxC.c.any() || fxSet.speed ? svC1 : C_TEXT2, C_BG);
@@ -353,7 +356,7 @@ static bool stRaw(uint8_t ev, int x, int y) {
         stTapAt = millis() | 1;
       }
     } else if (abs(dx) > 40 && abs(dx) > abs(dy) * 3 / 2) {
-      if (dx > 0 && t.sx < 24) appBack();
+      if (dx > 0 && t.sx < 24) homeEnter(-1);
       else stSwipe(dx < 0 ? SW_LEFT : SW_RIGHT);
     } else if (abs(dy) > 30 && abs(dy) > abs(dx) * 3 / 2) {
       stSwipe(dy < 0 ? SW_UP : SW_DOWN);
@@ -364,7 +367,7 @@ static bool stRaw(uint8_t ev, int x, int y) {
 static void stOptions();
 static void stTopTap(int x) {
   if (!stPanel) return stShowPanel(true);
-  if (x < 38) appBack();
+  if (x < 38) homeEnter(-1);
   else if (x < 94) plaGo(PS_LIB);
   else if (x < 152) plaGo(PS_MIX);
   else if (x < 217) plaGo(PS_SCENES);

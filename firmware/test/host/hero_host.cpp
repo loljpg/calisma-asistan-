@@ -12,14 +12,7 @@
 #include <vector>
 #include <sys/time.h>
 #include <signal.h>
-#include <Arduino.h>
-static time_t g_epoch = 1766480400;  // 23 Aralık 2025 12:00 (Istanbul)
-static time_t heroFakeTime(time_t* p) {
-  time_t v = g_epoch + (time_t)(millis() / 1000);
-  if (p) *p = v;
-  return v;
-}
-#define time(p) heroFakeTime(p)
+#include "fake_clock.h"
 #include "host_sys.h"
 #include "market_sample.h"
 
@@ -38,12 +31,7 @@ static void group(const char* g) {
   printf("· %s\n", g);
 }
 
-static void setClock(int y, int mo, int d, int h, int mi, int s = 0) {  // Istanbul saati
-  struct tm t;
-  memset(&t, 0, sizeof t);
-  t.tm_year = y - 1900, t.tm_mon = mo - 1, t.tm_mday = d, t.tm_hour = h, t.tm_min = mi, t.tm_sec = s;
-  g_epoch = timegm(&t) - 3 * 3600 - (time_t)(millis() / 1000);
-}
+#include "hero_watch.h"
 static void run(int ms, int each = 33) {
   for (int i = 0; i < ms; i += each) {
     g_ms += each;
@@ -62,10 +50,10 @@ static void act(uint8_t a) {
 static void sheetPoses() {  // bütün pozlar 3 kat büyük
   static const char* N[] = {"STAND", "WALK", "RUN", "JUMP", "FALL", "FLIP", "SLIDE", "SIT", "CROUCH", "WINDUP", "THROW", "HOLD", "CHEER",
                             "DANCE", "LIE", "GLIDE", "WAVE", "PUSH", "LOOKUP", "READ", "DRINK", "SHIVER", "DANGLE", "ANGEL", "CARRY", "STRETCH",
-                            "SCOPE", "UMBR", "SWORD", "CLAP", "PALM", "SLEEP"};
-  for (int pg = 0; pg < 4; pg++) {
+                            "SCOPE", "UMBR", "SWORD", "CLAP", "PALM", "SLEEP", "STEP", "POINT", "PUMP", "ROCK", "NOD", "SWING", "SHOOT"};
+  for (int pg = 0; pg * 8 < HP_N; pg++) {
     fillBg(0, 0, 320, 240);
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 8 && pg * 8 + i < HP_N; i++) {
       int p = pg * 8 + i, x = 40 + (i % 4) * 80, y = 108 + (i / 4) * 118;
       HeroLook k;
       k.w = &HWINDS[p % 8], k.santa = p % 5 == 0, k.face = p % 8, k.ex = 0, k.ey = 0;
@@ -172,96 +160,6 @@ static void preview(const std::string& only) {
     shot("h-kart");
     ov = Overlay();
   }
-}
-
-// ---------------------------------------------------------------------------
-// Denetim: kahraman yazıya, kutuya, simgeye değmez; arkasında iz bırakmaz
-// ---------------------------------------------------------------------------
-typedef std::vector<uint16_t> Buf;
-static Buf g_ref;
-static void refTake(void (*draw)()) {  // aynı ekranın kahramansız hali
-  Buf keep(tft.buf(), tft.buf() + 320 * 240);
-  std::vector<uint8_t> occ(occBits, occBits + OCC_STRIDE * OCC_H);
-  OccLine ln[OCC_LINES];
-  memcpy(ln, occLine, sizeof ln);
-  uint8_t n = occLineN, w = hWhere;
-  hWhere = HW_NONE;
-  draw();
-  g_ref.assign(tft.buf(), tft.buf() + 320 * 240);
-  hWhere = w;
-  memcpy(tft.buf(), keep.data(), keep.size() * 2);
-  memcpy(occBits, occ.data(), occ.size());
-  memcpy(occLine, ln, sizeof ln);
-  occLineN = n;
-}
-static bool inRect(int x, int y, const HRect& r) { return r.w && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
-static int g_smear = 0, g_touch = 0, g_seen = 0;
-static std::string g_why;
-static bool frameOk(const char* tag) {
-  static int dumps = 0;
-  int bad = -1, kind = 0;
-  const uint16_t* b = tft.buf();
-  std::vector<HRect> ok = {hPrevHero, hPrevBall, hPrevShot};
-  for (int i = 0; i < HBIT_N; i++)
-    if (hBit[i].life || hBit[i].lx >= 0) ok.push_back(HRect{(int16_t)(hBit[i].lx - 2), (int16_t)(hBit[i].ly - 6), 6, 9});
-  if (hSay_.on) ok.push_back(HRect{hSay_.x, hSay_.y, hSay_.w, hSay_.h});
-  HRect sp = {0, 0, 0, 0};
-  if (hSplat.on) sp = HRect{(int16_t)(hSplat.x - SPL_R - 2), (int16_t)(hSplat.y - SPL_R - 2), 2 * SPL_R + 6, 2 * SPL_R + 36};
-  for (int y = 0; y < 240 && bad < 0; y++) {
-    bool line = false;
-    for (int i = 0; i < occLineN; i++) line |= occLine[i].y == y;
-    for (int x = 0; x < 320; x++) {
-      int i = y * 320 + x;
-      if (b[i] == g_ref[i] || inRect(x, y, sp)) continue;
-      if (g_ref[i] != C_BG && !line) {
-        bad = i, kind = 1;
-        break;
-      }
-      if (hWhere == HW_HOME && y >= ST_Y && y < ST_FLOOR) continue;
-      bool in = false;
-      for (auto& r : ok) in |= inRect(x, y, r);
-      if (!in) {
-        bad = i, kind = 2;
-        break;
-      }
-    }
-  }
-  if (bad < 0) return true;
-  if (kind == 1) g_touch++;
-  else g_smear++;
-  if (dumps++ < 6) {
-    char s[200];
-    snprintf(s, sizeof s, "%s: (%d,%d) %s; davranış %d evre %d kare %u, kahraman (%.0f,%.0f) top (%.0f,%.0f)", tag, bad % 320, bad / 320,
-             kind == 1 ? "yazıya değdi" : "iz kaldı", H.act, H.ph, (unsigned)hT, H.x, H.y, hBall.x, hBall.y);
-    printf("    %s\n", s);
-    if (getenv("AYR")) {
-      printf("      ekran %d yer %d önceki kahraman %d,%d %dx%d · ekran %04x olması gereken %04x · dolu %d\n", shScreen, hWhere, hPrevHero.x, hPrevHero.y, hPrevHero.w, hPrevHero.h, b[bad], g_ref[bad], occAt(bad % 320, bad / 320));
-      for (int i = 0; i < HBIT_N; i++)
-        if (hBit[i].life || hBit[i].lx >= 0) printf("      parça %d ömür %d (%.1f,%.1f) son %d,%d tür %d\n", i, hBit[i].life, hBit[i].x, hBit[i].y, hBit[i].lx, hBit[i].ly, hBit[i].kind);
-    }
-    shot(("hata-" + std::to_string(dumps)).c_str());
-  }
-  return false;
-}
-static void refHome() { homeDraw(true); }
-static void refLauncher() { launcherDraw(true); }
-// ms boyunca her kareyi denetler; dakika, sayfa ya da ekran değişince kahramansız hali yeniden alınır
-static bool watch(int ms, const char* tag, bool keepAwake) {
-  bool ok = true;
-  int lastMin = -1, lastScr = -1, lastPg = -1, lastUn = -1;
-  for (int i = 0; i < ms; i += 33) {
-    if (keepAwake) awake();
-    g_ms += 33;
-    shellTick();
-    int m = minutesOfDay();
-    if (m != lastMin || shScreen != lastScr || lnPage != lastPg || noticeUnread != lastUn || swRunning) {
-      lastMin = m, lastScr = shScreen, lastPg = lnPage, lastUn = noticeUnread;
-      refTake(shScreen == SH_HOME ? refHome : refLauncher);
-    }
-    ok &= frameOk(tag);
-    if (!H.hidden) g_seen++;
-  }
-  return ok;
 }
 
 static void testDay() {
