@@ -310,8 +310,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Kartta ve gerçek havuzda denenmedi: hız, ısı, public-pool.io'nun suggest_difficulty'yi kabulü. Belge: docs/satoshi.md.
 - Sinan "Yayınla" (Dec 20, bu oturumda) → main 2d6a931, fw-v184.
 
-
-## Müzik oturumu baştan (dev/daxen, 22.12.2026)
+## Müzik oturumu baştan (main a134193, fw-v191, 23.12.2026)
+- Sinan "Yayınla" (Dec 23, kart onayıyla) → main a134193, fw-v191 (kahraman fw-v189'da çıkmıştı).
 - Kullanıcı (Dec 22): "Müzik modu çalışmıyor, güncelleme indirilemedi diyor… güncelleme sorununu çöz ve orayı
   tamamen baştan tasarla, beni gerçek anlamda şaşırt… müzik modunu kendine ait bir alana çevir."
 - **İndirme (53dca4f):** eski yolun zayıf yerleri: yalnız açılışta, ~23 sn'lik Wi-Fi penceresi, tek deneme,
