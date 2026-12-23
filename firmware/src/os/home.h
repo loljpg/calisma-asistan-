@@ -87,7 +87,7 @@ static void homeDrawWeather(bool = true) {
   bool c = plBtConnected(), synth = syMode != SY_OFF;
   if (synth) {  // odak sesi ya da Stylophone: şarkının yerine sesin adı
     bool st = syMode == SY_STYLO;
-    drawIcon(st ? I_STYLO : syNoise == NZ_RAIN ? I_RAIN : I_WAVE, 218, 30, 24, C_ACC, C_BG);
+    drawIcon(st ? I_STYLO : NZ_ICON[syNoise], 218, 30, 24, C_ACC, C_BG);
     text(st ? "Stylophone" : "Odak sesi", 312, 31, F_XS, st ? C_TEXT : C_TEXT2, C_BG, TR_DATUM);
     if (!st) text(NZ_NAMES[syNoise], 312, 46, F_XS, C_TEXT, C_BG, TR_DATUM);
   } else if (plCur >= 0) {  // kısa ad (eksiz) iki satıra kadar, altında sanatçı

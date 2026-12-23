@@ -719,6 +719,7 @@ static bool plDecodeNext() {
 }
 
 #include "synth.h"  // Stylophone ve odak sesleri: çalarken MP3'ün yerine
+static const uint8_t NZ_ICON[NZ_COUNT] = {I_WAVE, I_WAVE, I_WAVE, I_RAIN, I_WAVE, I_CUP, I_FLAME, I_MOON, I_STORM, I_TRAIN, I_NOTE};
 static void syStop();  // aşağıda (MP3 çalınca ses üreteci durur)
 
 // Bluetooth görevinden: istenen çerçeveleri verir, ses düzeyini uygular (kulak için karesel eğri)
@@ -810,6 +811,7 @@ static int32_t plA2dpData(Frame* f, int32_t count) {
   } else if (!run) {
     plSpin = 0;
   }
+  if (syBed && n > 0) syBedMix(f, n, (plVol * plVol * 256 / 10000) * plFade >> 8);
   for (int32_t i = n; i < count; i++) f[i].channel1 = f[i].channel2 = 0;
   plFrames = plFrames + n;
   return count;
@@ -1005,6 +1007,8 @@ static void plSave() {
   prefs.putBool("odk", plFocusPlay);
   prefs.putBool("fav", plFavOnly);
   prefs.putUChar("ekr", muTab);
+  prefs.putUChar("nzb", syBed);
+  prefs.putUChar("nzl", syBedLv);
   prefs.end();
 }
 
@@ -1297,7 +1301,7 @@ static bool plFavToggle(int i) {  // true: şimdi favori
   return on;
 }
 
-static bool muSounding() { return plAudio && plPlaying; }  // kulaklıkta müzik duyuluyor (sahne ve kahraman canlanır)
+static bool muSounding() { return plAudio && (plPlaying || (syMode == SY_NOISE && syNoise == NZ_LOFI)); }  // kulaklıkta müzik duyuluyor (sahne ve kahraman canlanır)
 
 // Uyku zamanlayıcısı: süre dolunca son 30 sn'de ses azalır ve durur; ya da şarkı bitince durur
 static uint32_t plSleepAt = 0;   // millis; 0: kapalı
@@ -1351,6 +1355,12 @@ static void syStop() {
   syMode = SY_OFF;
   syInc = 0;
   syEndAt = 0;
+  plGen++;
+}
+static void syBedSet(int kind) {  // şarkının altındaki ortam sesi; -1: yok
+  syBed = 0;
+  if (syMode == SY_OFF) syReset();
+  syBed = (uint8_t)(kind + 1);
   plGen++;
 }
 static void syStart(uint8_t mode) {
@@ -1410,6 +1420,8 @@ static void plLoadPrefs() {
   plFavOnly = prefs.getBool("fav", false);
   muTab = prefs.getUChar("ekr", 0) == 1;
   plWifiCh = prefs.getUChar("wch", 0);
+  syBed = prefs.getUChar("nzb", 0), syBedLv = prefs.getUChar("nzl", 1) % 3;
+  if (syBed > NZ_LOFI) syBed = 0;  // lo-fi şarkının altına serilmez
   String k = prefs.getString("kul", "");
   prefs.end();
   plSetTarget(k);

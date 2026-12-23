@@ -790,8 +790,9 @@ static void testSynth() {
   group("Ses üreteci: düzeyler, kırpılma, iki kanal");
   for (int k = 0; k < NZ_COUNT; k++) {
     int64_t pk;
-    double r = synthRms(SY_NOISE, k, &pk);
-    CHECK(r > 2500 && r < 6000);  // aşağı yukarı eşit ses (dalga kabarıp çekildiği için biraz düşük)
+    double r = synthRms(SY_NOISE, k, &pk, k == NZ_LOFI ? 40 : k >= NZ_CAFE ? 12 : 3);  // lo-fi yavaş yavaş kurulur
+    if (r <= 2300 || r >= 6000 || pk >= 32000) printf("    %s: rms %.0f tepe %lld\n", NZ_NAMES[k], r, (long long)pk);
+    CHECK(r > 2300 && r < 6000);  // aşağı yukarı eşit ses (dalga kabarıp çekildiği için biraz düşük)
     CHECK(pk < 32000);            // kırpılmaz
   }
   {
@@ -861,11 +862,18 @@ static void testSynthApps() {
   homeShow();
   openApp(AID_FOCUS);
   CHECK(curApp == &APP_FOCUS);
-  tap(150, FOC_Y + NZ_PINK * FOC_ROW + 15);
+  auto ftap = [](int kind) {  // sesin karesi; -1: sustur
+    int i = NZ_COUNT, x, y;
+    for (int j = 0; j < NZ_COUNT; j++)
+      if (kind >= 0 && FOC_ORDER[j] == kind) i = j;
+    focCell(i, x, y);
+    tap(x + 40, y + 16);
+  };
+  ftap(NZ_PINK);
   CHECK(syMode == SY_NOISE && syNoise == NZ_PINK && !plWant && syEndAt == 0);
-  tap(FOC_DUR_X + (SCR_W - 12 - FOC_DUR_X) * 5 / 8, FOC_DUR_Y + 14);  // 50 dk
+  tap(FOC_DUR_X + 30, FOC_DUR_Y + 14), tap(FOC_DUR_X + 30, FOC_DUR_Y + 14);  // 50 dk
   CHECK(focDur == 2 && syEndAt - millis() > 49 * 60000UL && syEndAt - millis() <= 50 * 60000UL);
-  tap(150, FOC_Y + NZ_RAIN * FOC_ROW + 15);  // başka ses: geçer, süre yeniden
+  ftap(NZ_RAIN);  // başka ses: geçer, süre yeniden
   CHECK(syMode == SY_NOISE && syNoise == NZ_RAIN && syEndAt - millis() > 49 * 60000UL);
   int v = plVol;
   tap(294, HDR_H + 15);
@@ -876,7 +884,7 @@ static void testSynthApps() {
   CHECK(curApp == nullptr && syMode == SY_NOISE);
   openApp(AID_FOCUS);
   CHECK(curApp == &APP_FOCUS && syMode == SY_NOISE);
-  tap(150, FOC_Y + NZ_RAIN * FOC_ROW + 15);  // çalana dokun: durur
+  ftap(NZ_RAIN);  // çalana dokun: durur
   CHECK(syMode == SY_OFF);
   {
     Preferences p;
@@ -887,8 +895,40 @@ static void testSynthApps() {
   a2dp.conn = false;
   plTick();
   toastUntil = 0;
-  tap(150, FOC_Y + NZ_WHITE * FOC_ROW + 15);
+  ftap(NZ_WHITE);
   CHECK(syMode == SY_OFF && toastUntil > millis());  // kulaklıksız çalmaz, söyler
+  toastUntil = 0;
+  // Lo-fi: çalarken sahne ve kahraman onu da duyar
+  a2dp.conn = true;
+  plTick();
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
+  ftap(NZ_LOFI);
+  CHECK(syMode == SY_NOISE && syNoise == NZ_LOFI && muSounding());
+  shot("m35b-lofi");
+  // Şarkının altına serme: şarkı durmaz, ses ona karışır; düzey ve seçim saklanır
+  tap(12 + FOC_MODE_W * 3 / 4, FOC_DUR_Y + 12);
+  CHECK(focMode == 1 && syMode == SY_NOISE);
+  plPlay(0);
+  plTick();
+  CHECK(syMode == SY_OFF && plWant);
+  plVol = 80;
+  ftap(NZ_LOFI);
+  CHECK(syBed == 0 && toastUntil);  // lo-fi serilmez
+  toastUntil = 0;
+  ftap(NZ_RAIN);
+  CHECK(syBed == NZ_RAIN + 1 && plWant && syMode == SY_OFF);
+  tap(FOC_DUR_X + 30, FOC_DUR_Y + 14);  // orta → çok
+  CHECK(syBedLv == 2);
+  shot("m35c-altina");
+  syBed = 0;
+  plLoadPrefs();
+  CHECK(syBed == NZ_RAIN + 1 && syBedLv == 2);
+  ftap(-1);
+  CHECK(syBed == 0);
+  tap(20, FOC_DUR_Y + 12);
+  CHECK(focMode == 0);
+  plWant = false;
+  plTick();
   appBack();
 
   group("Stylophone");
@@ -1244,6 +1284,35 @@ static void testMixer() {
   p0 = plPosFr;
   for (int i = 0; i < 40; i++) plA2dpData(f, 1024);
   CHECK(plSpin == 1);
+  {  // şarkının altına serilen ses: şarkının çerçevelerine eklenir, düzeyiyle artar, duraklatınca o da susar
+    auto level = [&](int bed, int lv) {
+      writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 200);
+      plPlay(0);
+      plPlaying = true;
+      syBedSet(bed), syBedLv = lv;
+      double d = 0;
+      for (int b = 0; b < 100; b++) {
+        plPullAt = millis();
+        while (plMq && plReadOnce()) {
+        }
+        plA2dpData(f, 1024);
+        if (b >= 50)
+          for (int i = 1; i < 1024; i++) d += std::abs((int)f[i].channel1 - (int)f[i - 1].channel1);
+      }
+      return d / 51150;
+    };
+    double dry = level(-1, 1), wet = level(NZ_RAIN, 1), wetter = level(NZ_RAIN, 2);
+    printf("    örnekler arası oynama: şarkı %.0f, altında yağmur %.0f, çok %.0f\n", dry, wet, wetter);
+    CHECK(dry < 5 && wet > 50 && wetter > wet * 1.3);
+    plWant = plPlaying = false;
+    for (int i = 0; i < 60; i++) plA2dpData(f, 1024);
+    CHECK(f[1000].channel1 == 0 && f[500].channel2 == 0);
+    syBedSet(-1), syBedLv = 1;
+    writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 40);
+    plPlay(0);
+    plWant = plPlaying = true;
+    plA2dpData(f, 64);
+  }
   plStopFx = false;  // istenmezse hemen susar
   plWant = plPlaying = false;
   plA2dpData(f, 64);
@@ -1469,15 +1538,18 @@ static void testHome() {
   printf("    %zu poz, değen %d, iz %d\n", poses.size(), g_touch, g_smear);
   CHECK(poses.size() >= 5 && !g_touch && !g_smear);
   // Kendi seçince de çoğunlukla dans eder
+  hSetForce = SE_NONE, hSet = HeroSet();  // (mevsimin nesnesi kurulacaksa önce onu kurar)
   int dance = 0;
   for (int i = 0; i < 200; i++) dance += heroChoose() == A_GROOVE, hLastAct[A_GROOVE] = 0;
   CHECK(dance > 60);
   // Uzun süre: gezer, dans eder; iz yok
+  hSetForce = -1, hSet = HeroSet();
   std::set<int> acts;
   for (int i = 0; i < 150; i++) watch(2000, "müzikli ana ekran", true), acts.insert(H.act);
   printf("    %zu davranış, değen %d, iz %d\n", acts.size(), g_touch, g_smear);
   CHECK(acts.count(A_GROOVE) && acts.size() > 4 && !g_touch && !g_smear);
   CHECK(!sprOk);
+  hSetForce = SE_NONE, hSet = HeroSet();
   // Çalışırken kitabını okur, başıyla ritim tutar; molada kalkıp dans eder
   heroPlaceStrip(150);
   hIdle(100);
