@@ -46,8 +46,8 @@ jobs:
             cp ../app/keys/debug.keystore ~/.android/debug.keystore
           fi
 
-      - name: APK derle
-        run: gradle assembleRelease -Pvcode=${GITHUB_RUN_NUMBER} --no-daemon --stacktrace
+      - name: Dene ve APK derle
+        run: gradle testReleaseUnitTest assembleRelease -Pvcode=${GITHUB_RUN_NUMBER} --no-daemon --stacktrace
 
       - name: APK'yı adlandır
         run: cp app/build/outputs/apk/release/app-release.apk "../muzik-kopru-v${GITHUB_RUN_NUMBER}.apk"

@@ -54,7 +54,7 @@ final class Finder {
     }
 
     // ---------------------------------------------------------------- şarkı
-    List<Item> songs(String q, String appName) throws IOException {
+    List<Item> songs(String q, String appName) {
         List<Item> r = new ArrayList<>();
         r.add(new Item(Wire.SONG, "“" + q + "”", appName + " ne bulursa çalsın", q, false));
         for (Song s : local(q)) {
@@ -62,19 +62,14 @@ final class Finder {
             r.add(s.item());
         }
         Set<String> seen = new HashSet<>();
-        IOException err = null;
         try {
             itunes(q, r, seen);
-        } catch (IOException | JSONException e) {
-            err = new IOException(e.getMessage());
+        } catch (IOException | JSONException ignored) {
         }
         if (seen.isEmpty()) try {
             lrclib(q, r, seen);
-            err = null;
-        } catch (IOException | JSONException e) {
-            if (err == null) err = new IOException(e.getMessage());
+        } catch (IOException | JSONException ignored) {  // arama sunucuları kapalıysa da ilk satır iş görür
         }
-        if (err != null && r.size() == 1) throw err;
         r.add(new Item(Wire.SONG, "“" + q + "” listesi", "Bu adda bir çalma listesi", q, true));
         return r;
     }

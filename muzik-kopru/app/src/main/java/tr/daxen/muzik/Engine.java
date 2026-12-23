@@ -88,7 +88,7 @@ final class Engine implements Core.Host, Capture.Out, Radio.Events, Player.Event
     private Finder.Song song;
     private MediaProjection mp;
     private Capture cap;
-    private volatile boolean capOn;
+    volatile boolean capOn;             // ses paylaşımı açık
     private long sourceAt;
 
     // yakalanan ses (yakalama görevi)
@@ -448,7 +448,11 @@ final class Engine implements Core.Host, Capture.Out, Radio.Events, Player.Event
                     if (l != null) core.lyrics(g, l.ms, l.text);
                     return;
                 } catch (IOException e) {
-                    SystemClock.sleep(3000L << i);
+                    try {
+                        Thread.sleep(3000L << i);
+                    } catch (InterruptedException x) {
+                        return;
+                    }
                 }
             }
         });

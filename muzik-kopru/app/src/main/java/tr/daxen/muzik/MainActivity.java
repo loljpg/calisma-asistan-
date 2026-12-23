@@ -163,7 +163,7 @@ public final class MainActivity extends Activity {
             else begin();
         });
         c.addView(main, wide(dp(14)));
-        share = button("Ses paylaşımını yeniden aç", LINE, v -> askShare());
+        share = button("Ses paylaşımını aç", LINE, v -> askShare());
         c.addView(share, wide(dp(8)));
 
         c = card(root);
