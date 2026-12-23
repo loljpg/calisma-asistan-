@@ -9,6 +9,8 @@
 // Her paket 8 baytla başlar: 'D' 'M' tür sürüm, u32 anahtar (eşleşmede kartın verdiği). Küçük uçlu.
 //   telefon → kart: H merhaba · A ses · M şarkı bilgisi · L sözler · C kapak · S liste · K komut alındı
 //   kart → telefon: w karşılama · f durum (hangi paketler geldi) · c komut
+// Komutların yükü (AkOp): SEEK u32 ms · FIND istek no, tür, yazı · LIST istek no, tür · PICK istek no, satır ·
+//   MARK yer (0 çalışma, 1 mola), istek no, satır: o satırı pomodoroya ayır · GO yer: ayrılanı çal
 #include <stdint.h>
 #include <string.h>
 #include "codec.h"
@@ -20,7 +22,7 @@ static const int AK_AHDR = 24;                     // ses paketinin başlığı
 static const int AK_PKT = AK_AHDR + AK_PAYW * 4;   // en uzun paket
 static const int AK_MAXN = 24;                     // halkada en çok paket
 
-enum AkOp : uint8_t { AO_PLAY = 1, AO_PAUSE, AO_NEXT, AO_PREV, AO_SEEK, AO_FIND, AO_PICK, AO_LIST, AO_UNPAIR };
+enum AkOp : uint8_t { AO_PLAY = 1, AO_PAUSE, AO_NEXT, AO_PREV, AO_SEEK, AO_FIND, AO_PICK, AO_LIST, AO_UNPAIR, AO_MARK, AO_GO };
 enum AkKind : uint8_t { AK_SONG = 0, AK_RADIO = 1, AK_LOCAL = 2 };
 
 static inline uint16_t akU16(const uint8_t* p) { return (uint16_t)(p[0] | p[1] << 8); }
@@ -184,7 +186,7 @@ static const uint8_t* akStr(const uint8_t* p, const uint8_t* e, char* out, int c
   return p + k;
 }
 struct AkMeta {
-  uint8_t ver = 0, flags = 0, gen = 0, src = 0;  // flags: 1 çalıyor, 2 yer değiştirilebilir, 4 canlı yayın
+  uint8_t ver = 0, flags = 0, gen = 0, src = 0;  // flags: 1 çalıyor, 2 yer değiştirilebilir, 4 canlı yayın, 8 kapağı var
   uint32_t durMs = 0, posMs = 0;
   char title[92] = "", artist[64] = "", app[28] = "", note[112] = "";
 };

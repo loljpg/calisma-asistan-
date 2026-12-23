@@ -5,7 +5,8 @@ import java.nio.charset.StandardCharsets;
 /** Kartla konuşmanın biçimi; kart tarafı firmware/src/akis/proto.h (aynı sayılar). Android'siz: bilgisayarda da denenir. */
 final class Wire {
     static final int PORT = 47833, VER = 1, PAYW = 352, AHDR = 24, MAX_SLOTS = 24;
-    static final int OP_PLAY = 1, OP_PAUSE = 2, OP_NEXT = 3, OP_PREV = 4, OP_SEEK = 5, OP_FIND = 6, OP_PICK = 7, OP_LIST = 8, OP_UNPAIR = 9;
+    static final int OP_PLAY = 1, OP_PAUSE = 2, OP_NEXT = 3, OP_PREV = 4, OP_SEEK = 5, OP_FIND = 6, OP_PICK = 7, OP_LIST = 8, OP_UNPAIR = 9,
+            OP_MARK = 10, OP_GO = 11;
     static final int SONG = 0, RADIO = 1, LOCAL = 2;
     static final int LYR = 1016, LIST = 1000, COVER = 2560;
 
@@ -71,7 +72,7 @@ final class Wire {
         return b;
     }
 
-    /** Şarkı bilgisi. flags: 1 çalıyor, 2 yer değiştirilebilir, 4 canlı yayın */
+    /** Şarkı bilgisi. flags: 1 çalıyor, 2 yer değiştirilebilir, 4 canlı yayın, 8 kapağı var */
     static byte[] meta(int key, int ver, int flags, int gen, int src, long dur, long pos, String title, String artist, String app, String note) {
         byte[] t = utf(title, 90), a = utf(artist, 62), p = utf(app, 26), n = utf(note, 110);
         byte[] b = head('M', key, 24 + t.length + a.length + p.length + n.length);
@@ -101,6 +102,23 @@ final class Wire {
         p16(b, 12, total);
         b[14] = (byte) (i - from);
         return java.util.Arrays.copyOf(b, p);
+    }
+
+    /** Kapağın yarısı (part 0/1); art: COVER bayt */
+    static byte[] cover(int key, int ver, int gen, int part, byte[] art) {
+        byte[] b = head('C', key, 12 + COVER / 2);
+        b[8] = (byte) ver;
+        b[9] = (byte) part;
+        b[10] = (byte) gen;
+        System.arraycopy(art, part * COVER / 2, b, 12, COVER / 2);
+        return b;
+    }
+
+    /** Komut alındı */
+    static byte[] ack(int key, int id) {
+        byte[] b = head('K', key, 9);
+        b[8] = (byte) id;
+        return b;
     }
 
     /** Listenin bir satırı */

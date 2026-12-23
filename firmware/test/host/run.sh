@@ -2,7 +2,7 @@
 # DAXEN VANE · bilgisayarda test ve önizleme (kart gerekmez; gerçek yazılım kodu sahte ekranla derlenir)
 #
 #   ./run.sh test      birim testleri + bütün ekran senaryoları + kahraman ve oyunlar (hero_host.cpp) +
-#                      müzik oturumunun yazılımı (DX_MUSIC) + futbol,
+#                      müzik oturumunun yazılımı (DX_MUSIC) + telefondan müzik (DX_AKIS) + futbol,
 #                      AddressSanitizer ve UndefinedBehaviorSanitizer açık (bellek ve tanımsız davranış hataları)
 #   ./run.sh preview   ekran görüntüleri: out/*.png (Python 3 ve Pillow gerekir)
 #   ./run.sh preview s5   yalnızca bir senaryo
@@ -49,6 +49,9 @@ $CXX $CXXF $INC "$HERE/preview.cpp" $COMMON $LUAOBJ -o "$BUILD/preview"
 $CXX $CXXF $INC "$HERE/hero_host.cpp" $COMMON $LUAOBJ -o "$BUILD/hero"
 # Müzik oturumu: aynı arayüz DX_MUSIC ile (Wi-Fi'li uygulamalar yok, çalar var); kulaklık ve MP3 çözücü taklit
 $CXX $CXXF -DDX_MUSIC=1 -I"$HERE/mshim" $INC "$HERE/music_host.cpp" $COMMON -o "$BUILD/music"
+# Telefondan müzik: arayüz ve bağlantı (sahte telefon), ses kodeği ve UDP taşıması (telefonun Java koduyla)
+$CXX $CXXF -DDX_AKIS=1 -I"$HERE/mshim" $INC "$HERE/akis_ui.cpp" $COMMON -o "$BUILD/akisui"
+$CXX $CXXF -I"$SRC" "$HERE/akis_host.cpp" -o "$BUILD/akis"
 # Futbol oturumu: oyun akışı, telefon paketleri, motor (donanımsız; test/futbol/app.cpp)
 $CXX $CXXF -I"$SRC/apps/games/futbol" "$HERE/../futbol/app.cpp" -o "$BUILD/futbol"
 
@@ -67,6 +70,30 @@ printf 'Türev | Değişim oranı\nİntegral | Alan\n' >"$SD/daxen/kartlar/ornek
 export DAXEN_SD="$SD" DAXEN_OUT="$OUT"
 export ASAN_OPTIONS="detect_leaks=0:abort_on_error=1" UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1"
 
+# Telefondaki gerçek kodlayıcı ve gönderici (muzik-kopru, Java) karttaki çözücü ve halkaya karşı: gerçek UDP,
+# paket kaybı ve gecikmeyle 12 saniye ses. Java yoksa atlanır.
+akis_kopru() {
+  command -v javac >/dev/null || { echo "javac yok: telefon tarafının denemesi atlandı"; return 0; }
+  local d="$SD/kopru" i=0 p="$HERE/../../../muzik-kopru/app/src/main/java/tr/daxen/muzik"
+  mkdir -p "$d"
+  javac -d "$d/cls" "$p/Encoder.java" "$p/Wire.java" "$p/Sender.java" "$HERE/AkisKopru.java"
+  java -cp "$d/cls" tr.daxen.muzik.AkisKopru uret "$d/s.raw" 12
+  java -cp "$d/cls" tr.daxen.muzik.AkisKopru kodla "$d/s.raw" "$d/s.ak" 32
+  "$BUILD/akis" kodek "$d/s.raw" "$d/s.ak"
+  local -a jobs=()
+  for c in "0 5 16" "10 40 14"; do
+    i=$((i + 1))
+    (
+      set -- $c
+      "$BUILD/akis" kart $((47900 + i)) "$1" "$2" "$d/s.raw" "$3" & k=$!
+      sleep 0.4
+      java -cp "$d/cls" tr.daxen.muzik.AkisKopru yolla $((47900 + i)) "$d/s.raw"
+      wait $k
+    ) & jobs+=($!)
+  done
+  for j in "${jobs[@]}"; do wait "$j"; done
+}
+
 if [ "$MODE" = test ]; then
   echo "birim testleri…"
   "$BUILD/tests"
@@ -76,13 +103,18 @@ if [ "$MODE" = test ]; then
   UZUN="${UZUN:-3}" "$BUILD/hero" test
   echo "müzik oturumu…"
   "$BUILD/music" | grep -v "^·"
+  echo "telefondan müzik…"
+  python3 "$HERE/../../tools/make_akis_fonts.py" --check
+  "$BUILD/akisui" | grep -v "^·"
+  "$BUILD/akis" birim
+  akis_kopru
   echo "futbol oturumu…"
   "$BUILD/futbol"
   rm -f "$OUT"/*.ppm
   echo "hepsi geçti"
 else
   "$BUILD/preview" $ONLY >/dev/null
-  [ -z "$ONLY" ] && "$BUILD/hero" kare >/dev/null && "$BUILD/music" >/dev/null && "$BUILD/futbol" "$OUT" >/dev/null
+  [ -z "$ONLY" ] && "$BUILD/hero" kare >/dev/null && "$BUILD/music" >/dev/null && "$BUILD/akisui" >/dev/null && "$BUILD/futbol" "$OUT" >/dev/null
   python3 "$HERE/topng.py" "$OUT"
   echo "görüntüler: $OUT"
 fi

@@ -1,7 +1,7 @@
 #pragma once
 // Akış oturumu · ses çözücü (docs/akis.md). Telefondaki kodlayıcının (muzik-kopru, Encoder.java) eşi.
 // Neden hazır bir biçim değil: kartta boş bellek az. MP3 24 KB, AAC 60 KB'tan fazla ister; bu çözücünün bütün
-// durumu 3,2 KB, işlemci payı MP3'ün üçte biri. 128–264 kbps.
+// durumu 4,1 KB, işlemci payı MP3'ün üçte biri. 128–264 kbps.
 //   Çerçeve 256 × 2 örnek (5,8 ms); 512 örneklik sinüs pencereli MDCT; 21 bant.
 //   Bit dizisi (32 bitlik sözcükler, en üst bit önce): niceleme düzeyi 7, orta/yan 1; her kanalda bant yükseklikleri
 //   (ilki 6 bit, sonrakiler fark) ve katsayılar (Rice kodu; sessize yakın bantlar dörderli gruplarla).
@@ -59,6 +59,7 @@ struct AkBits {
 struct AkDecoder {
   float ov[2][AK_N / 2];  // önceki pencerenin ikinci yarısı
   float x[2][AK_N];
+  float t[AK_N];  // dönüşümün ara yeri (Bluetooth görevinin yığını küçük)
   uint32_t rnd = 1;
   uint32_t bad = 0;  // bozuk çerçeve
 
@@ -140,8 +141,7 @@ struct AkDecoder {
       }
     }
   }
-  static void dct4(float* x) {  // 256 nokta, kendi tersi
-    float t[AK_N];
+  void dct4(float* x) {  // 256 nokta, kendi tersi
     for (int n = 0; n < 128; n++) {
       float a = x[2 * n], b = x[AK_N - 1 - 2 * n], c = AK_TW[2 * n], s = AK_TW[2 * n + 1];
       t[2 * n] = a * c + b * s, t[2 * n + 1] = b * c - a * s;

@@ -16,6 +16,19 @@
 static uint16_t rd16(const uint8_t* p) { return p[0] | p[1] << 8; }
 static uint32_t rd32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
+#ifdef DX_AKIS
+// Telefondan müzik oturumu (src/akis): SD açılmaz, yazı tipleri yazılımın içinde; harfler doğrudan flaştan çizilir.
+#include "../akis/fontpack.h"
+static const bool packOk = true;
+struct PackLock {
+  PackLock() {}
+};
+static bool packRead(uint32_t off, void* buf, size_t n) {
+  if (off + n > sizeof AK_PACK) return false;
+  memcpy(buf, (const uint8_t*)AK_PACK + off, n);
+  return true;
+}
+#else
 // --- Varlık paketi (tek dosya, açık kalır; okumalar kendi kilidinde) ---
 static File packF;
 static volatile bool packOk = false;
@@ -57,6 +70,7 @@ static bool packOpen() {
   packOk = true;
   return true;
 }
+#endif
 
 static bool packFind(const char* name, uint32_t& off, uint32_t& len) {
   uint8_t c[4];
@@ -74,6 +88,7 @@ static bool packFind(const char* name, uint32_t& off, uint32_t& len) {
   return false;
 }
 
+#ifndef DX_AKIS
 // Adı prefix ile başlayan girdiler (önek atılmış adlarla; ör. mağazadaki uygulamalar)
 static std::vector<String> packList(const char* prefix) {
   std::vector<String> v;
@@ -127,6 +142,7 @@ static bool packCopy(const char* name, const String& dest) {
   f.close();
   return ok;
 }
+#endif
 
 // --- Yazı tipleri ---
 struct DxFont {
@@ -152,6 +168,9 @@ struct FontRt {
 };
 static FontRt fontRt[5];
 
+#ifdef DX_AKIS
+static const uint8_t* gcGlyph(uint8_t, uint16_t, uint32_t at, int) { return (const uint8_t*)AK_PACK + at; }
+#else
 // Glif önbelleği (hep açık). Her harf SD karttan iki okuma (yer + görüntü) istiyordu: dolu bir ekranda
 // yüzlerce SD erişimi, sistemin ağır hissettirmesinin başlıca sebebi. Görüntüler bir halka bellekte
 // ([boy, üst kayma, satırlar…]); dizin iki yollu karma tablo (GC_SETS × 2 kayıt). Halka dolunca en eski
@@ -257,6 +276,7 @@ static void fontsReset() {
   }
   gcClear();
 }
+#endif
 
 static FontRt* fontGet(Font f) {
   FontRt& r = fontRt[f->id];
@@ -267,11 +287,15 @@ static FontRt* fontGet(Font f) {
   uint8_t h[12];
   if (!packFind(FONT_PACK[f->id], off, len) || !packRead(off, h, 12)) return nullptr;
   uint16_t n = rd16(h);
+#ifdef DX_AKIS
+  uint8_t* b = (uint8_t*)AK_PACK + off + 12;
+#else
   uint8_t* b = (uint8_t*)malloc((size_t)n * 7);
   if (!b || !packRead(off + 12, b, (size_t)n * 7)) {
     free(b);
     return nullptr;
   }
+#endif
   r.n = n;
   r.yAdv = rd16(h + 2);
   r.asc = rd16(h + 4);
