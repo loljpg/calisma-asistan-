@@ -36,6 +36,8 @@ Yazarken:
   küçük nokta ve virgül, üste konan kesme işareti de tanınır.
 - Menü → **Yazını öğret**: harfi seçip üç kez yaz. Tanıma en çok bununla iyileşir. Harf başına en çok 5 örnek tutulur.
 - Birden çok cihaz: menü → Bağlantı → "Başka cihaza geç" bağlı olanı bırakır ve 45 sn geri almaz.
+- Bağlanmıyorsa ya da bağlı görünüp yazmıyorsa: kartta Bağlantı → "Eşleşmeleri sil", tablette DAXEN Klavye'yi unut, yeniden
+  eşleştir. İkisinden yalnız birini silmek yetmez.
 - Çıkış: menü → "Araçlar'a dön" ya da BOOT tuşuna 2 sn bas. Kart kapanıp açılırsa Araçlar'la açılır.
 
 3 dakika dokunulmazsa ekran kısılır; ilk dokunuş yalnız ekranı açar.
