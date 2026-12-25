@@ -253,7 +253,7 @@ static const HeroChoice HCH[] = {
     {A_WALK, 14, 0, 1},    {A_PARK, 26, 4, 1},   {A_KICK, 18, 1, 1},  {A_TRICK, 12, 3, 1},  {A_SHOOT, 7, 30, 1},
     {A_TASTE, 7, 12, 1},   {A_ANGEL, 5, 30, 1},  {A_SLED, 8, 24, 1},  {A_SIT, 7, 9, 1},     {A_WHEEL, 7, 15, 1},   {A_TEA, 5, 60, 1},
     {A_STARS, 10, 30, 1},  {A_MAP, 4, 40, 1},    {A_JUGGLE, 10, 12, 8}, {A_SWIRL, 8, 20, 10}, {A_ROAM, 26, 2, 1},  {A_DANCE, 5, 20, 1},
-    {A_UMBR, 12, 20, 1},   {A_GLIDE, 10, 12, 4},   {A_GROOVE, 170, 1, 1},
+    {A_UMBR, 12, 20, 1},   {A_GLIDE, 10, 12, 4},
     {A_HOOP, 24, 6, 1},    {A_SWINGS, 22, 6, 1},   {A_FIRE, 44, 5, 1},   {A_LEAF, 22, 5, 1},   {A_GARDEN, 20, 9, 1},
 };
 static bool hAllowed(uint8_t a) {
@@ -273,7 +273,6 @@ static bool hAllowed(uint8_t a) {
     case A_STARS: return hMin >= 19 * 60 && !hRainy;
     case A_ROAM: return occBits != nullptr;
     case A_UMBR: return hRainy == 1 || hRainy == 2;
-    case A_GROOVE: return hMus.on;
     case A_KICK:
     case A_JUGGLE: return !hBall.held && (int)hBall.y > ST_Y;
   }
@@ -714,53 +713,6 @@ static void actTick() {
       if (t % 24 == 0) hSpark(H.x + hRf(-12, 12), H.y - 26, hRf(-0.3f, 0.3f), -0.35f, 22, 3, C_ACC);
       if (t > 150) hIdle(1200);
       return;
-    case A_GROOVE: {  // müziğin vuruşunda dans: sekiz vuruşta bir figür değişir
-      if (!hMus.on) {
-        if (H.ground) hIdle(900);
-        return;
-      }
-      static uint32_t seen;
-      static uint8_t fig;
-      uint32_t bt = hBeatT(), b = bt >> 4;
-      bool hit = b != seen;
-      if (!t || (hit && b % 8 == 0)) {
-        uint8_t f = hRnd(hLvl() >= 5 ? 8 : 7);
-        fig = f == fig ? (f + 1) % 7 : f;
-        if (!t) H.goal = 32 + hRnd(5) * 8;  // kaç vuruş
-        if (hRnd(3) == 0) hFace(HF_HAPPY, 2500);
-      }
-      seen = b;
-      if (H.ground || fig != 3) H.vx = 0;
-      switch (fig) {
-        case 1: hPose(HP_PUMP); break;
-        case 2: hPose(HP_POINT); break;
-        case 3:  // her vuruşta sıçrar
-          if (H.ground) {
-            if (hit) hJump(2.3f);
-            else hPose(HP_CROUCH);
-          }
-          break;
-        case 4:  // döne döne
-          if (hit) H.dir = -H.dir;
-          hPose(HP_STEP);
-          break;
-        case 5: hPose(HP_ROCK); break;
-        case 6:  // geri geri kayar
-          if (hit && b % 4 == 0 && (H.x < 60 || H.x > 260)) H.dir = H.x < 60 ? -1 : 1;
-          H.vx = -0.7f * H.dir;
-          hPose(HP_WALK);
-          break;
-        case 7:  // takla (5. seviye)
-          if (H.ground && hit && b % 4 == 0) hJump(3.f), hPose(HP_FLIP);
-          else if (H.ground) hPose(HP_PUMP);
-          break;
-        default: hPose(HP_STEP);
-      }
-      if (H.pose >= HP_STEP && H.pose <= HP_NOD) H.poseT = bt;
-      if (hit && b % 2 == 0) hSpark(H.x + hRf(-14, 14), H.y - 24, hRf(-0.3f, 0.3f), -0.35f, 22, 3, b & 2 ? C_ACC : H_WARM);
-      if (hit && ++H.jumps > H.goal && H.ground) H.jumps = 0, hIdle(700 + hRnd(1200));
-      return;
-    }
     case A_SETUP: case A_HOOP: case A_SWINGS: case A_FIRE: case A_LEAF: case A_GARDEN: return hSetAct(t, pt);
     case A_UMBR:
       H.hold = HI_UMBRELLA;
@@ -771,7 +723,6 @@ static void actTick() {
       return;
     case A_STUDY:  // kronometre çalışıyor: o da sessizce kitabını okur
       H.vx = 0;
-      if (swRunning && pomoBreak && hMus.on) return hAct(A_GROOVE);  // mola: ayağa kalkar
       if (!swRunning) {
         H.hold = HI_NONE;
         if (swElapsedMs() > 1500000UL) say("Harika çalıştın!"), hAct(A_LEVEL), H.ph = 2;
@@ -783,10 +734,7 @@ static void actTick() {
         return;
       }
       H.hold = HI_BOOK, H.face = t % 140 < 5 ? HF_BLINK : HF_GLASS, H.faceUntil = millis() + 500;
-      if (hMus.on) {  // okurken ayağı ve başı ritimde
-        hPose(HP_NOD), H.poseT = hBeatT();
-        if (t % 210 == 100) hSpark(H.x + H.dir * 8, H.y - 26, H.dir * 0.2f, -0.3f, 22, 3, C_ACC);
-      } else hPose(HP_READ);
+      hPose(HP_READ);
       return;
 
     // --- Ana ekranın başka yerlerine geziler ---

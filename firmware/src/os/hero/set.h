@@ -49,13 +49,12 @@ static void drawSet() {
       }
       break;
     }
-    case SE_FIRE: {  // taşlar, odunlar, sütun sütun alev; müzikte basla kabarır
+    case SE_FIRE: {  // taşlar, odunlar, sütun sütun alev
       hRect(x - 31, ST_FLOOR - (int)(4 * k), 13, 4, H_WOOD), hRect(x - 19, ST_FLOOR - (int)(3 * k), 1, 2, H_SKINS);  // oturulan kütük
       for (int i = 0; i < 4; i++) hRect(x - 11 + i * 6, ST_FLOOR - 2, 4, 2, i & 1 ? H_PANT : H_GREY);
       hLine(x - 7, ST_FLOOR - 3, x + 5, ST_FLOOR - 6, 2, H_WOOD), hLine(x + 6, ST_FLOOR - 3, x - 6, ST_FLOOR - 6, 2, H_WOOD);
       if (k < 0.5f) break;
       float big = 5 + s.lvl * 1.5f + s.jig * 0.4f;
-      if (hMus.on && hMus.band) big += (hMus.band[1] + hMus.band[3]) * 4;
       big *= (k - 0.5f) * 2;
       for (int i = -3; i <= 3; i++) {
         int n = (int)(big * (1.f - abs(i) * 0.24f) * (0.72f + (hHash(hT / 3, i + 9) & 63) / 160.f));

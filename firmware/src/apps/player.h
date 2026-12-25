@@ -1,16 +1,13 @@
 #pragma once
-// Müzik oturumunun kendi alanı (DX_MUSIC): Sahne, müzikle canlı. Ana ekranın (os/home.h) yanındaki sekme;
-// oturum en son hangisi açıktıysa onunla açılır (muTab).
+// Müzik oturumunun kendi alanı (DX_MUSIC). Oturumun ana ekranı burasıdır (os/home.h): Sahne, müzikle canlı.
 //   Sahne (music/stageui.h) · Raf: şarkılar (music/shelf.h) · Masa: ses (music/mixui.h) · Kulaklık (burada)
 // Çalma arka planda sürer: uygulamalara geçince de çalar. Çalar: music/player.h, sahne motoru: music/stage.h.
 #include "../music/player.h"
-#include "focus.h"
 
-enum PlScreen : uint8_t { PS_NOW, PS_LIB, PS_BT, PS_MIX, PS_SCENES, PS_HELP, PS_OPT, PS_POMO, PS_PICK, PS_WEEK };
+enum PlScreen : uint8_t { PS_NOW, PS_LIB, PS_BT, PS_MIX, PS_SCENES, PS_HELP };
 static uint8_t plaScr = PS_NOW;
 static uint32_t plaSeenGen = 0, plaSeenBt = 0;
 static void plaGo(uint8_t s);
-static bool plaFromOpt = false;  // hareketler seçeneklerden açıldı
 static const int PLA_BT_ROW = 26;
 // Liste, bağlıyken tanının üç satırına yer açmak için 14 px aşağıda başlar
 static bool plaBtDiag() { return plBtConnected() && plDiag.have; }
@@ -82,22 +79,15 @@ static void plaDraw(bool full) {
     case PS_MIX: mxDraw(full); break;
     case PS_SCENES: scnDraw(); break;
     case PS_HELP: hlpDraw(); break;
-    case PS_OPT: opDraw(full); break;
-    case PS_POMO: pmoDraw(full); break;
-    case PS_PICK: pkDraw(); break;
-    case PS_WEEK: wkDrawAll(full); break;
     default: plaDrawBt(full);
   }
 }
 static void plaGo(uint8_t s) {
   if (plaScr == PS_MIX && s != PS_MIX) mxLeave();
   if (s == PS_LIB && plaScr != PS_LIB) {  // rafta çalan şarkının yerinde aç
-    if (pmoPick < 0) {
-      rfTab = plFrom < PF_DIR && plSrcN(plFrom) ? plFrom : (uint8_t)RF_ALL;
-      rfShowCurrent();
-    }
+    rfTab = plFavOnly && !plFav.empty() ? 1 : 0;
+    rfShowCurrent();
   }
-  if (s == PS_HELP || s == PS_OPT) plaFromOpt = plaScr == PS_OPT;
   plaScr = s;
   plaDraw(true);
 }
@@ -108,30 +98,22 @@ static void plaPlayed() {  // raftan seçildi
 }
 static bool plaBack() {
   if (plaScr == PS_NOW) return false;
-  uint8_t to = plaScr == PS_POMO || plaScr == PS_WEEK || (plaScr == PS_HELP && plaFromOpt) ? PS_OPT : plaScr == PS_PICK ? PS_POMO : plaScr == PS_LIB && pmoPick >= 0 ? PS_PICK : PS_NOW;
-  if (to != PS_PICK) pmoPick = -1;
-  plaGo(to);
+  plaGo(PS_NOW);
   return true;
 }
 
 static void plaTap(int x, int y) {
   if (plaScr == PS_NOW) return stTopTap(x);  // üst çubuk; gerisi stRaw'da
-  if (plaScr == PS_HELP) return plaGo(plaFromOpt ? PS_OPT : PS_NOW);
+  if (plaScr == PS_HELP) return plaGo(PS_NOW);
   if (y < HDR_H && x < 36) {
     plaBack();
     return;
   }
   if (plaScr == PS_SCENES) return scnTap(x, y);
-  if (plaScr == PS_OPT) return opTap(x, y);
-  if (plaScr >= PS_OPT && y < HDR_H) return;
-  if (plaScr == PS_POMO) return pmoTap(x, y);
-  if (plaScr == PS_PICK) return pkTap(x, y);
-  if (plaScr == PS_WEEK) return wkTap(x, y);
   if (plaScr == PS_MIX) return mxTap(x, y);
   if (plaScr == PS_LIB) {
-    if (y < HDR_H && x >= 38 && x < 316) {
-      rfTab = segmentedHit(x, 38, 276, 5);
-      if (rfTab != RF_DIRS) pmoPick = -1;
+    if (y < HDR_H && x >= 38 && x < 274) {
+      rfTab = segmentedHit(x, 38, 236, 3);
       rfShowCurrent();
       rfDraw(true);
     }
@@ -156,18 +138,12 @@ static bool plaRaw(uint8_t ev, int x, int y) {
   if (plaScr == PS_MIX) return mxRaw(ev, x, y);
   return false;
 }
-// Hangi ekranda olunursa olunsun: çözümleme, şarkının bilgisi, kesintide yavaşlama. false: ekran kapalı
-static bool muLiveTick(uint32_t ms) {
-  if (muSounding() && !svMid) scStep(ms, (float*)svBuf);
-  if (!svMid) lrcSweepTick(ms);
-  if (scrOff) return false;  // ekran kapalı: yalnızca ses
-  stSongTick(ms);
-  stCalmTick(ms);
-  return true;
-}
 static void plaTick() {
   uint32_t ms = millis();
-  if (!muLiveTick(ms)) return;
+  if (plPlaying && !svMid) scStep(ms, (float*)svBuf);
+  if (scrOff) return;  // ekran kapalı: yalnızca ses
+  stSongTick(ms);
+  stCalmTick(ms);
   if (plaScr == PS_NOW) {
     if (plaSeenGen != plGen || plaSeenBt != plBtGen) {
       plaSeenGen = plGen, plaSeenBt = plBtGen;
@@ -177,15 +153,13 @@ static void plaTick() {
     return;
   }
   static uint32_t last = 0;  // öteki ekranlar da canlı: tayf ilerlesin
-  scShow(ms, std::min(0.1f, (ms - last) * 0.001f), muSounding());
+  scShow(ms, std::min(0.1f, (ms - last) * 0.001f), plPlaying && plAudio);
   last = ms;
   if (plaScr == PS_LIB) {
     if (plaSeenGen != plGen) plaSeenGen = plGen, rfDirty = true;
     rfTick(ms);
   } else if (plaScr == PS_MIX) {
     mxTick(ms);
-  } else if (plaScr == PS_POMO) {
-    moTick(ms);
   } else if (plaScr == PS_BT && plaSeenBt != plBtGen && !toastUntil) {
     plaSeenBt = plBtGen;
     plaDrawBt(false);
@@ -193,7 +167,6 @@ static void plaTick() {
 }
 static void plaOpen() {
   static bool once = false;
-  muTab = 1;
   plaScr = PS_NOW;
   if (once) return;
   once = true;
@@ -211,8 +184,6 @@ static void plaClose() {
   if (plSpinTo != 1) plSpinTo = 1;
   stt = StTouch();
   mxLeave();
-  pmoPick = -1;
-  wkSave();
   plSave();
 }
 

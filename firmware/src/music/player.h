@@ -43,10 +43,10 @@ static bool plIdx = false;                      // dizin SD'de hazır (yollar or
 static SemaphoreHandle_t plIdxMtx = nullptr;
 static bool plCapped = false;  // sınır aşıldı, bazı şarkılar listede yok
 static int plLastIdx = -1;     // taramada bulunan, kayıtlı son şarkının yeri
-static int plCur = -1;         // seçili şarkı
-static bool plShuffle = false;
-static uint8_t plRepeat = 1;         // 0 kapalı, 1 liste, 2 tek şarkı
-static volatile uint32_t plGen = 0;  // şarkı bilgisi değişti (arayüz yeniden çizer)
+// Favoriler: SD'de yollar (satır satır), bellekte sıralı liste numaraları (şarkı başına 2 bayt)
+#define PL_FAV_FILE "/daxen/sys/muzik-favori.txt"
+static std::vector<uint16_t> plFav;
+static bool plFavOnly = false;  // sıradaki ve karışık yalnızca favorilerden (kitaplıkta Favoriler'den seçilince)
 static uint32_t plMemKeep = 1024;  // yolların toplamı bundan küçükse dizin dosyası açılmaz (testler değiştirir)
 
 static int plCount() { return (int)plOff.size(); }
@@ -115,7 +115,6 @@ static uint8_t plLetterOf(const char* name) {
   }
   return 31;
 }
-#include "lists.h"  // listeler, kaynak, sıra, karışık
 static void plIndexJumps(const char* blob) {
   int n = plCount();
   plLetter.clear();
@@ -231,7 +230,7 @@ static void plScan(const String& last = String()) {
   plDirAt.clear();
   plCapped = false;
   plLastIdx = -1;
-  for (auto& v : plSets) v.clear();
+  plFav.clear();
   if (!plIdxMtx) plIdxMtx = xSemaphoreCreateMutex();
   if (!sdOk) return;
   plTmpCap = 0;
@@ -251,7 +250,27 @@ static void plScan(const String& last = String()) {
     for (int i = 0; i < plCount(); i++)
       if (!strcmp(plTmp + plOff[i], last.c_str())) plLastIdx = i;
   plIndexJumps(plTmp);
-  plSetsLoad(plTmp);  // favoriler, odak ve mola listeleri
+  // Favoriler: yollar hâlâ bellekteyken eşlenir (SD'den tek tek aramak gerekmesin)
+  plFav.clear();
+  {
+    File ff = SD.open(PL_FAV_FILE, FILE_READ);
+    if (ff) {
+      std::vector<String> favs;
+      while (ff.available() && favs.size() < 300) {
+        String l = ff.readStringUntil('\n');
+        l.trim();
+        if (l.length()) favs.push_back(l);
+      }
+      ff.close();
+      for (int i = 0; i < plCount() && !favs.empty(); i++)
+        for (size_t k = 0; k < favs.size(); k++)
+          if (favs[k] == plTmp + plOff[i]) {
+            plFav.push_back(i);
+            favs.erase(favs.begin() + k);
+            break;
+          }
+    }
+  }
   // Dizin dosyası: yollar sırayla, her biri NUL ile biter
   std::vector<uint32_t> at;
   bool ok = !plOff.empty() && plTmpUsed > plMemKeep;
@@ -389,7 +408,6 @@ struct PlXing {
   uint32_t frames = 0, bytes = 0, durMs = 0;
   uint8_t toc[100];
   bool hasToc = false;
-  uint16_t kbps = 0;  // ilk çerçevenin bit hızı
 };
 static PlXing plX;  // seçili şarkının
 static uint32_t plBe32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
@@ -403,8 +421,6 @@ static bool plParseXing(File& f, uint32_t start, PlXing& x) {
     int ver = (b[i + 1] >> 3) & 3, layer = (b[i + 1] >> 1) & 3, bri = b[i + 2] >> 4, sri = (b[i + 2] >> 2) & 3;
     if (ver == 1 || layer != 1 || bri == 0 || bri == 15 || sri == 3) continue;  // Layer III çerçeve başı değil
     static const uint16_t RATES[3] = {44100, 48000, 32000};
-    static const uint8_t KB1[15] = {0, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40}, KB2[15] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20};
-    x.kbps = (ver == 3 ? KB1 : KB2)[bri] * 8;
     uint32_t rate = RATES[sri] >> (ver == 3 ? 0 : ver == 2 ? 1 : 2);
     uint32_t spf = ver == 3 ? 1152 : 576;
     bool mono = (b[i + 3] >> 6) == 3;
@@ -492,22 +508,22 @@ static volatile bool plEnded = false;
 static volatile uint8_t plDecFail = 0;   // 1 bellek yetmedi, 2 dosya çözülemedi, 3 dosya açılamadı
 static volatile uint32_t plFilePos = 0;  // kaldığın yer (dosyada)
 static volatile int32_t plFade = 256;    // 0-256: uyku zamanlayıcısının son 30 sn'sinde ses azalır
-static volatile int32_t plPhaseQ = 256;  // 0-256: pomodoro geçişinde ses kısılıp açılır (pomo.h)
-static int32_t plGain();                 // düzey × bu ikisi (0-256)
 static bool plBaseFixed = false;         // başlangıç konumu sarmadan biliniyor (bit hızından hesaplanmaz)
 static volatile bool plAudio = false;     // A2DP ses akışı açık (kulaklık ses kabul ediyor)
 static volatile uint32_t plPullAt = 0;    // Bluetooth görevinin son ses istediği an
 static uint32_t plConnAt = 0;             // kulaklığın bağlandığı an (arayüz görevi)
 
+static int plCur = -1;
 static bool plCued = false;  // seçili şarkı henüz açılmadı (açılışta geri yüklenen ya da kulaklık bekleniyor)
 static uint32_t plCueOff = 0, plCueStart = 0, plCueSize = 0;
 static int32_t plCueMs = -1;  // sarmada istenen konum (ms); -1: kaldığın yerden hesaplanır
 static bool plAutoPlay = false;   // kulaklık bağlanınca kaldığın yerden çal
 static bool plFocusPlay = false;  // YKS odak modu başlayınca çal, bitince dur
-static uint8_t muTab = 0;  // oturumun en son açık sekmesi: 0 ana ekran, 1 Sahne
 static int plVol = 60;  // 0-100
-static int32_t plGain() { return (plVol * plVol * 256 / 10000 * plFade >> 8) * plPhaseQ >> 8; }
+static bool plShuffle = false;
+static uint8_t plRepeat = 1;  // 0 kapalı, 1 liste, 2 tek şarkı
 static String plTitle, plArtist, plFolder;
+static volatile uint32_t plGen = 0;    // şarkı bilgisi değişti (arayüz yeniden çizer)
 static volatile uint32_t plBtGen = 0;  // kulaklık listesi ya da bağlantı değişti
 static String plErr;                   // çalarken bir sorun (bellek, dosya)
 static uint8_t plBadRun = 0;           // art arda çözülemeyen şarkı
@@ -702,7 +718,6 @@ static bool plDecodeNext() {
 }
 
 #include "synth.h"  // Stylophone ve odak sesleri: çalarken MP3'ün yerine
-static const uint8_t NZ_ICON[NZ_COUNT] = {I_WAVE, I_WAVE, I_WAVE, I_RAIN, I_WAVE, I_CUP, I_FLAME, I_MOON, I_STORM, I_TRAIN, I_NOTE};
 static void syStop();  // aşağıda (MP3 çalınca ses üreteci durur)
 
 // Bluetooth görevinden: istenen çerçeveleri verir, ses düzeyini uygular (kulak için karesel eğri)
@@ -717,7 +732,7 @@ static int32_t plMix(Frame* f, int32_t count) {
     fxC.c = fxBox[fxBoxI];
     if (!was) fxC.reset();
   }
-  const float gain = plGain() / 256.f;
+  const float gain = (plVol * plVol * 256 / 10000 * plFade >> 8) / 256.f;
   const float speed = SPD_MUL[fxSet.speed < SPD_COUNT ? fxSet.speed : 0], to = plPlaying ? plSpinTo : 0.f;
   const bool fx = fxC.c.any() || fxC.padX != 0.f;
   float spin = plSpin, adv = 0;
@@ -783,7 +798,7 @@ static int32_t plA2dpData(Frame* f, int32_t count) {
   }
   plPullAt = now;
   if (syMode != SY_OFF) {  // Stylophone ya da odak sesi (music/synth.h); MP3 bu sırada duraklatılmıştır
-    syFill(f, count, plGain());
+    syFill(f, count, (plVol * plVol * 256 / 10000) * plFade >> 8);
     return count;
   }
   // Duraklatınca plak döndükçe ses sürer (en çok ~0,5 sn); bağlantı koptuysa ya da şarkı bittiyse hemen durur
@@ -794,7 +809,6 @@ static int32_t plA2dpData(Frame* f, int32_t count) {
   } else if (!run) {
     plSpin = 0;
   }
-  if (syBed && n > 0) syBedMix(f, n, plGain());
   for (int32_t i = n; i < count; i++) f[i].channel1 = f[i].channel2 = 0;
   plFrames = plFrames + n;
   return count;
@@ -988,10 +1002,7 @@ static void plSave() {
   prefs.putString("kul", plTarget);
   prefs.putBool("otc", plAutoPlay);
   prefs.putBool("odk", plFocusPlay);
-  prefs.putUChar("kay", plFrom == PF_DIR ? PF_ALL : plFrom);
-  prefs.putUChar("ekr", muTab);
-  prefs.putUChar("nzb", syBed);
-  prefs.putUChar("nzl", syBedLv);
+  prefs.putBool("fav", plFavOnly);
   prefs.end();
 }
 
@@ -1262,7 +1273,27 @@ static void plSeek(float frac) {
   plOpenTrack(plPath(plCur), start, off, (int32_t)ms);
 }
 
-static bool muSounding() { return plAudio && (plPlaying || (syMode == SY_NOISE && syNoise == NZ_LOFI)); }  // kulaklıkta müzik duyuluyor (sahne ve kahraman canlanır)
+static bool plIsFav(int i) { return std::binary_search(plFav.begin(), plFav.end(), (uint16_t)i); }
+static void plFavSave() {
+  if (!sdOk) return;
+  String all;  // yollar önce toplanır: dizin okunurken başka dosya açık kalmasın (aynı anda 3 dosya sınırı)
+  for (uint16_t i : plFav) all += plPath(i) + "\n";
+  File f = SD.open(PL_FAV_FILE, FILE_WRITE);
+  if (!f) return;
+  f.print(all);
+  f.close();
+}
+static bool plFavToggle(int i) {  // true: şimdi favori
+  if (i < 0 || i >= plCount()) return false;
+  auto it = std::lower_bound(plFav.begin(), plFav.end(), (uint16_t)i);
+  bool on = !(it != plFav.end() && *it == i);
+  if (on) plFav.insert(it, (uint16_t)i);
+  else plFav.erase(it);
+  if (plFav.empty()) plFavOnly = false;
+  plFavSave();
+  plGen++;
+  return on;
+}
 
 // Uyku zamanlayıcısı: süre dolunca son 30 sn'de ses azalır ve durur; ya da şarkı bitince durur
 static uint32_t plSleepAt = 0;   // millis; 0: kapalı
@@ -1280,18 +1311,42 @@ static int plSleepLeftMin() {
   return ms <= 0 ? 0 : (ms + 59999) / 60000;
 }
 
+static int plNextIndex(int dir) {
+  if (plFavOnly && !plFav.empty()) {  // favorilerden
+    int n = (int)plFav.size();
+    if (plShuffle && n > 1) {
+      int j;
+      do j = plFav[rnd(n)];
+      while (j == plCur);
+      return j;
+    }
+    int k = (int)(std::lower_bound(plFav.begin(), plFav.end(), (uint16_t)std::max(0, plCur)) - plFav.begin());
+    bool here = k < n && plFav[k] == plCur;
+    int j = dir > 0 ? (here ? k + 1 : k) : k - 1;
+    if (j >= n) return plRepeat == 1 ? plFav[0] : -1;
+    if (j < 0) return plRepeat == 1 ? plFav[n - 1] : plFav[0];
+    return plFav[j];
+  }
+  int n = plCount();
+  if (!n) return -1;
+  if (plShuffle && n > 1) {
+    int j;
+    do j = rnd(n);
+    while (j == plCur);
+    return j;
+  }
+  int j = plCur + dir;
+  if (j >= n) return plRepeat == 1 ? 0 : -1;
+  if (j < 0) return plRepeat == 1 ? n - 1 : 0;
+  return j;
+}
+
 // Ses üreteci (Stylophone, odak sesi) ile MP3 aynı anda çalmaz: biri başlayınca öteki durur
 static uint32_t syEndAt = 0;  // odak sesinin bitişi (millis); 0: süresiz
 static void syStop() {
   syMode = SY_OFF;
   syInc = 0;
   syEndAt = 0;
-  plGen++;
-}
-static void syBedSet(int kind) {  // şarkının altındaki ortam sesi; -1: yok
-  syBed = 0;
-  if (syMode == SY_OFF) syReset();
-  syBed = (uint8_t)(kind + 1);
   plGen++;
 }
 static void syStart(uint8_t mode) {
@@ -1329,8 +1384,6 @@ static void plSetVol(int v) {
   plVol = constrain(v, 0, 100);
   plGen++;
 }
-#include "pomo.h"  // pomodoro müziği
-#include "week.h"  // haftalık dinleme ve çalışma
 
 // ============================================================================
 // Başlangıç (music_main.cpp sırasıyla çağırır) ve tik (çekirdek servisi, 20 ms)
@@ -1350,11 +1403,8 @@ static void plLoadPrefs() {
   plRepeat = prefs.getUChar("tek", 1) % 3;
   plAutoPlay = prefs.getBool("otc", false);
   plFocusPlay = prefs.getBool("odk", false);
-  plFrom = prefs.getUChar("kay", prefs.getBool("fav", false) ? PF_FAV : PF_ALL) % PF_DIR;
-  muTab = prefs.getUChar("ekr", 0) == 1;
+  plFavOnly = prefs.getBool("fav", false);
   plWifiCh = prefs.getUChar("wch", 0);
-  syBed = prefs.getUChar("nzb", 0), syBedLv = prefs.getUChar("nzl", 1) % 3;
-  if (syBed > NZ_LOFI) syBed = 0;  // lo-fi şarkının altına serilmez
   String k = prefs.getString("kul", "");
   prefs.end();
   plSetTarget(k);
@@ -1394,7 +1444,7 @@ static bool plBtStart() {
 
 // Kaldığın yer: yalnızca bilgisi (başlık, konum). Çalar belleği kullanıcı çalınca ayrılır.
 static void plRestore() {
-  if (!plSrcN(plFrom)) plFrom = PF_ALL;
+  if (plFav.empty()) plFavOnly = false;
   if (!plSafe && plLastIdx >= 0) plPlay(plLastIdx, plLastOff, false);
 }
 
@@ -1574,7 +1624,5 @@ static void plTick() {
     plSave();
   }
   mixTick();
-  pmTick(millis());
-  wkTick(millis());
   if (!plGuardDone && millis() > 60000) plGuardOk();
 }

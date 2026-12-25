@@ -73,85 +73,26 @@ static void homeDrawClock() {  // os/faces.h: dijital, analog ya da ince
 }
 
 #ifdef DX_MUSIC
-// Müzik oturumu: hava yerine çalan şarkı kartı. Üstüne dokununca Sahne; altındaki tuşlar önceki, çal, sonraki
-static const int MC_X = 214, MC_Y = 26, MC_W = 106, MC_H = 70, MC_BAR = 72, MC_BTN = 75;
-static uint32_t mcGen = 0, mcBt = 0;
-static void homeMusicBar() {  // ilerleme çizgisi
-  int w = plDurMs ? (int)std::min<uint64_t>(94, (uint64_t)plPosMs() * 94 / plDurMs) : 0;
-  tft.fillRect(218, MC_BAR, w, 2, C_ACC);
-  tft.fillRect(218 + w, MC_BAR, 94 - w, 2, C_LINE);
-}
+// Müzik oturumu: hava yerine çalan şarkı (dokununca Müzik)
 static void homeDrawWeather(bool = true) {
-  mcGen = plGen, mcBt = plBtGen;
-  fillBg(MC_X, MC_Y, MC_W, MC_H);
-  bool c = plBtConnected(), synth = syMode != SY_OFF;
-  if (synth) {  // odak sesi ya da Stylophone: şarkının yerine sesin adı
-    bool st = syMode == SY_STYLO;
-    drawIcon(st ? I_STYLO : NZ_ICON[syNoise], 218, 30, 24, C_ACC, C_BG);
-    text(st ? "Stylophone" : "Odak sesi", 312, 31, F_XS, st ? C_TEXT : C_TEXT2, C_BG, TR_DATUM);
-    if (!st) text(NZ_NAMES[syNoise], 312, 46, F_XS, C_TEXT, C_BG, TR_DATUM);
-  } else if (plCur >= 0) {  // kısa ad (eksiz) iki satıra kadar, altında sanatçı
-    auto ls = wrapText(plShortTitle(plTitle), F_XS, 96, 2);
-    for (size_t i = 0; i < ls.size(); i++) text(ls[i], 312, 27 + i * 14, F_XS, C_TEXT, C_BG, TR_DATUM);
-    String ar = c ? plArtist : String("Kulaklık yok");
-    if (ar.length()) text(fit(ar, F_XS, 96), 312, 27 + ls.size() * 14, F_XS, c ? C_TEXT2 : C_ACC, C_BG, TR_DATUM);
+  fillBg(214, 26, 106, 70);
+  bool c = plBtConnected();
+  if (syMode == SY_NOISE) {  // odak sesi çalıyor: şarkının yerine sesin adı
+    drawIcon(syNoise == NZ_RAIN ? I_RAIN : I_WAVE, 218, 32, 24, C_ACC, C_BG);
+    text("Odak sesi", 310, 34, F_XS, C_TEXT2, C_BG, TR_DATUM);
+    text(NZ_NAMES[syNoise], 310, 49, F_XS, C_TEXT, C_BG, TR_DATUM);
+  } else if (syMode == SY_STYLO) {
+    drawIcon(I_STYLO, 218, 32, 24, C_ACC, C_BG);
+    text("Stylophone", 310, 34, F_XS, C_TEXT, C_BG, TR_DATUM);
   } else {
-    text(plCount() ? "Bir şarkı seç" : "Şarkı yok", 312, 30, F_XS, C_TEXT2, C_BG, TR_DATUM);
-    if (!c) text("Kulaklık yok", 312, 45, F_XS, C_ACC, C_BG, TR_DATUM);
+  drawIcon(plPlaying ? I_PLAY : I_HEADPHONES, 218, 32, 24, plPlaying ? C_ACC : c ? C_TEXT2 : C_TEXT3, C_BG);
+  if (plCur >= 0) {  // kısa ad (eksiz) iki satıra kadar, altında sanatçı
+    auto ls = wrapText(plShortTitle(plTitle), F_XS, 96, 2);
+    for (size_t i = 0; i < ls.size(); i++) text(ls[i], 310, 34 + i * 15, F_XS, C_TEXT, C_BG, TR_DATUM);
+    if (plArtist.length() && ls.size() < 3) text(fit(plArtist, F_XS, 96), 310, 34 + ls.size() * 15, F_XS, C_TEXT2, C_BG, TR_DATUM);
   }
-  if (!synth) homeMusicBar();
-  drawIcon(I_PREV, 222, MC_BTN, 18, synth ? C_TEXT3 : C_TEXT2, C_BG);
-  drawIcon(plWant || synth ? I_PAUSE : I_PLAY, 256, MC_BTN, 19, C_ACC, C_BG);
-  drawIcon(I_NEXT, 291, MC_BTN, 18, synth ? C_TEXT3 : C_TEXT2, C_BG);
-  occMark(MC_X, MC_Y, MC_W, MC_H);
-}
-static void homeMusicTap(int x, int y) {
-  if (y < MC_BAR - 2) return openApp(syMode == SY_NOISE ? AID_FOCUS : syMode == SY_STYLO ? AID_STYLO : AID_PLAYER);
-  if (syMode) syStop();
-  else if (x < 248) plSkip(-1);
-  else if (x >= 284) plSkip(1);
-  else if (plCur < 0 && !plCount()) return openApp(AID_PLAYER);
-  else plToggle();
-  plSave();
-  homeDrawWeather();
-}
-// Ana ekranda müzik: çözümleme sürer, kahraman vuruşu duyar, kart canlı kalır
-static void homeMusicTick(uint32_t ms) {
-  static uint32_t last = 0, bar = 0;
-  if (!muLiveTick(ms)) return;
-  bool live = muSounding();
-  scShow(ms, std::min(0.1f, (ms - last) * 0.001f), live);
-  last = ms;
-  hMus.on = live;
-  hMus.bpm = sig.bpm;
-  hMus.band = sig.band;
-  if (hMus.beats != sig.beats) hMus.beats = sig.beats, hMus.beatAt = ms;
-  // Şarkının sözü varsa dans ederken mırıldanır (konuşma balonunda sıradaki satır)
-  static int sang = -2;
-  if (live && lrc) {
-    uint32_t p = plPosMs();
-    int k = lrcAt(p > (uint32_t)scDelayMs ? p - scDelayMs : 0);
-    if (k != sang) {
-      sang = k;
-      if (k >= 0 && H.act == A_GROOVE && !toastUntil && !ov.kind) {
-        String s = lrcText(k);
-        s.trim();
-        int32_t len = k + 1 < lrc->n ? (int32_t)(lrc->at[k + 1] - lrc->at[k]) * 100 : 4000;
-        if (s.length()) say(fit(s, F_XS, 150), constrain(len, (int32_t)900, (int32_t)6000));
-      }
-    }
-  } else if (sang != -2) {
-    sang = -2;
-    if (H.act == A_GROOVE) sayEnd();  // şarkı durdu: yarım kalan söz ekranda durmasın
   }
-  if (toastUntil || ov.kind) return;
-  if (mcGen != plGen || mcBt != plBtGen) {
-    homeDrawWeather();
-    homeDrawStatus();
-  } else if (live && ms - bar > 1000 && !syMode) {
-    bar = ms;
-    homeMusicBar();
-  }
+  if (!c) text("Kulaklık yok", 310, 79, F_XS, C_TEXT3, C_BG, TR_DATUM);
 }
 #else
 static void homeDrawWeather(bool full = true) {
@@ -238,7 +179,7 @@ static void homeTap(int x, int y) {
   }
   if (y < 100) {
 #ifdef DX_MUSIC
-    if (x >= MC_X) homeMusicTap(x, y);
+    if (x >= 214) openApp(syMode == SY_NOISE ? AID_FOCUS : syMode == SY_STYLO ? AID_STYLO : AID_PLAYER);
 #else
     if (x >= 214 && !tileTap()) openApp(AID_WEATHER);
 #endif
@@ -693,7 +634,9 @@ static void homeEnter(int dir) {
   saverStop();
   homeState();
 #ifdef DX_MUSIC
-  muTab = 0;
+  appOpen(&APP_PLAYER);  // müzik oturumunun ana ekranı Sahne
+  appFromHome = false;   // geri: uygulamalar
+  return;
 #endif
   if (dir && cfg.fx) {
     fxSlide(dir, fxpHome);
@@ -704,15 +647,6 @@ static void homeEnter(int dir) {
   }
 }
 static void homeShow() { homeEnter(0); }
-#ifdef DX_MUSIC
-// Oturum açılırken: en son açık sekme
-static void musicEnter() {
-  uint8_t t = muTab;
-  if (!t) return homeShow();
-  homeState();
-  appOpen(&APP_PLAYER);  // geri: ana ekran
-}
-#endif
 
 static void appOpen(const App* a, bool fromHome) {
   if (focusOn && a == &APP_GAMES) {  // odak modu (apps/yks.h)
@@ -855,9 +789,6 @@ static void gestureUp() {
   switch (shScreen) {
     case SH_HOME:
       if (dir == SW_LEFT || dir == SW_UP) launcherShow();
-#ifdef DX_MUSIC
-      else if (dir == SW_RIGHT) openApp(AID_PLAYER);  // Sahne
-#endif
       break;
     case SH_LAUNCHER: launcherSwipe(dir); break;
     case SH_APP:
@@ -1059,10 +990,6 @@ static void shellTick() {
     toastUntil = 0;
     shellRedraw(true);
   }
-#ifdef DX_MUSIC
-  if (shScreen == SH_HOME) homeMusicTick(ms);
-  else hMus.on = false;
-#endif
   if (ov.kind) return;
   static int lastMinute = -1;
   static uint32_t lastSec = 0;

@@ -12,8 +12,10 @@
 #include <Arduino.h>
 
 enum : uint8_t { SY_OFF, SY_STYLO, SY_NOISE };
-enum : uint8_t { NZ_WHITE, NZ_PINK, NZ_BROWN, NZ_RAIN, NZ_SEA, NZ_CAFE, NZ_FIRE, NZ_NIGHT, NZ_STORM, NZ_TRAIN, NZ_LOFI, NZ_COUNT };
-static const char* const NZ_NAMES[NZ_COUNT] = {"Beyaz", "Pembe", "Kahverengi", "Yağmur", "Dalga", "Kafe", "Şömine", "Gece", "Fırtına", "Tren", "Lo-fi"};
+enum : uint8_t { NZ_WHITE, NZ_PINK, NZ_BROWN, NZ_RAIN, NZ_SEA, NZ_COUNT };
+static const char* const NZ_NAMES[NZ_COUNT] = {"Beyaz", "Pembe", "Kahverengi", "Yağmur", "Dalga"};
+static const char* const NZ_INFO[NZ_COUNT] = {"Düz hışırtı", "Yumuşak hışırtı", "Derin uğultu", "Çisenti ve damla",
+                                              "Kabarıp çekilen"};
 
 static volatile uint8_t syMode = SY_OFF;
 static volatile uint8_t syNoise = NZ_BROWN;
@@ -60,8 +62,6 @@ static inline int32_t syWhite(int c) {  // -32768..32767
 }
 static inline int32_t sySat(int32_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
 
-#include "ambient.h"  // kafe, şömine, gece, fırtına, tren, lo-fi
-
 // Bir kanalın gürültü örneği: türler arası benzer düzey (RMS ~4500; host testinde ölçülür)
 static inline int32_t syNoiseSample(int c, uint8_t kind) {
   SyCh& s = sySt[c];
@@ -102,26 +102,6 @@ static inline int32_t syNoiseSample(int c, uint8_t kind) {
     }
   }
   return 0;
-}
-
-static inline void syFrame(uint8_t kind, int32_t& l, int32_t& r) {
-  if (kind >= NZ_CAFE) return syAmbFrame(kind, l, r);
-  sySea += 8116;  // bir tur ~12 sn: 2^32 / (44100 × 12)
-  l = syNoiseSample(0, kind), r = syNoiseSample(1, kind);
-}
-// Şarkının altına serilen ortam sesi: syBed 0 yok, yoksa tür + 1. Şarkının çerçevelerine eklenir.
-static volatile uint8_t syBed = 0, syBedLv = 1;  // düzey: 0 az, 1 orta, 2 çok
-static void syBedMix(Frame* f, int32_t n, int32_t gain) {
-  static const uint8_t LV[3] = {45, 85, 140};
-  uint8_t kind = syBed - 1;
-  int32_t g = gain * LV[syBedLv % 3] >> 8;
-  for (int32_t i = 0; i < n; i++) {
-    int32_t l, r;
-    syFrame(kind, l, r);
-    if (syEnv < 32767) syEnv++;
-    f[i].channel1 = (int16_t)sySat(f[i].channel1 + ((int32_t)((int64_t)l * syEnv >> 15) * g >> 8));
-    f[i].channel2 = (int16_t)sySat(f[i].channel2 + ((int32_t)((int64_t)r * syEnv >> 15) * g >> 8));
-  }
 }
 
 // count çerçeveyi doldurur. gain: 0-256 (ses düzeyi × uyku azalması, music/player.h'den)
@@ -169,11 +149,10 @@ static void syFill(Frame* f, int32_t count, int32_t gain) {
   int32_t g = gain * syFadeQ >> 8;
   for (int32_t i = 0; i < count; i++) {
     if (syEnv < 32767) syEnv++;
-    int32_t e = syEnv, l, r;
-    syFrame(kind, l, r);
-    if (kind == NZ_LOFI) scTap((float)l, (float)r);  // sahne ve kahraman bu ritmi de duyar
-    l = (int32_t)((int64_t)l * e >> 15) * g >> 8;
-    r = (int32_t)((int64_t)r * e >> 15) * g >> 8;
+    sySea += 8116;  // bir tur ~12 sn: 2^32 / (44100 × 12)
+    int32_t e = syEnv;
+    int32_t l = (int32_t)((int64_t)syNoiseSample(0, kind) * e >> 15) * g >> 8;
+    int32_t r = (int32_t)((int64_t)syNoiseSample(1, kind) * e >> 15) * g >> 8;
     f[i].channel1 = (int16_t)sySat(l);
     f[i].channel2 = (int16_t)sySat(r);
   }
@@ -185,7 +164,6 @@ static void syReset() {
   syCur = 0;
   memset(sySt, 0, sizeof sySt);
   memset(&syS, 0, sizeof syS);
-  memset(&syA, 0, sizeof syA);
   sySea = 0;
 }
 // Notanın faz artışı: f × 2^32 / 44100. midi: 69 = La4 (440 Hz)

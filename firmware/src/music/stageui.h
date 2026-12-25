@@ -1,12 +1,8 @@
 #pragma once
-// Müzik oturumu · Sahne ekranı. Sahne tam ekran çalar; dokununca denetimler gelir. Soldaki ev simgesi (ya da
-// sol kenardan sağa kaydırma) ana ekrana döner; ana ekranda sağa kaydırınca yine buraya gelinir.
+// Müzik oturumu · Sahne ekranı: oturumun ana ekranı. Sahne tam ekran çalar; dokununca denetimler gelir.
 //   dokun: denetimler · çift dokun: favori · sola/sağa: şarkı · yukarı/aşağı: sahne · sağ kenar: ses
 //   plağa basılı tut: iğnenin altında durur, çevirince sarar · başka sahnede basılı tut: sahne listesi
 #include "shelf.h"
-#include "lrcask.h"
-
-static void homeEnter(int dir);  // os/home.h
 
 static const int ST_PY = 28, ST_PH = 100;  // denetimler açıkken sahnenin şeridi
 static bool stPanel = true;
@@ -111,10 +107,7 @@ static void stTexts() {
   if (soz && plCur >= 0) {
     svText(plTitle, F_MD, 160, mid - 28, 300, C_TEXT, 1);
     svText(plArtist.length() ? plArtist : plFolder, F_SM, 160, mid - 2, 300, ST_T2, 1);
-    static int seen = -2, state = 0;
-    static uint32_t at = 0;
-    if (seen != plCur || millis() - at > 5000) seen = plCur, at = millis(), state = lrcAskState(plPath(plCur));
-    svText(state == 2 ? "Zamanlı sözü bulunamadı (.lrc dosyası koyabilirsin)" : "Sözü, Araçlar'a geçince Wi-Fi'den iner", F_XS, 160, mid + 24, 300, C_TEXT2, 1);
+    svText("Söz için: şarkıyla aynı adda .lrc dosyası", F_XS, 160, mid + 24, 300, C_TEXT2, 1);
     return;
   }
   struct tm t;
@@ -170,7 +163,7 @@ static const int ST_CX[5] = {30, 92, 160, 228, 290};
 static void stTopBar() {
   btnClear();
   fillBg(0, 0, SCR_W, ST_PY);
-  drawIcon(I_HOME, 8, 4, 20, C_TEXT2, C_BG);
+  drawIcon(I_APPS, 8, 4, 20, C_TEXT2, C_BG);
   drawIcon(I_LIST, 46, 4, 20, C_TEXT2, C_BG);
   text("Raf", 69, 15, F_XS, C_TEXT2, C_BG, ML_DATUM);
   drawIcon(I_MIXER, 98, 4, 20, fxC.c.any() || fxSet.speed ? svC1 : C_TEXT2, C_BG);
@@ -360,7 +353,7 @@ static bool stRaw(uint8_t ev, int x, int y) {
         stTapAt = millis() | 1;
       }
     } else if (abs(dx) > 40 && abs(dx) > abs(dy) * 3 / 2) {
-      if (dx > 0 && t.sx < 24) homeEnter(-1);
+      if (dx > 0 && t.sx < 24) appBack();
       else stSwipe(dx < 0 ? SW_LEFT : SW_RIGHT);
     } else if (abs(dy) > 30 && abs(dy) > abs(dx) * 3 / 2) {
       stSwipe(dy < 0 ? SW_UP : SW_DOWN);
@@ -371,7 +364,7 @@ static bool stRaw(uint8_t ev, int x, int y) {
 static void stOptions();
 static void stTopTap(int x) {
   if (!stPanel) return stShowPanel(true);
-  if (x < 38) homeEnter(-1);
+  if (x < 38) appBack();
   else if (x < 94) plaGo(PS_LIB);
   else if (x < 152) plaGo(PS_MIX);
   else if (x < 217) plaGo(PS_SCENES);
@@ -473,9 +466,7 @@ static void stTick(uint32_t ms) {
 
 // Çalan şarkı değişti mi; dalga, kapak ve sözler (hangi ekranda olunursa olunsun)
 static void stSongTick(uint32_t ms) {
-  static bool asked = false;
   if (plCur != stSong) {
-    asked = false;
     stSong = plCur;
     stSongAt = ms;
     stLrcTried = false;
@@ -494,11 +485,6 @@ static void stSongTick(uint32_t ms) {
       stTextDirty = true;
       if (stAuto && plPlaying) stSetScene(SCN_SOZ, false);
     }
-  }
-  if (!lrc && !asked && plPlaying && plDurMs && ms - stSongAt > 8000) {  // sözü yok: Araçlar'dan istenir
-    asked = true;
-    String p = plPath(plCur);
-    if (!lrcHave(p) && !lrcAskState(p)) lrcAskWrite(p, plArtist, plTitle, plDurMs), stTextDirty = true;
   }
   static uint32_t last = 0;
   uint32_t wait = si.stage == 0 ? 120 : 1200;  // önce çaların ön belleği dolsun
@@ -596,38 +582,29 @@ static void stDelayMenu() {  // kulaklık sesi geç çalar; sahne o kadar bekler
     mixSave();
   }, scDelayMs / 100);
 }
-#include "muopt.h"
-static bool rfPicked(int dir) {
-  if (pmoPick < 0) return false;
-  pkSet(PM_DIR, plFolderOf(plDirAt[dir]));
-  return true;
-}
-static void stOptions() { plaGo(PS_OPT); }
-static void opTap(int x, int y) {
-  if (headerHit(x, y) == 0) return plaGo(PS_HELP);
-  switch (opHit(x, y)) {
-    case 0: return plaGo(PS_POMO);
-    case 1: wkSel = -1; return plaGo(PS_WEEK);
-    case 2: return stSleepMenu();
-    case 3: return appOpen(&APP_FOCUS);
-    case 4:
+static void stOptions() {
+  std::vector<String> o = {plSleepAt ? "Uyku · " + String(plSleepLeftMin()) + " dk" : plSleepEnd ? String("Uyku · şarkı bitince") : String("Uyku zamanlayıcısı"),
+                           String("Bağlanınca çal · ") + (plAutoPlay ? "açık" : "kapalı"),
+                           String("Odakta çal · ") + (plFocusPlay ? "açık" : "kapalı"),
+                           String("Plak gibi dur · ") + (plStopFx ? "açık" : "kapalı"),
+                           "Gecikme · " + String(scDelayMs) + " ms", String("Dokunma hareketleri")};
+  menu("Seçenekler", o, [](int c) {
+    if (c == 0) return stSleepMenu();
+    if (c == 1) {
       plAutoPlay = !plAutoPlay;
       toast(plAutoPlay ? "Kulaklık bağlanınca kaldığın yerden çalar" : "Bağlanınca çalma kapalı");
-      break;
-    case 5:
+    } else if (c == 2) {
       plFocusPlay = !plFocusPlay;
       toast(plFocusPlay ? "YKS odak modu başlayınca çalar, bitince durur" : "Odak modunda çalma kapalı");
-      break;
-    case 6:
+    } else if (c == 3) {
       plStopFx = !plStopFx;
       mixSave();
       toast(plStopFx ? "Duraklatınca plak gibi yavaşlayarak durur" : "Duraklatınca hemen susar");
-      break;
-    case 7: return stDelayMenu();
-    case 8: return plaGo(PS_BT);
-    case 9: return ssAskSwitch(SS_AKIS);
-    default: return;
-  }
-  plSave();
-  opDraw(false);
+    } else if (c == 4) {
+      return stDelayMenu();
+    } else if (c == 5) {
+      return plaGo(PS_HELP);
+    }
+    if (c >= 0) plSave();
+  });
 }

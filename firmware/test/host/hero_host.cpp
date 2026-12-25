@@ -50,7 +50,7 @@ static void act(uint8_t a) {
 static void sheetPoses() {  // bütün pozlar 3 kat büyük
   static const char* N[] = {"STAND", "WALK", "RUN", "JUMP", "FALL", "FLIP", "SLIDE", "SIT", "CROUCH", "WINDUP", "THROW", "HOLD", "CHEER",
                             "DANCE", "LIE", "GLIDE", "WAVE", "PUSH", "LOOKUP", "READ", "DRINK", "SHIVER", "DANGLE", "ANGEL", "CARRY", "STRETCH",
-                            "SCOPE", "UMBR", "SWORD", "CLAP", "PALM", "SLEEP", "STEP", "POINT", "PUMP", "ROCK", "NOD", "SWING", "SHOOT"};
+                            "SCOPE", "UMBR", "SWORD", "CLAP", "PALM", "SLEEP", "SWING", "SHOOT"};
   for (int pg = 0; pg * 8 < HP_N; pg++) {
     fillBg(0, 0, 320, 240);
     for (int i = 0; i < 8 && pg * 8 + i < HP_N; i++) {

@@ -56,21 +56,6 @@ jobs:
       # kart Wi-Fi'den bağlanırken Google kökleriyle doğrular, olmazsa güncellemenin kökleriyle dener
       - name: Piyasa geçidinin zinciri kartın kökleriyle doğrulanıyor mu
         run: python3 firmware/tools/check_ota_chains.py --ca firmware/certs/google-roots.pem daxen-piyasa-sn-1cd0.vercel.app
-      # Şarkı sözleri (sys/lyrics.h): dış sunucu, sonucu yayını durdurmaz; günlükte görünür
-      - name: LRCLIB zinciri ve yanıtı
-        continue-on-error: true
-        run: |
-          for ca in google-roots ota-roots; do python3 firmware/tools/check_ota_chains.py --ca firmware/certs/$ca.pem lrclib.net || true; done
-          H=firmware/test/host
-          g++ -std=gnu++17 -fno-exceptions -DHOST=1 -w -I$H -I$H/shim -Ifirmware/src -c $H/runtime.cpp -o rt.o
-          g++ -std=gnu++17 -fno-exceptions -DHOST=1 -w -I$H/shim -c $H/shim/WString.cpp -o ws.o
-          gcc -w -I$H/shim -c $H/shim/stdlib_noniso.c -o ni.o
-          g++ -std=gnu++17 -fno-exceptions -DHOST=1 -w -I$H -I$H/shim -Ifirmware/src $H/lrc_live.cpp rt.o ws.o ni.o -o lrc_live
-          curl -sS -A daxen-vane -G https://lrclib.net/api/search --data-urlencode "track_name=Gülpembe" --data-urlencode "artist_name=Barış Manço" -o a.json -w "%{http_code} %{size_download} bayt\n"
-          head -c 400 a.json; echo
-          ./lrc_live "Gülpembe" "Barış Manço" 0 < a.json
-          curl -sS -A daxen-vane -G https://lrclib.net/api/search --data-urlencode "q=Tarkan Kuzu Kuzu" -o b.json -w "%{http_code} %{size_download} bayt\n"
-          ./lrc_live "Kuzu Kuzu" "Tarkan" 0 < b.json
 
   build:
     needs: [test, sertifika]
@@ -92,11 +77,11 @@ jobs:
       - name: PlatformIO kur
         run: pip install --upgrade platformio "esptool<5"
 
-      - name: Derle (ILI9341 ve ST7789; Araçlar, Müzik, Telefondan müzik ve Futbol oturumu)
+      - name: Derle (ILI9341 ve ST7789; Araçlar, Müzik ve Futbol oturumu)
         working-directory: firmware
         env:
           PLATFORMIO_BUILD_FLAGS: -DFW_BUILD=${{ github.run_number }}
-        run: pio run -e cyd -e cyd_st7789 -e muzik_cyd -e muzik_cyd_st7789 -e akis_cyd -e akis_cyd_st7789 -e futbol_cyd -e futbol_cyd_st7789 -e dugum
+        run: pio run -e cyd -e cyd_st7789 -e muzik_cyd -e muzik_cyd_st7789 -e futbol_cyd -e futbol_cyd_st7789 -e dugum
 
       - name: Flaş payı (kaynağa göre)
         working-directory: firmware
@@ -108,21 +93,17 @@ jobs:
           python3 tools/size_report.py "$MAP" --top 60 --why libesp32-camera.a,libwifi_provisioning.a,libespcoredump.a,libesp_local_ctrl.a,libprotocomm.a
           MMAP=$(find . -name 'muzik_cyd.map' -not -path './node_modules/*' | head -n 1)
           [ -n "$MMAP" ] && { echo "--- müzik oturumu ($MMAP)"; python3 tools/size_report.py "$MMAP" --top 30; }
-          AMAP=$(find . -name 'akis_cyd.map' -not -path './node_modules/*' | head -n 1)
-          [ -n "$AMAP" ] && { echo "--- telefondan müzik ($AMAP)"; python3 tools/size_report.py "$AMAP" --top 30; }
 
-      - name: Kulaklıklı oturumların durağan belleği (en büyük değişkenler; yığından yer alır)
+      - name: Müzik oturumunun durağan belleği (en büyük değişkenler; yığından yer alır)
         working-directory: firmware
         continue-on-error: true
         run: |
           NM=$(find ~/.platformio/packages -name 'xtensa-esp32-elf-nm' -type f | head -n 1)
+          ELF=.pio/build/muzik_cyd/firmware.elf
           echo "nm: $NM"
-          for ELF in .pio/build/muzik_cyd/firmware.elf .pio/build/akis_cyd/firmware.elf; do
-            echo "=== $ELF"
-            "$NM" -S --size-sort -t d "$ELF" | awk '$3 ~ /^[bBdD]$/' | tail -n 40
-            echo "--- toplam (.data + .bss, bayt):"
-            "$NM" -S -t d "$ELF" | awk '$3 ~ /^[bBdD]$/ {s += $2} END {print s}'
-          done
+          "$NM" -S --size-sort -t d "$ELF" | awk '$3 ~ /^[bBdD]$/' | tail -n 40
+          echo "--- toplam (.data + .bss, bayt):"
+          "$NM" -S -t d "$ELF" | awk '$3 ~ /^[bBdD]$/ {s += $2} END {print s}'
 
       - name: Dosyaları hazırla
         working-directory: firmware
@@ -145,13 +126,6 @@ jobs:
             [ "$SZ" -le "$SLOT" ] || { echo "müzik oturumu yuvaya sığmıyor"; exit 1; }
             grep -aq "DXMU:$env:${{ github.run_number }};" "$M" || { echo "müzik oturumunda sürüm işareti yok"; exit 1; }
             cp "$M" "../dist/oturum-muzik-$env.bin"
-            # Telefondan müzik: aynı yol (Araçlar → Telefondan müzik)
-            A=.pio/build/akis_$env/firmware.bin
-            ASZ=$(stat -c %s "$A")
-            echo "telefondan müzik ($env): $ASZ / $SLOT B"
-            [ "$ASZ" -le "$SLOT" ] || { echo "telefondan müzik yuvaya sığmıyor"; exit 1; }
-            grep -aq "DXAK:$env:${{ github.run_number }};" "$A" || { echo "telefondan müzikte sürüm işareti yok"; exit 1; }
-            cp "$A" "../dist/oturum-akis-$env.bin"
             # Futbol oturumu: aynı yol (Oyunlar → Futbol)
             F=.pio/build/futbol_$env/firmware.bin
             FSZ=$(stat -c %s "$F")
@@ -199,9 +173,6 @@ jobs:
 
             `oturum-muzik-*.bin`: Müzik oturumu (Bluetooth kulaklıkla SD'den müzik). Açılışta "Müzik"
             seçilince kart bunu kendisi indirir ve SD karta da saklar; elle yüklemene gerek yok.
-
-            `oturum-akis-*.bin`: Telefondan müzik (telefondaki ses Wi-Fi'den karta, karttan Bluetooth kulaklığa;
-            telefona Müzik Köprüsü uygulaması gerekir, docs/akis.md). Kart kendisi indirir.
 
             `oturum-futbol-*.bin`: Futbol oturumu (11'e 11, telefon kumanda). Oyunlar → Futbol açılınca kart
             bunu kendisi indirir; elle yüklemene gerek yok.

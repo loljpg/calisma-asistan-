@@ -48,21 +48,20 @@ extern "C" bool verifyRollbackLater() { return true; }  // hiç "sağlam" işare
 
 // Araçlar'a dön: bir kerelik istek yazılır (Araçlar sormadan açılır), açılış yuvası Araçlar'ınki yapılır.
 static void ssSwitchTo(uint8_t s) {
-  if (s != SS_TOOLS && s != SS_AKIS) return;  // telefondan müzik Araçlar üzerinden açılır: istek ona bırakılır
+  if (s != SS_TOOLS) return;
   plWant = false;
   plSave();
-  wkSave();
   plGuardOk();  // düzgün çıkış (açılış koruması sayacı sıfırlanır)
-  ssSetOnce(s);
-  sysLog("oturum", String(SS_NAME[s]) + " oturumuna geçiliyor");
+  ssSetOnce(SS_TOOLS);
+  sysLog("oturum", "Araçlar oturumuna geçiliyor");
   uiSplashDrawn = false;
-  uiSplash(String(SS_NAME[s]) + " oturumu açılıyor…");
+  uiSplash("Araçlar oturumu açılıyor…");
   const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
   if (other) esp_ota_set_boot_partition(other);
   delay(300);
   ESP.restart();
 }
-static String ssKindInfo(uint8_t s) { return s == SS_AKIS ? String("Araçlar üzerinden açılır, yarım dakika sürer") : "Yazılımı kartta · fw-" + String(FW_BUILD); }
+static String ssOtherInfo() { return "Araçlar yazılımı kartta · fw-" + String(FW_BUILD); }
 
 static void diagBoot() {
   esp_reset_reason_t r = esp_reset_reason();
@@ -113,10 +112,7 @@ static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, tanı
       uiToast("Mola zamanı: 5 dakika ara ver");
       sysBeep(2);
     }
-    if (pomoBreak && (int32_t)(millis() - pomoBreakUntil) > 0) {
-      pomoBreak = false;
-      if (swRunning && !pmOn) uiToast("Mola bitti: çalışmaya devam");  // pomodoro müziği açıksa o söyler
-    }
+    if (pomoBreak && (int32_t)(millis() - pomoBreakUntil) > 0) pomoBreak = false;
   }
   applyRemoteTimer();  // açılışta SD'den geri yüklenen kronometre
   if (dataDirty) {
@@ -173,10 +169,7 @@ void setup() {
 
   // Araçlar buraya geçerken sormadan açılması için istek bırakır. İstek yoksa (kart doğrudan buradan
   // başladı) açılışta sorulur; Araçlar seçilirse oraya geçilir.
-  if (cfg.calibrated) {
-    uint8_t s = ssBootPick(SS_MUSIC);
-    if (s != SS_MUSIC) ssSwitchTo(s);
-  }
+  if (cfg.calibrated && ssBootPick(SS_MUSIC) == SS_TOOLS) ssSwitchTo(SS_TOOLS);
   // Sıra bellek için önemli (music/player.h): önce geçici işler (YKS planı, şarkı taraması) yapılıp
   // bırakılır, sonra Bluetooth en çok boş bellekle başlar; çaların belleği ilk çalışta ayrılır.
   plGuardBegin();  // art arda yarıda kalan açılışlardan sonra güvenli açılış
@@ -198,8 +191,6 @@ void setup() {
   uiSplash("Şarkılar okunuyor…");
   plLoadPrefs();
   mixLoad();
-  pmLoad();
-  wkLoad();
   plScan(plLast);
   uiSplash("Kulaklık başlatılıyor…");
   plBtStart();
@@ -207,7 +198,7 @@ void setup() {
 
   lastInteract = millis();
   noticeBootCheck();
-  musicEnter();  // en son açık sekme: ana ekran ya da Sahne
+  homeShow();
   bootDoneMs = millis();
   sysLog("bellek", "açılış bitti (" + String(bootDoneMs / 100 / 10.0f, 1) + " sn): " + String(sysHeapFree() / 1024) + " KB boş");
   if (cfg.lockOn && authHasPin()) lockActive = true;

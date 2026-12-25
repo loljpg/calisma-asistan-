@@ -1,5 +1,5 @@
 #pragma once
-// Kahramanın denetçisi: hero_host.cpp (Araçlar) ve music_host.cpp (müzik oturumu) ortak kullanır.
+// Kahramanın denetçisi (hero_host.cpp)
 // ---------------------------------------------------------------------------
 // Denetim: kahraman yazıya, kutuya, simgeye değmez; arkasında iz bırakmaz
 // ---------------------------------------------------------------------------
@@ -21,7 +21,6 @@ static void refTake(void (*draw)()) {  // aynı ekranın kahramansız hali
   occLineN = n;
 }
 static bool inRect(int x, int y, const HRect& r) { return r.w && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
-static HRect g_live = {0, 0, 0, 0};  // kendi kendine değişen yer (şarkının ilerleme çizgisi): karşılaştırılmaz
 static int g_smear = 0, g_touch = 0, g_seen = 0;
 static std::string g_why;
 static bool frameOk(const char* tag) {
@@ -39,7 +38,7 @@ static bool frameOk(const char* tag) {
     for (int i = 0; i < occLineN; i++) line |= occLine[i].y == y;
     for (int x = 0; x < 320; x++) {
       int i = y * 320 + x;
-      if (b[i] == g_ref[i] || inRect(x, y, sp) || inRect(x, y, g_live)) continue;
+      if (b[i] == g_ref[i] || inRect(x, y, sp)) continue;
       if (g_ref[i] != C_BG && !line) {
         bad = i, kind = 1;
         break;
@@ -73,14 +72,12 @@ static bool frameOk(const char* tag) {
 static void refHome() { homeDraw(true); }
 static void refLauncher() { launcherDraw(true); }
 // ms boyunca her kareyi denetler; dakika, sayfa ya da ekran değişince kahramansız hali yeniden alınır
-static void (*g_watchTick)() = nullptr;  // müzik oturumu: her karede ses ve çalar da ilerler
 static bool watch(int ms, const char* tag, bool keepAwake) {
   bool ok = true;
   int lastMin = -1, lastScr = -1, lastPg = -1, lastUn = -1;
   for (int i = 0; i < ms; i += 33) {
     if (keepAwake) lastInteract = millis();
     g_ms += 33;
-    if (g_watchTick) g_watchTick();
     shellTick();
     int m = minutesOfDay();
     if (m != lastMin || shScreen != lastScr || lnPage != lastPg || noticeUnread != lastUn || swRunning) {

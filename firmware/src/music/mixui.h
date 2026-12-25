@@ -12,12 +12,12 @@ static float mxCurve[SV_W / 8 + 1];  // eğri (dB), her 8 pikselde
 static const int MX_TOP = 30, MX_MID = 106, MX_DB = 6, MX_BOT = 196, MX_PRE_Y = 202;
 static int mxBandX(int i) { return 32 + i * 64; }
 
-static void mxTabs(const char* const* names, int n, int sel, int w = 236) {  // üst çubuk: geri, sekmeler, saat
+static void mxTabs(const char* const* names, int n, int sel) {  // üst çubuk: geri, sekmeler, saat
   btnClear();
   fillBg(0, 0, SCR_W, HDR_H);
   drawIcon(I_BACK, 4, 5, 20, C_TEXT, C_BG);
-  segmented(38, 3, w, 23, names, n, sel);
-  if (w <= 236) text(clockStr(), 314, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
+  segmented(38, 3, 236, 23, names, n, sel);
+  text(clockStr(), 314, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
 }
 
 static void mxCalcCurve() {

@@ -41,11 +41,6 @@ kendi kullanır; sen de dokunabilir, topla oynayabilirsin.
 | Yaprak yığını | sonbahar | Yapraklar savrulur |
 | Çiçekler, günebakanlar | ilkbahar, yaz | Sallanır, zamanla uzar |
 
-## Müzik oturumunda
-
-Müzik çalarken ana ekranda ritme göre dans eder: vuruşlar çalan sesten bulunur (`music/scope.h`), şarkı hızlanınca o
-da hızlanır. Ses durunca her zamanki işlerine döner.
-
 ## Gezinme
 
 Şeritle sınırlı değildir: ekranın boş yerlerinde dolaşır. Yazıların ve kutuların üstünden geçmez; aralarından

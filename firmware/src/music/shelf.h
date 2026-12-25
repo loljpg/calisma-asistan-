@@ -5,8 +5,7 @@
 
 static const int RF_ROW = 36, RF_TOP = 30, RF_N = 7, RF_CV = 24, RF_CLEN = RF_CV * RF_CV / 2 + 72;
 static_assert(RF_N * RF_CLEN <= sizeof svMem, "raf kapakları svMem'e sığmalı");
-enum : uint8_t { RF_ALL, RF_DIRS = PL_SETS + 1 };  // 1..3: favoriler, odak, mola listeleri
-static uint8_t rfTab = 0;
+static uint8_t rfTab = 0;  // 0 tümü, 1 favoriler, 2 klasörler
 static float rfY = 0, rfV = 0;
 static bool rfDirty = true, rfRail = false, rfDrag = false;
 static int rfRailRow = -1, rfLastY = 0, rfDownY = 0, rfDownX = 0;
@@ -19,9 +18,8 @@ struct RfSlot {
 };
 static RfSlot rfSlot[RF_N];
 
-static bool rfSet() { return rfTab > RF_ALL && rfTab < RF_DIRS; }  // listelerden biri açık
-static int rfCount() { return rfSet() ? (int)plSets[rfTab - 1].size() : rfTab == RF_DIRS ? (int)plDirAt.size() : plCount(); }
-static int rfTrack(int r) { return rfSet() ? plSets[rfTab - 1][r] : rfTab == RF_DIRS ? plDirAt[r] : r; }
+static int rfCount() { return rfTab == 1 ? (int)plFav.size() : rfTab == 2 ? (int)plDirAt.size() : plCount(); }
+static int rfTrack(int r) { return rfTab == 1 ? plFav[r] : rfTab == 2 ? plDirAt[r] : r; }
 static float rfMax() { return std::max(0.f, (float)rfCount() * RF_ROW - (SCR_H - RF_TOP)); }
 static void rfForget() {
   for (auto& s : rfSlot) s = RfSlot();
@@ -40,7 +38,7 @@ static RfSlot& rfRow(int r) {  // satırın yazıları (yer değiştirdiyse yeni
   s.row = r;
   s.track = rfTrack(r);
   s.cover = false;
-  if (rfTab == RF_DIRS) {
+  if (rfTab == 2) {
     s.a = fit(plFolderOf(s.track), F_MD, 236);
     s.b = "";
     return s;
@@ -84,7 +82,7 @@ static int16_t rfAbcRow[PL_ABC_N];
 static int rfAbcN = 0;
 static void rfIndex() {
   rfAbcN = 0;
-  if (rfTab == RF_DIRS) return;
+  if (rfTab == 2) return;
   int16_t first[PL_ABC_N];
   for (auto& f : first) f = -1;
   for (int r = 0, n = rfCount(); r < n; r++) {
@@ -106,7 +104,7 @@ static void rfPaint(int y0 = RF_TOP, int y1 = SCR_H) {
       if (y >= bd.y0 + bd.n) break;
       if (!bdSees(y, RF_ROW)) continue;
       RfSlot& s = rfSlot[r % RF_N];
-      if (rfTab == RF_DIRS) {
+      if (rfTab == 2) {
         bool here = plCur >= 0 && s.a == fit(plFolder, F_MD, 236);
         uint16_t c = here ? svC1 : C_TEXT3;
         bdRound(12, y + 9, 10, 6, 2, c);
@@ -155,18 +153,15 @@ static void rfPaint(int y0 = RF_TOP, int y1 = SCR_H) {
   rfDirty = false;
 }
 static void rfDraw(bool full) {
-  static const char* const T[5] = {"Tümü", "Favori", "Odak", "Mola", "Klasör"};
+  static const char* const T[3] = {"Şarkılar", "Favori", "Klasör"};
   rfIndex();
   if (full) {
-    mxTabs(T, 5, rfTab, 276);
+    mxTabs(T, 3, rfTab);
     rfForget();
   }
   if (!rfCount()) {
     fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
     if (rfTab == 1) emptyState(HDR_H, SCR_H - HDR_H, I_HEART, "Favori yok", "Sahnede çift dokun: çalan şarkı favorilere eklenir.");
-    else if (rfSet())
-      emptyState(HDR_H, SCR_H - HDR_H, I_LIST, String(PL_SET_NAME[rfTab - 1]) + " listesi boş",
-                 "Tümü'nde bir şarkıya ya da Klasör'de bir klasöre basılı tut, listeye ekle.");
     else emptyState(HDR_H, SCR_H - HDR_H, I_NOTE, "SD kartta şarkı yok", "MP3 dosyalarını SD karttaki Muzik klasörüne koy.");
     return;
   }
@@ -179,9 +174,8 @@ static void rfGoRow(int r) {  // satır ortaya yakın gelsin
   rfDirty = true;
 }
 static void rfShowCurrent() {
-  bool here;
-  if (rfSet() && plCur >= 0) rfGoRow(plSrcFind(rfTab, plCur, here));
-  else if (rfTab == RF_ALL) rfGoRow(std::max(0, plCur));
+  if (rfTab == 1 && plCur >= 0) rfGoRow((int)(std::lower_bound(plFav.begin(), plFav.end(), (uint16_t)plCur) - plFav.begin()));
+  else if (rfTab == 0) rfGoRow(std::max(0, plCur));
   else rfGoRow(0);
 }
 static void rfRailTo(int y) {
@@ -194,14 +188,12 @@ static void rfRailTo(int y) {
   rfDirty = true;
 }
 static void plaPlayed();  // apps/player.h: şarkı seçildi, sahneye dön
-static bool rfPicked(int dir);  // music/muopt.h: pomodoro için klasör seçiliyordu
 static void rfTap(int x, int y) {
   int r = (int)((y - RF_TOP + rfY) / RF_ROW);
   if (y < RF_TOP || r < 0 || r >= rfCount()) return;
-  if (rfTab == RF_DIRS) {
-    if (rfPicked(r)) return;
+  if (rfTab == 2) {
     int t = plDirAt[r];
-    rfTab = RF_ALL;
+    rfTab = 0;
     rfIndex();
     rfDraw(true);
     rfV = 0;
@@ -216,51 +208,11 @@ static void rfTap(int x, int y) {
     else rfDirty = true;
     return;
   }
-  plFrom = rfTab;  // hangi sekmeden seçildiyse sıradaki de oradan
-  plShPos = -1;
+  plFavOnly = rfTab == 1;  // favorilerden seçildiyse sıradaki de favorilerden
   plPlay(t);
   plSave();
   plaPlayed();
 }
-// Basılı tutma: sıraya ve listelere ekleme
-static void rfHold(int x, int y) {
-  int r = (int)((y - RF_TOP + rfY) / RF_ROW);
-  if (y < RF_TOP || r < 0 || r >= rfCount()) return;
-  if (rfTab == RF_DIRS) {
-    String n = plFolderOf(plDirAt[r]);
-    menu(fit(n, F_SM, 190), {"Bu klasörü çal", "Odak listesine ekle", "Mola listesine ekle"}, [r](int c) {
-      if (c == 0) {
-        plDirRange(r);
-        plFrom = PF_DIR;
-        plShPos = -1;
-        plPlay(plShuffle ? plNextIndex(1) : plDirA);
-        plSave();
-        plaPlayed();
-      } else if (c > 0) {
-        int k = plSetAddDir(c, r);
-        toast(k ? String(k) + " şarkı " + PL_SET_NAME[c] + " listesine eklendi" : String("Hepsi zaten listede"));
-      }
-    });
-    return;
-  }
-  int t = rfTrack(r);
-  String ti, ar;
-  rfSplit(plTrackName(t), ti, ar);
-  std::vector<String> o = {"Sıradaki çalsın"};
-  for (int s = 1; s < PL_SETS; s++) o.push_back(String(PL_SET_NAME[s]) + (plInSet(s, t) ? " listesinden çıkar" : " listesine ekle"));
-  menu(fit(plShortTitle(ti), F_SM, 190), o, [t](int c) {
-    if (c == 0) {
-      if (plQueue.size() >= 12) return toast("Sıra dolu (12 şarkı)");
-      plQueue.push_back((uint16_t)t);
-      toast(plQueue.size() == 1 ? String("Bu şarkıdan sonra çalacak") : String((int)plQueue.size()) + ". sırada çalacak");
-    } else if (c > 0) {
-      bool on = plSetToggle(c, t);
-      if (rfTab == c) rfDraw(true);
-      toast(String(PL_SET_NAME[c]) + (on ? " listesine eklendi" : " listesinden çıktı"));
-    }
-  });
-}
-static uint32_t rfDownAt = 0;
 static bool rfRaw(uint8_t ev, int x, int y) {
   if (ev == TE_DOWN) {
     if (y < RF_TOP || x < 8 || !rfCount()) return false;
@@ -268,7 +220,7 @@ static bool rfRaw(uint8_t ev, int x, int y) {
     rfMoved = rfV > 60 || rfV < -60;  // kayarken dokunmak yalnızca durdurur
     rfV = 0;
     rfDrag = true;
-    rfMoveAt = rfDownAt = millis();
+    rfMoveAt = millis();
     rfRail = rfHasRail() && x >= 296;
     rfRailRow = -1;
     if (rfRail) rfRailTo(y);
@@ -292,7 +244,6 @@ static bool rfRaw(uint8_t ev, int x, int y) {
     rfMoveAt = ms;
     return true;
   }
-  if (!rfDrag) return true;  // basılı tutma işi gördü
   rfDrag = false;
   if (!rfMoved) {
     rfTap(rfDownX, rfDownY);
@@ -310,10 +261,6 @@ static void rfTick(uint32_t ms) {
   float dt = std::min(0.06f, (ms - rfAt) * 0.001f);
   if (ms - rfAt < 20) return;
   rfAt = ms;
-  if (rfDrag && !rfMoved && !rfRail && ms - rfDownAt > 550) {
-    rfDrag = false;
-    return rfHold(rfDownX, rfDownY);
-  }
   if (toastUntil || !rfCount()) return;
   if (!rfDrag && fabsf(rfV) > 12) {  // sürüklenip bırakıldı: yavaşlayarak kayar
     rfY += rfV * dt;
@@ -324,7 +271,7 @@ static void rfTick(uint32_t ms) {
     rfV = 0;
   }
   bool slow = fabsf(rfV) < 200 && !rfRail;
-  if (rfTab != RF_DIRS && slow && !rfDirty) {  // boş kapak varsa bir tane getir
+  if (rfTab != 2 && slow && !rfDirty) {  // boş kapak varsa bir tane getir
     for (auto& s : rfSlot) {
       int y = s.row * RF_ROW - (int)rfY;
       if (s.row < 0 || s.cover || y <= -RF_ROW || y >= SCR_H - RF_TOP) continue;
@@ -339,7 +286,7 @@ static void rfTick(uint32_t ms) {
   }
   static uint32_t anim = 0;
   if (rfDirty) rfPaint();
-  else if (plPlaying && rfTab != RF_DIRS && ms - anim > 70) {  // çalan satırın çubukları
+  else if (plPlaying && rfTab != 2 && ms - anim > 70) {  // çalan satırın çubukları
     anim = ms;
     for (auto& s : rfSlot) {
       int y = RF_TOP + s.row * RF_ROW - (int)rfY;

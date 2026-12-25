@@ -4,22 +4,21 @@
 //   Müzik:   ayrı yazılım (music/music_main.cpp): SD'deki şarkılar Bluetooth kulaklığa, YKS sayacı,
 //            oyunlar ve ortak uygulamalar. Klasik Bluetooth yığını Wi-Fi ile birlikte bir yazılım
 //            yuvasına sığmadığı için ayrıdır; boştaki güncelleme yuvasından açılır.
-//   Telefondan müzik: üçüncü yazılım (akis/akis_main.cpp): telefonun Wi-Fi'den yolladığı ses kulaklığa (docs/akis.md).
-// Yazılımlar aynı ayarları, SD kartı ve kronometreyi paylaşır. Geçiş hep yeniden başlatmayla olur:
+// İki yazılım aynı ayarları, SD kartı ve kronometreyi paylaşır. Geçiş hep yeniden başlatmayla olur:
 // istenen oturum NVS'ye bir kerelik yazılır, açılışta seçim sorulmadan o açılır.
-// Bu dosya Araçlar ile Müzik'te aynıdır: kalıcı seçimler ve açılıştaki seçim ekranı.
+// Bu dosya iki yazılımda da aynıdır: kalıcı seçimler ve açılıştaki seçim ekranı.
 
-enum Session : uint8_t { SS_TOOLS = 0, SS_MUSIC = 1, SS_FUTBOL = 2, SS_AKIS = 3 };  // Futbol: src/futbol (yalnız oyundan açılır)
+enum Session : uint8_t { SS_TOOLS = 0, SS_MUSIC = 1, SS_FUTBOL = 2 };  // Futbol: src/futbol (yalnız oyundan açılır)
 #ifdef DX_MUSIC
 static const uint8_t SS_SELF = SS_MUSIC;
 #else
 static const uint8_t SS_SELF = SS_TOOLS;
 #endif
-static const char* const SS_NAME[4] = {"Araçlar", "Müzik", "Futbol", "Telefondan müzik"};
+static const char* const SS_NAME[3] = {"Araçlar", "Müzik", "Futbol"};
 static const uint32_t SS_ASK_MS = 5000;  // açılışta seçim süresi; dokunulmazsa son oturum
 static bool getTouch(int& x, int& y);   // core/touch.h
 static void ssSwitchTo(uint8_t s);      // istek yazılır, kart yeniden başlar (sys/session.h · music/music_main.cpp)
-static String ssKindInfo(uint8_t s);    // öteki oturumun hazırlığı (ör. "Müzik yazılımı hazır")
+static String ssOtherInfo();            // öteki oturumun hazırlığı (ör. "Müzik yazılımı hazır")
 static String ssBootNote;               // açılışta seçim ekranında gösterilecek not (ör. müzik oturumu kapandı)
 static void ssAppOpen();                // öteki oturumun ekranı (apps/session.h)
 
@@ -36,10 +35,7 @@ static void ssPut(const char* key, uint8_t v) {
   prefs.putUChar(key, v);
   prefs.end();
 }
-static uint8_t ssLast() {
-  uint8_t v = ssGet("son", SS_TOOLS);
-  return v == SS_MUSIC || v == SS_AKIS ? v : (uint8_t)SS_TOOLS;
-}
+static uint8_t ssLast() { return ssGet("son", SS_TOOLS) == SS_MUSIC ? SS_MUSIC : SS_TOOLS; }
 static bool ssAsk() { return ssGet("sor", 1) != 0; }  // açılışta sorulsun mu (Ayarlar → Sistem)
 static void ssSetAsk(bool on) { ssPut("sor", on ? 1 : 0); }
 
@@ -47,34 +43,30 @@ static void ssSetAsk(bool on) { ssPut("sor", on ? 1 : 0); }
 static int ssTakeOnce() {
   uint8_t v = ssGet("gec", 0xFF);
   if (v != 0xFF) ssPut("gec", 0xFF);
-  return v <= SS_AKIS ? v : -1;
+  return v == SS_MUSIC ? SS_MUSIC : v == SS_TOOLS ? SS_TOOLS : v == SS_FUTBOL ? SS_FUTBOL : -1;
 }
 static void ssSetOnce(uint8_t s) { ssPut("gec", s); }
 
 // --- Açılıştaki seçim ekranı (çekirdek başlamadan, doğrudan çizilir) ---
-static const int SS_BX = 20, SS_BW = 280, SS_BH = 44, SS_BY = 44, SS_BSTEP = 48;
-static const uint8_t SS_ORDER[3] = {SS_MUSIC, SS_AKIS, SS_TOOLS};
-static uint8_t ssIcon(uint8_t s) { return s == SS_MUSIC ? I_HEADPHONES : s == SS_AKIS ? I_PHONE : I_TERMINAL; }
-static const char* ssSub(uint8_t s) {
-  return s == SS_MUSIC ? "SD'deki şarkılar, YKS sayacı, oyunlar" : s == SS_AKIS ? "İstediğin şarkı ve radyo, Wi-Fi'den" : "Wi-Fi, Piyasa, testler, Lua, hava";
-}
+static const int SS_BX = 20, SS_BW = 280, SS_BH = 58, SS_BY0 = 58, SS_BY1 = 126;
+static int ssBoxY(uint8_t s) { return s == SS_MUSIC ? SS_BY0 : SS_BY1; }
 
-static void ssDrawBox(int i, bool hi) {
-  uint8_t s = SS_ORDER[i];
-  int y = SS_BY + i * SS_BSTEP;
+static void ssDrawBox(uint8_t s, bool hi) {
+  int y = ssBoxY(s);
   uint16_t bg = hi ? C_ACCBG : C_SURF;
   panel(SS_BX, y, SS_BW, SS_BH, bg, hi ? C_ACC : C_LINE);
-  drawIcon(ssIcon(s), SS_BX + 13, y + 10, 24, hi ? C_ACC : C_TEXT, bg);
-  text(SS_NAME[s], SS_BX + 50, y + 4, F_MD, C_TEXT, bg);
-  text(ssSub(s), SS_BX + 50, y + 26, F_XS, C_TEXT2, bg);
+  drawIcon(s == SS_MUSIC ? I_HEADPHONES : I_SETTINGS, SS_BX + 14, y + 15, 28, hi ? C_ACC : C_TEXT, bg);
+  text(SS_NAME[s], SS_BX + 56, y + 10, F_MD, C_TEXT, bg);
+  text(s == SS_MUSIC ? "Kulaklık, YKS sayacı, oyunlar" : "Wi-Fi, Piyasa, testler, Lua, hava", SS_BX + 56, y + 34, F_XS, C_TEXT2, bg);
 }
 
 // Seçim ekranı: dokunulan oturumu, süre dolarsa varsayılanı döner
 static uint8_t ssChoose(uint8_t def, uint32_t ms) {
   fillBg(0, 0, SCR_W, SCR_H);
-  text("Hangi oturum?", 160, 12, F_MD, C_TEXT, C_BG, TC_DATUM);
-  for (int i = 0; i < 3; i++) ssDrawBox(i, def == SS_ORDER[i]);
-  text(ssBootNote.length() ? ssBootNote : String("Oturumlar arası geçiş kartı yeniden başlatır"), 160, 198, F_XS,
+  text("Hangi oturum?", 160, 20, F_MD, C_TEXT, C_BG, TC_DATUM);
+  ssDrawBox(SS_MUSIC, def == SS_MUSIC);
+  ssDrawBox(SS_TOOLS, def == SS_TOOLS);
+  text(ssBootNote.length() ? ssBootNote : String("Oturumlar arası geçiş kartı yeniden başlatır"), 160, 196, F_XS,
        ssBootNote.length() ? C_ACC : C_TEXT3, C_BG, MC_DATUM);
   uint32_t t0 = millis();
   int lastLeft = -1;
@@ -89,11 +81,12 @@ static uint8_t ssChoose(uint8_t def, uint32_t ms) {
     tft.fillRect(60, 214, 200 * (millis() - t0) / ms, 2, C_ACC);
     int x, y;
     if (getTouch(x, y) && x >= SS_BX && x < SS_BX + SS_BW) {
-      int pick = y >= SS_BY && (y - SS_BY) % SS_BSTEP < SS_BH ? (y - SS_BY) / SS_BSTEP : -1;
-      if (pick >= 0 && pick < 3) {
-        for (int i = 0; i < 3; i++) ssDrawBox(i, i == pick);
+      int pick = y >= SS_BY0 && y < SS_BY0 + SS_BH ? SS_MUSIC : y >= SS_BY1 && y < SS_BY1 + SS_BH ? SS_TOOLS : -1;
+      if (pick >= 0) {
+        ssDrawBox(SS_MUSIC, pick == SS_MUSIC);
+        ssDrawBox(SS_TOOLS, pick == SS_TOOLS);
         delay(250);
-        return SS_ORDER[pick];
+        return pick;
       }
     }
     delay(20);
@@ -117,10 +110,8 @@ static uint8_t ssBootPick(int def = -1, bool force = false) {
 static void ssAskSwitch(uint8_t s) {
   String body = s == SS_MUSIC ? "Kart yeniden başlar ve Müzik oturumu açılır: kulaklık, YKS sayacı, oyunlar. Wi-Fi ve telefon o "
                                 "oturumda yok; kronometre ve ayarlar sürer."
-                : s == SS_AKIS ? "Kart yeniden başlar. Telefondaki müzik ve internet radyosu Wi-Fi'den karta gelir, kulaklığa çalar. "
-                                 "Telefonda Müzik Köprüsü uygulaması açık olmalı."
                               : "Kart yeniden başlar ve Araçlar oturumu açılır. Müzik durur; kronometre ve ayarlar sürer.";
-  dialog(s == SS_AKIS ? String("Telefona geçilsin mi?") : String(SS_NAME[s]) + " oturumuna geçilsin mi?", body, {"Vazgeç", "Geç"}, [s](int c) {
+  dialog(String(SS_NAME[s]) + " oturumuna geçilsin mi?", body, {"Vazgeç", "Geç"}, [s](int c) {
     if (c == 1) ssSwitchTo(s);
   });
 }

@@ -1,14 +1,10 @@
-# DAXEN VANE · oturumlar (Araçlar, Müzik, Telefondan müzik)
+# DAXEN VANE · oturumlar (Araçlar ve Müzik)
 
-Kart ayrı yazılımlarla çalışabilir. Açılışta hangisini istediğin sorulur; 5 sn dokunmazsan son
+Kart iki ayrı yazılımla çalışabilir. Açılışta hangisini istediğin sorulur; 5 sn dokunmazsan son
 kullandığın açılır. Bluetooth kulaklık (klasik Bluetooth, A2DP) ile Wi-Fi'li araçlar aynı yazılıma ve
-aynı belleğe sığmadığı için ayrıldı: her oturum yalnızca kendi işine gerekeni yükler.
+aynı belleğe sığmadığı için ikiye ayrıldı: her oturum yalnızca kendi işine gerekeni yükler.
 
-- **Müzik:** SD karttaki MP3'ler kulaklığa. Bu belgede.
-- **Telefondan müzik:** telefondaki müzik uygulaması, internet radyosu ve telefondaki dosyalar Wi-Fi'den karta, karttan
-  kulaklığa. Ayrı belge: [akis.md](akis.md).
-
-Bir yazılım daha var: **Futbol** (`src/futbol/futbol_main.cpp`, `DX_FUTBOL`). Açılışta
+Üçüncü bir yazılım daha var: **Futbol** (`src/futbol/futbol_main.cpp`, `DX_FUTBOL`). Açılışta
 sorulmaz; Araçlar → Oyunlar → Futbol'dan açılır, çıkınca Araçlar'a döner. Müzik gibi boştaki yuvada
 çalışır (yuva bir seferde birini tutar). Ayrıntı: [futbol.md](futbol.md).
 
@@ -28,21 +24,18 @@ geçince buluta gider. Saat Araçlar'dan sürer (yeniden başlatmada korunur).
 ## Geçiş
 
 - **Açılışta:** "Hangi oturum?" ekranı. Seçim ekranı istenmiyorsa her iki oturumdaki
-  *Oturumlar* ekranında *Açılışta oturumu sor* kapatılır; o zaman hep son kullanılan açılır.
-- **Çalışırken:** Araçlar'da Uygulamalar → **Müzik**, Müzik'te Uygulamalar → **Araçlar** *Oturumlar* ekranını
-  açar: öteki iki oturum orada (Ayarlar → Oturum da aynı ekran). Müzik'te ayrıca ••• → *Telefondan müzik*. Geçiş
-  kartı yeniden başlatır (birkaç saniye).
+  *Müzik* / *Araçlar* ekranında *Açılışta oturumu sor* kapatılır; o zaman hep son kullanılan açılır.
+- **Çalışırken:** Araçlar'da Uygulamalar → **Müzik**, Müzik'te Uygulamalar → **Araçlar** (Ayarlar →
+  Oturum da aynı ekranı açar). Geçiş kartı yeniden başlatır (birkaç saniye).
 - Müzik oturumu yalnızca dinlerken gerekenleri taşır: Müzik, YKS, Oyunlar, Notlar, Yapılacaklar,
   Saat, Ayarlar (Uygulamalar tek sayfa). Ötekilerin yerine (ör. ana ekrandan hava durumu) "Araçlar"
-  ekranı açılır. Oturum **Sahne** ile açılır (aşağıda). Sahne'nin sol üstündeki ev simgesi (ya da sol kenardan
-  sağa kaydırma) **ana ekranı** açar: saat, kahraman ve şeridi burada da var; müzik çalarken ritimle dans eder. Ana
-  ekrandan sağa kaydırınca Sahne'ye dönülür. Sistem menüsünde Bulut yerine şarkı sayısı (dokununca kitaplık), Görevler yerine
+  ekranı açılır. Oturumun ana ekranı masa saati değil **Sahne**'dir (aşağıda); oradan geri dönünce
+  Uygulamalar gelir. Sistem menüsünde Bulut yerine şarkı sayısı (dokununca kitaplık), Görevler yerine
   Sistem bilgisi durur.
 
 ## Müzik yazılımı nerede durur
 
-Müzik, Telefondan müzik ve Futbol yazılımları, kartın boştaki güncelleme yuvasında çalışır (yuva birini tutar;
-ötekiler SD'de bekler, geçişte ~15 sn'de yazılır). Müzik için anlatılan yol hepsinde aynıdır (bölüm tablosu değişmedi:
+Müzik yazılımı, kartın boştaki güncelleme yuvasında çalışır (bölüm tablosu değişmedi:
 `min_spiffs.csv`, iki 1,9 MB'lık yuva). Araçlar onu şu sırayla hazırlar (`src/sys/session.h`):
 
 1. Yuvada bu sürümün müzik yazılımı varsa (özeti NVS'de, `oturum` alanı) doğrudan oradan açılır.
@@ -73,8 +66,8 @@ kalıyordu. Şimdi (`src/core/fetchplan.h` motoru, `src/sys/fetch.h` kart taraf�
 - **Telefondan yükle:** kart GitHub'a hiç ulaşamıyorsa. Ekrandaki QR kartın kendi sayfasını açar
   (`/yazilim`, telefon aynı Wi-Fi'de): dosyayı telefon indirir, sayfadan karta gönderir. SD kartı
   çıkarmak ya da bilgisayar gerekmez.
-- Müzik'i ya da Telefondan müzik'i daha önce kullanmış kartta, güncellemeden sonra onların yeni yazılımı kart
-  boştayken (45 sn dokunulmayınca) kendiliğinden iner.
+- Müzik'i daha önce kullanmış kartta, güncellemeden sonra yeni müzik yazılımı kart boştayken (45 sn
+  dokunulmayınca) kendiliğinden iner.
 - Araçlar'ın kendi güncellemesi de aynı motoru kullanır.
 
 ## Güvenlik ağı
@@ -122,18 +115,10 @@ kalıyordu. Şimdi (`src/core/fetchplan.h` motoru, `src/sys/fetch.h` kart taraf�
   adından bir desen üretilir. Şarkı başına bir kez hesaplanır, SD'de `/daxen/sys/sahne/` içinde saklanır.
 - **Sözler:** şarkıyla aynı adda `.lrc` dosyası (şarkının yanında ya da `/daxen/soz/` içinde), UTF-8,
   zaman damgalı satırlar. Söylenen satır soldan sağa boyanır. Söz varsa ve sahneler kendiliğinden
-  değişiyorsa şarkı Sözler sahnesiyle açılır. **Sözü olmayan şarkılar** SD'ye not edilir (`/daxen/soz/istek/`);
-  Araçlar oturumuna geçince kart Wi-Fi'den [LRCLIB](https://lrclib.net)'de arar (giden: şarkı adı ve sanatçı),
-  bulduğunu `/daxen/soz/` içine koyar (`sys/lyrics.h`). Süresi tutmayan söz alınmaz: zamanı kayar.
-- **Raf** (`music/shelf.h`): Tümü, Favori, Odak, Mola ve Klasör sekmeleri; parmakla kayan liste, kapaklar, sağda
+  değişiyorsa şarkı Sözler sahnesiyle açılır. Kart sözleri internetten almaz.
+- **Raf** (`music/shelf.h`): Şarkılar, Favori ve Klasör sekmeleri; parmakla kayan liste, kapaklar, sağda
   harf şeridi (Türk alfabesi, yalnızca şarkısı olan harfler). Favori'den seçilince sıradaki ve karışık da
-  favorilerden. Favoriler SD'de `/daxen/sys/muzik-favori.txt` (yollar). Şarkıya **basılı tut**: *Sıradaki çalsın* (en
-  çok 12 şarkı), Odak ya da Mola listesine ekle; klasöre basılı tut: hepsini ekle (`music/lists.h`).
-- **Pomodoro müziği** (••• → *Pomodoro müziği*, `music/pomo.h`): YKS çalışma sayacı çalışırken bir kaynak (Odak
-  listesi, bir klasör, odak sesi…), molada başkası çalar. Geçişte ses kısılır, yenisi yavaşça açılır (süre seçilir). Her
-  bölüm kaldığı yeri hatırlar. Müziği elle durdurduysan kendiliğinden başlamaz.
-- **Haftam** (••• → *Haftam*, `music/week.h`): son 7 günün müzik ve çalışma süresi, biten pomodorolar, önceki
-  haftayla karşılaştırma, en çok dinlenen şarkılar. İki müzik oturumu aynı sayaca yazar.
+  favorilerden. Favoriler SD'de `/daxen/sys/muzik-favori.txt` (yollar).
 - **Masa** (`music/mixui.h`, `music/dsp.h`): sesin tamamı kartta işlenir.
   - *Ekolayzır:* beş bant (60, 230, 910 Hz, 3,6 ve 12 kHz; ±10 dB), arkasında canlı tayf; altı hazır ayar.
   - *Efekt:* 8D (ses başın çevresinde döner), Karaoke (ortadaki sesi kısar; her kayıtta aynı sonucu
@@ -182,17 +167,16 @@ kalıyordu. Şimdi (`src/core/fetchplan.h` motoru, `src/sys/fetch.h` kart taraf�
 
 ### Odak sesleri
 
-Ders çalışırken çevredeki sesi bastıran sesler: **Beyaz** (düz hışırtı), **Pembe** (yumuşak),
+Ders çalışırken çevredeki sesi bastıran beş ses: **Beyaz** (düz hışırtı), **Pembe** (yumuşak),
 **Kahverengi** (derin uğultu), **Yağmur** (çisenti ve rastgele damlalar), **Dalga** (12 sn'de kabarıp
-çekilen), **Kafe** (uğultu, konuşma mırıltısı, fincan), **Şömine**, **Gece** (cırcır böcekleri), **Fırtına**, **Tren** ve
-**Lo-fi** (hiç bitmeyen, kartın kendi ürettiği sakin ritim; `music/ambient.h`). SD kart gerekmez. Dosya değil: kartta, Bluetooth görevinde örnek örnek üretilir (`music/synth.h`; bellek
+çekilen). Dosya değil: kartta, Bluetooth görevinde örnek örnek üretilir (`music/synth.h`; bellek
 ayırmaz, SD okumaz). Sol ve sağ kulak ayrı gürültü alır. Ses düzeyi müzikle ortaktır.
 
 - Kulaklıktan çalar (kulaklık yoksa "önce kulaklığı bağla" der). Başlarken ~0,75 sn'de yükselir.
 - **Süre:** Kapalı / 25 / 50 / 90 dk. Son 30 sn'de azalarak durur. Seçilen ses ve süre NVS'de
   (`muzik`/`nz`, `nzd`).
 - Uygulamadan çıkınca sürer; durdurmak için Odak'a dönülür ya da kulaklığın tuşuna basılır.
-- *Tek başına* ya da *Şarkıyla* (şarkının altına serilir; düzeyi Az / Orta / Çok). Tek başınayken odak sesi başlarken şarkı duraklar; şarkı çalınınca odak sesi durur.
+- Şarkıyla aynı anda çalmaz: odak sesi başlarken şarkı duraklar; şarkı çalınınca odak sesi durur.
   Kulaklığın çal/duraklat tuşu odak sesini durdurur (şarkıyı başlatmaz).
 
 ### Stylophone
@@ -215,7 +199,7 @@ NVS'de (`muzik`/`sto`, `stv`).
 
 ## Sınırlar
 
-- Müzik oturumunda Wi-Fi, bulut, hava durumu ve Piyasa yoktur (Wi-Fi'li müzik: [akis.md](akis.md)).
+- Müzik oturumunda Wi-Fi, bulut, hava durumu ve Piyasa yoktur.
 - Müzik oturumunda kartın saati Araçlar'dan gelir. Kart elektriksiz kaldıktan sonra Araçlar saati
   Wi-Fi'den alır (en çok 10 sn bekler), sonra müziğe geçer; Wi-Fi yoksa müzik oturumu saatsiz açılır.
   Saat iki oturumda da elle ayarlanabilir (Ayarlar → Sistem → Saat, ya da "Saat yok" yazısına dokun).
@@ -238,7 +222,7 @@ NVS'de (`muzik`/`sto`, `stv`).
     başka bir iş SD'yi tutunca ses bekliyordu. Araya MP3 ön belleği (16/12/8 KB, 128 kbps'te ~1 sn)
     ve okuyucu görev kondu. (3) Klasik Bluetooth gönderim gücünün üst sınırı +9 dBm. Kartta henüz
     denenmedi.
-  - Pomodoro müziği, listeler, yeni odak sesleri, söz indirme ve ana ekran sekmesi kartta henüz denenmedi: bilgisayardaki
+  - Yeni indirme akışı ve yeni müzik alanı (Sahne, Raf, Masa) kartta henüz denenmedi: bilgisayardaki
     testlerden ve ekran görüntülerinden geçti. Kartta bakılacaklar: sahnelerin kare hızı, efektler
     açıkken kesinti olup olmadığı, Bluetooth'a kalan en az bellek (Kulaklık ekranı).
 - **Tanı:** Kulaklık ekranında, bağlıyken, son tam dakikanın ses boşlukları, ön belleğin en az

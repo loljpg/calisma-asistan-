@@ -165,15 +165,9 @@ static bool hFindPath(float x0, float y0, float x1, float y1) {
   if (!occBits) return false;
   int sx, sy, ex, ey;
   if (!hNearNode(x0, y0, sx, sy) || !hNearNode(x1, y1, ex, ey)) return false;
-  const int W = 79, HH = 59;
-#ifndef DX_MUSIC
-  const int QN = 512;
+  const int W = 79, HH = 59, QN = 512;
   uint16_t* q = (uint16_t*)malloc(QN * 2 + W * HH);  // geçici: 5,7 KB
   if (!q) return false;
-#else
-  const int QN = ((int)sizeof svBuf - W * HH) / 2;  // çalarken bellek Bluetooth'un: sahnenin ara belleği yeter
-  uint16_t* q = (uint16_t*)svBuf;
-#endif
   uint8_t* m = (uint8_t*)(q + QN);
   memset(m, 255, W * HH);
   int qa = 0, qb = 0, qn = 0;
@@ -208,9 +202,7 @@ static bool hFindPath(float x0, float y0, float x1, float y1) {
     }
     ok = hPathX[hPathN - 1] == ex && hPathY[hPathN - 1] == ey;
   }
-#ifndef DX_MUSIC
   free(q);
-#endif
   if (!ok) hPathN = 0;
   return ok;
 }

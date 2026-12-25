@@ -1,6 +1,6 @@
 #pragma once
 // Kahramanın sahnesi: eşyalar (ev, ağaç, kardan adam, parkur engelleri), kar, top, parçacıklar ve hepsini ekrana
-// basan boyayıcı. Ekranın hiçbir bölgesi için tam arabellek yoktur: değişen dikdörtgen tuvalde (os/hero.h,
+// basan boyayıcı. Ekranın hiçbir bölgesi için tam arabellek yoktur: değişen dikdörtgen ara bellekte (264×52,
 // 16 renk) baştan kurulur, dolu karelere (yazı, kutu) dokunmadan basılır. Zemin tek renk olduğundan geri
 // yükleme gerekmez.
 
@@ -14,8 +14,8 @@ enum HeroDayPart : uint8_t { HD_DAY, HD_BUILD, HD_NIGHT, HD_MELT, HD_PARTY };
 
 enum HeroActId : uint8_t {
   A_IDLE, A_WALK, A_PARK, A_KICK, A_TRICK, A_SHOOT, A_TASTE, A_ANGEL, A_SLED, A_SIT, A_WHEEL, A_TEA, A_STARS, A_MAP,
-  A_JUGGLE, A_SWIRL, A_ROAM, A_DANCE, A_UMBR, A_GLIDE, A_GROOVE,  // kendi seçtikleri
-  A_SETUP, A_HOOP, A_SWINGS, A_FIRE, A_LEAF, A_GARDEN,            // mevsimin nesnesiyle (setlife.h; sırası NEED ile aynı)
+  A_JUGGLE, A_SWIRL, A_ROAM, A_DANCE, A_UMBR, A_GLIDE,  // kendi seçtikleri
+  A_SETUP, A_HOOP, A_SWINGS, A_FIRE, A_LEAF, A_GARDEN,  // mevsimin nesnesiyle (setlife.h; sırası NEED ile aynı)
   A_CHOICE_N,
   A_STUDY = A_CHOICE_N, A_MAIL, A_HAPPY, A_TICKLE, A_ANGRY, A_KNOCK, A_FETCH, A_THROWB, A_DANGLE, A_FALLING, A_BUILD, A_ENTER, A_SLEEP,
   A_PEEK, A_WAKE, A_PARTY, A_LEVEL, A_GREET, A_COME, A_TOUR, A_ARRIVE, A_LN, A_GAME, A_N
@@ -80,43 +80,6 @@ static const int HPROP_N = 9;
 static HeroProp hProp[HPROP_N];
 static int propH(uint8_t k) { return k == PK_LOG ? 7 : k == PK_ROCK ? 10 : k == PK_PLAT ? 12 : 0; }
 static int propW(uint8_t k) { return k == PK_LOG ? 16 : k == PK_ROCK ? 18 : k == PK_PLAT ? 26 : k == PK_ICE ? 40 : 14; }
-
-// --- Müziğin vuruşu: kendi saatinde akar, duyulan her vuruşta düzeltilir (kaçan vuruşta dans aksamaz) ---
-static float hBeatP = 0;   // vuruş sayacı (kesirli)
-static float hMusA = 0;    // arkadaki tayfın görünürlüğü (0..1)
-static uint32_t hBeatT() { return (uint32_t)(hBeatP * 16); }  // 16 = bir vuruş (pozlar bununla)
-#ifdef DX_MUSIC
-static void hBeatTick() {
-  static uint32_t seen = 0, last = 0;
-  uint32_t ms = millis();
-  float dt = std::min<uint32_t>(ms - last, 100);
-  last = ms;
-  hMusA += ((hMus.on ? 1.f : 0.f) - hMusA) * 0.12f;
-  if (hMusA < 0.03f && !hMus.on) hMusA = 0;
-  if (!hMus.on) return;
-  float per = hMus.bpm > 40 ? 60000.f / hMus.bpm : 560.f;
-  if (per < 390) per *= 2;  // çok hızlı şarkıda yarı tempo: bacaklar yetişsin
-  hBeatP += dt / per;
-  if (hBeatP > 1048576.f) hBeatP -= 1048576.f;
-  if (hMus.beats != seen) {
-    seen = hMus.beats;
-    float f = hBeatP - floorf(hBeatP);
-    if (hMus.bpm > 40) hBeatP += (f > 0.5f ? 1.f - f : -f) * 0.4f;
-  }
-}
-// Şeridin arkasında çalan sesin tayfı: tek sönük renk, yazıları ve kahramanı bastırmaz
-static void drawBands() {
-  if (hMusA < 0.03f || !hMus.band || !hcHit(0, ST_Y, SCR_W, ST_H)) return;
-  uint16_t c = mix565(C_BG, C_ACC, 0.24f);
-  for (int b = 0; b < 24; b++) {
-    int h = (int)(constrain(hMus.band[b], 0.f, 1.f) * hMusA * 30);
-    if (h > 0) hRect(4 + b * 13, ST_FLOOR - h, 11, h, c);
-  }
-}
-#else
-static void hBeatTick() {}
-static void drawBands() {}
-#endif
 
 // --- Kar, yağmur, yaprak ---
 enum HeroFall : uint8_t { FL_NONE, FL_SNOW, FL_RAIN, FL_LEAF, FL_PETAL };
@@ -523,13 +486,13 @@ static HRect hPrevHero = {0, 0, 0, 0}, hPrevBall = {0, 0, 0, 0}, hPrevShot = {0,
 // ============================================================================
 // Boyayıcı
 // ============================================================================
-// Dikdörtgeni ara bellekte kurar, dolu kareleri atlayarak basar (en çok HC_W × HC_H)
+// Dikdörtgeni ara bellekte kurar, dolu kareleri atlayarak basar (en çok SPR_W × SPR_H)
 static int hPX0 = 0, hPY0 = 0, hPX1 = SCR_W, hPY1 = SCR_H;  // yalnızca bunun içine boyanır (oyunda ayrılan yer)
 static uint16_t hgBg = C_BG;                                 // oradaki zemin rengi
 static void heroPaint1(int x, int y, int w, int h) {
   hcX = x, hcY = y, hcW = w, hcH = h;
   sprPalBegin();
-  hcFill(0, 0, w, h, sprC(hgBg));
+  spr.fillRect(0, 0, w, h, sprC(hgBg));
   if (hWhere != HW_NONE && !H.hidden && hcHit((int)H.x - 28, (int)H.y - 42, 56, 48)) {  // önce kahramanın renkleri
     const HeroWind& k = HWINDS[H.wind];
     const uint16_t c[] = {H_SKIN, H_SKINS, H_EYE, H_WHITE, H_GREY, H_HAIR, H_PANT, k.jk, k.jkS, hSanta() ? H_RED : k.hatA, C_ACC};
@@ -538,7 +501,6 @@ static void heroPaint1(int x, int y, int w, int h) {
   if (occBits)
     for (int i = 0; i < occLineN; i++) hRect(occLine[i].x, occLine[i].y, occLine[i].w, 1, occLine[i].c);
   if (hWhere == HW_HOME) {
-    drawBands();
     drawTree();
     drawHouse();
     drawGround();
@@ -555,11 +517,18 @@ static void heroPaint1(int x, int y, int w, int h) {
   if (hShot.t) hDisc((int)hShot.x, (int)hShot.y, 2 + hShot.t, H_SNOW);
   drawSplat();
   // bas
-  uint16_t row[HC_W];
-  const uint8_t* mem = hcMem();
+  uint16_t row[SPR_W];
+#ifndef HOST
+  const uint8_t* mem = (const uint8_t*)spr.getPointer();
+#endif
   tft.startWrite();
   for (int j = 0; j < h; j++) {
-    for (int i = 0; i < w; i++) row[i] = sprPal[hcPx(mem, i, j)];
+#ifndef HOST
+    const uint8_t* m = mem + j * (SPR_W >> 1);
+    for (int i = 0; i < w; i++) row[i] = sprPal[i & 1 ? m[i >> 1] & 15 : m[i >> 1] >> 4];
+#else
+    for (int i = 0; i < w; i++) row[i] = sprPal[spr.readPixelValue(i, j) & 15];
+#endif
     if (!occBits || !occHit(x, y + j, w, 1)) {
       tft.pushImage(x, y + j, w, 1, row);
       continue;
@@ -574,9 +543,9 @@ static void heroPaint1(int x, int y, int w, int h) {
   tft.endWrite();
 }
 static void heroPaint(int x, int y, int w, int h) {
-  if (!hcOk()) return;
+  if (!sprOk) return;
   int x1 = std::min<int>(hPX1, x + w), y1 = std::min<int>(hPY1, y + h);
   x = std::max(hPX0, x), y = std::max(hPY0, y);
-  for (int yy = y; yy < y1; yy += HC_H)
-    for (int xx = x; xx < x1; xx += HC_W) heroPaint1(xx, yy, std::min(HC_W, x1 - xx), std::min(HC_H, y1 - yy));
+  for (int yy = y; yy < y1; yy += SPR_H)
+    for (int xx = x; xx < x1; xx += SPR_W) heroPaint1(xx, yy, std::min(SPR_W, x1 - xx), std::min(SPR_H, y1 - yy));
 }
