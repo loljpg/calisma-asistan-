@@ -8,13 +8,15 @@
 // istenen oturum NVS'ye bir kerelik yazılır, açılışta seçim sorulmadan o açılır.
 // Bu dosya iki yazılımda da aynıdır: kalıcı seçimler ve açılıştaki seçim ekranı.
 
-enum Session : uint8_t { SS_TOOLS = 0, SS_MUSIC = 1, SS_FUTBOL = 2 };  // Futbol: src/futbol (yalnız oyundan açılır)
+// Futbol (src/futbol) ve Klavye (src/klavye) yalnız Araçlar'dan açılır, "son oturum" sayılmaz. 3: kaldırılan bir
+// oturumun NVS'de kalmış olabilecek değeri, yeniden kullanılmaz.
+enum Session : uint8_t { SS_TOOLS = 0, SS_MUSIC = 1, SS_FUTBOL = 2, SS_KLAVYE = 4 };
 #ifdef DX_MUSIC
 static const uint8_t SS_SELF = SS_MUSIC;
 #else
 static const uint8_t SS_SELF = SS_TOOLS;
 #endif
-static const char* const SS_NAME[3] = {"Araçlar", "Müzik", "Futbol"};
+static const char* const SS_NAME[5] = {"Araçlar", "Müzik", "Futbol", "", "Klavye"};
 static const uint32_t SS_ASK_MS = 5000;  // açılışta seçim süresi; dokunulmazsa son oturum
 static bool getTouch(int& x, int& y);   // core/touch.h
 static void ssSwitchTo(uint8_t s);      // istek yazılır, kart yeniden başlar (sys/session.h · music/music_main.cpp)
@@ -43,7 +45,7 @@ static void ssSetAsk(bool on) { ssPut("sor", on ? 1 : 0); }
 static int ssTakeOnce() {
   uint8_t v = ssGet("gec", 0xFF);
   if (v != 0xFF) ssPut("gec", 0xFF);
-  return v == SS_MUSIC ? SS_MUSIC : v == SS_TOOLS ? SS_TOOLS : v == SS_FUTBOL ? SS_FUTBOL : -1;
+  return v == SS_MUSIC ? SS_MUSIC : v == SS_TOOLS ? SS_TOOLS : v == SS_FUTBOL || v == SS_KLAVYE ? v : -1;
 }
 static void ssSetOnce(uint8_t s) { ssPut("gec", s); }
 
@@ -103,7 +105,7 @@ static uint8_t ssBootPick(int def = -1, bool force = false) {
   ssOnceUsed = ssTakeOnce();
   uint8_t d = def >= 0 ? (uint8_t)def : ssLast();
   uint8_t pick = ssOnceUsed >= 0 ? (uint8_t)ssOnceUsed : (ssAsk() || force) ? ssChoose(d, SS_ASK_MS) : d;
-  if (pick != ssLast() && pick != SS_FUTBOL) ssPut("son", pick);  // Futbol "son oturum" sayılmaz
+  if (pick != ssLast() && pick <= SS_MUSIC) ssPut("son", pick);  // Futbol ve Klavye "son oturum" sayılmaz
   return pick;
 }
 

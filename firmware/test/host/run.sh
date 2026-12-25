@@ -2,7 +2,7 @@
 # DAXEN VANE · bilgisayarda test ve önizleme (kart gerekmez; gerçek yazılım kodu sahte ekranla derlenir)
 #
 #   ./run.sh test      birim testleri + bütün ekran senaryoları + kahraman ve oyunlar (hero_host.cpp) +
-#                      müzik oturumunun yazılımı (DX_MUSIC) + futbol,
+#                      müzik oturumunun yazılımı (DX_MUSIC) + futbol + elle yazı klavyesi (DX_KLAVYE),
 #                      AddressSanitizer ve UndefinedBehaviorSanitizer açık (bellek ve tanımsız davranış hataları)
 #   ./run.sh preview   ekran görüntüleri: out/*.png (Python 3 ve Pillow gerekir)
 #   ./run.sh preview s5   yalnızca bir senaryo
@@ -51,6 +51,8 @@ $CXX $CXXF $INC "$HERE/hero_host.cpp" $COMMON $LUAOBJ -o "$BUILD/hero"
 $CXX $CXXF -DDX_MUSIC=1 -I"$HERE/mshim" $INC "$HERE/music_host.cpp" $COMMON -o "$BUILD/music"
 # Futbol oturumu: oyun akışı, telefon paketleri, motor (donanımsız; test/futbol/app.cpp)
 $CXX $CXXF -I"$SRC/apps/games/futbol" "$HERE/../futbol/app.cpp" -o "$BUILD/futbol"
+# Elle yazı klavyesi oturumu: tanıma, yazma ve düzeltme, ekranlar (Bluetooth taklit)
+$CXX $CXXF -DDX_KLAVYE=1 $INC "$HERE/klavye_host.cpp" $COMMON -o "$BUILD/klavye"
 
 # --- geçici SD kart: örnek klasör ve dosyalar ---
 SD="$(mktemp -d "${TMPDIR:-/tmp}/daxen-sd.XXXXXX")"
@@ -78,11 +80,13 @@ if [ "$MODE" = test ]; then
   "$BUILD/music" | grep -v "^·"
   echo "futbol oturumu…"
   "$BUILD/futbol"
+  echo "klavye oturumu…"
+  "$BUILD/klavye" | grep -v "^·"
   rm -f "$OUT"/*.ppm
   echo "hepsi geçti"
 else
   "$BUILD/preview" $ONLY >/dev/null
-  [ -z "$ONLY" ] && "$BUILD/hero" kare >/dev/null && "$BUILD/music" >/dev/null && "$BUILD/futbol" "$OUT" >/dev/null
+  [ -z "$ONLY" ] && "$BUILD/hero" kare >/dev/null && "$BUILD/music" >/dev/null && "$BUILD/futbol" "$OUT" >/dev/null && "$BUILD/klavye" >/dev/null
   python3 "$HERE/topng.py" "$OUT"
   echo "görüntüler: $OUT"
 fi

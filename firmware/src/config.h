@@ -32,6 +32,13 @@ static inline bool panelInvert(bool userInvert) { return userInvert != PANEL_INV
 #define DX_SEL(m, a) (a)
 #endif
 
+// DX_KLAVYE: elle yazı klavyesi oturumu (klavye/klavye_main.cpp, docs/klavye.md)
+#ifdef DX_KLAVYE
+#define DX_KV true
+#else
+#define DX_KV false
+#endif
+
 // ---------- Hava durumu (Sakarya) ----------
 #define WEATHER_CITY "Sakarya"
 #define WEATHER_LAT "40.78"

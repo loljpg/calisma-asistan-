@@ -77,11 +77,11 @@ jobs:
       - name: PlatformIO kur
         run: pip install --upgrade platformio "esptool<5"
 
-      - name: Derle (ILI9341 ve ST7789; Araçlar, Müzik ve Futbol oturumu)
+      - name: Derle (ILI9341 ve ST7789; Araçlar, Müzik, Futbol ve Klavye oturumu)
         working-directory: firmware
         env:
           PLATFORMIO_BUILD_FLAGS: -DFW_BUILD=${{ github.run_number }}
-        run: pio run -e cyd -e cyd_st7789 -e muzik_cyd -e muzik_cyd_st7789 -e futbol_cyd -e futbol_cyd_st7789 -e dugum
+        run: pio run -e cyd -e cyd_st7789 -e muzik_cyd -e muzik_cyd_st7789 -e futbol_cyd -e futbol_cyd_st7789 -e klavye_cyd -e klavye_cyd_st7789 -e dugum
 
       - name: Flaş payı (kaynağa göre)
         working-directory: firmware
@@ -139,6 +139,13 @@ jobs:
             [ "$FSZ" -le "$SLOT" ] || { echo "futbol oturumu yuvaya sığmıyor"; exit 1; }
             grep -aq "DXFB:$env:${{ github.run_number }};" "$F" || { echo "futbol oturumunda sürüm işareti yok"; exit 1; }
             cp "$F" "../dist/oturum-futbol-$env.bin"
+            # Elle yazı klavyesi oturumu: aynı yol (Uygulamalar → Klavye)
+            K=.pio/build/klavye_$env/firmware.bin
+            KSZ=$(stat -c %s "$K")
+            echo "klavye oturumu ($env): $KSZ / $SLOT B"
+            [ "$KSZ" -le "$SLOT" ] || { echo "klavye oturumu yuvaya sığmıyor"; exit 1; }
+            grep -aq "DXKL:$env:${{ github.run_number }};" "$K" || { echo "klavye oturumunda sürüm işareti yok"; exit 1; }
+            cp "$K" "../dist/oturum-klavye-$env.bin"
           done
           # Ek düğüm (sıradan ESP32): tek dosya, 0x0'a yazılır (docs/dugum.md)
           D=.pio/build/dugum
@@ -182,6 +189,9 @@ jobs:
 
             `oturum-futbol-*.bin`: Futbol oturumu (11'e 11, telefon kumanda). Oyunlar → Futbol açılınca kart
             bunu kendisi indirir; elle yüklemene gerek yok.
+
+            `oturum-klavye-*.bin`: Elle yazı klavyesi (karta çizilen harfler tablette yazılır). Uygulamalar →
+            Klavye açılınca kart bunu kendisi indirir; elle yüklemene gerek yok.
 
             `dugum-esp32.bin`: isteğe bağlı ek düğüm (sıradan bir ESP32 geliştirme kartı, ekransız).
             ESPFlash ile 0x0'a yaz; kurulum docs/dugum.md.

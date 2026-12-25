@@ -110,7 +110,10 @@ def entries():
 
 
 def build():
-    ents = entries()
+    return pack_of(entries())
+
+
+def pack_of(ents):
     table = bytearray()
     data = bytearray()
     start = 12 + 32 * len(ents)
@@ -123,6 +126,20 @@ def build():
     body = struct.pack("<I", len(ents)) + table + data
     ver = zlib.crc32(body) & 0xFFFFFFFF
     return b"DXV1" + struct.pack("<I", ver) + body, ver, ents
+
+
+# Elle yazı klavyesi oturumu (src/klavye): aynı biçimde küçük bir paket, yazılımın içinde (SD kart şart olmasın)
+KV_HDR = os.path.join(ROOT, "src", "klavye", "kv_fonts.h")
+
+
+def klavye_header():
+    ents = [("f/" + n, vlw_to_dxf(open(os.path.join(ROOT, "assets", "fonts", f + ".vlw"), "rb").read()))
+            for n, f in (("xs", "F_XS"), ("sm", "F_SM"), ("md", "F_MD"), ("lg", "F_KV"))]
+    pack, _, _ = pack_of(ents)
+    rows = [",".join(map(str, pack[i:i + 48])) for i in range(0, len(pack), 48)]
+    return ("// Bu dosya tools/make_assets.py ile üretildi, elle değiştirme.\n"
+            "// Elle yazı klavyesinin yazı tipleri (Inter, SIL OFL 1.1): f/xs f/sm f/md ve adaylar için f/lg (26 px)\n"
+            "#pragma once\n#include <stdint.h>\nstatic const uint8_t KV_PACK[%d] = {\n%s};\n" % (len(pack), ",\n".join(rows)))
 
 
 def header(pack, ver, ents):
@@ -147,10 +164,15 @@ def main():
         cur = open(HDR, encoding="utf-8").read() if os.path.exists(HDR) else ""
         if cur != text:
             sys.exit("src/core/varlik.h varlıklarla uyuşmuyor: python3 tools/make_assets.py --out /tmp/varlik.bin")
+        if open(KV_HDR, encoding="utf-8").read() != klavye_header():
+            sys.exit("src/klavye/kv_fonts.h yazı tipleriyle uyuşmuyor: python3 tools/make_assets.py --out /tmp/varlik.bin")
         print("varlik.h güncel (%d bayt, sürüm %08x)" % (len(pack), ver))
         return
     out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else None
     open(HDR, "w", encoding="utf-8").write(text)
+    kv = klavye_header()
+    if not os.path.exists(KV_HDR) or open(KV_HDR, encoding="utf-8").read() != kv:  # her derlemede yeniden derlenmesin
+        open(KV_HDR, "w", encoding="utf-8").write(kv)
     if out:
         os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
         open(out, "wb").write(pack)

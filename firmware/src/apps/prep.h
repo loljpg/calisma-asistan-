@@ -1,12 +1,12 @@
 #pragma once
-// Oturum yazılımının hazırlanması (Araçlar'da; Müzik ve PFE 13). İndirme sys/fetch.h'de, ağ görevinde sürer;
+// Oturum yazılımının hazırlanması (Araçlar'da; Müzik, PFE 13 ve Klavye). İndirme sys/fetch.h'de, ağ görevinde sürer;
 // bu ekran adımları, hatayı ve kalan işi gösterir. Çıkınca indirme arka planda devam eder. Hazır olunca
 // (ekran açıksa) oturuma kendiliğinden geçilir. İnternet yolu tutmazsa "Telefondan yükle": dosyayı telefon
 // indirir, kartın kendi sayfasına (/yazilim) bırakır; SD kartı çıkarmak ya da bilgisayar gerekmez.
 #include "../os/shell.h"
 #include "../ui/qr.h"
 
-static uint8_t prepKind = 1;     // SS_MUSIC / SS_FUTBOL
+static uint8_t prepKind = 1;     // SS_MUSIC / SS_FUTBOL / SS_KLAVYE
 static bool prepPhone = false;   // telefondan yükleme görünümü
 static uint32_t prepReadyAt = 0;
 static uint32_t prepWebAt = 0;

@@ -21,6 +21,8 @@ TEXT = (
 # Okuyucu ve notlar için Batı Avrupa harfleri (şarkı ve dosya adları da)
 LATIN = "".join(chr(c) for c in range(0xC0, 0x100) if chr(c) not in "×÷")
 DIGITS = " 0123456789:-"
+# Elle yazı klavyesi: adaylar ve simge tablosu
+KEYS = "".join(chr(c) for c in range(0x20, 0x7F)) + "ÇçĞğİıÖöŞşÜü€←→↑↓"
 NUMS = " 0123456789:.,%°+-−×÷=()^√π/!eE"
 
 FONTS = [
@@ -30,6 +32,7 @@ FONTS = [
     ("F_MD", "Inter-SemiBold.otf", 18, TEXT + LATIN),
     ("F_LG", "Inter-Regular.otf", 26, NUMS),
     ("F_XL", "Inter-Light.otf", 64, DIGITS),
+    ("F_KV", "Inter-Medium.otf", 26, KEYS),
 ]
 # Büyük rakamlarda üst/alt boşluk bırakılmaz: ara belleğe sığsın.
 TIGHT = {"F_XL"}
@@ -71,7 +74,10 @@ def build(path, size, chars, tight=False):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    import sys
     for name, path, size, chars in FONTS:
+        if sys.argv[1:] and name not in sys.argv[1:]:  # yalnız istenenler
+            continue
         blob = build(path, size, chars, name in TIGHT)
         (OUT / f"{name}.vlw").write_bytes(blob)
         print(f"yazıldı: assets/fonts/{name}.vlw ({path} {size}px, {len(set(chars))} karakter, {len(blob)} bayt)")

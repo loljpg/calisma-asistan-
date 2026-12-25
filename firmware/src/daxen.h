@@ -74,7 +74,8 @@ static void prepOpen(uint8_t kind);  // apps/prep.h: oturum yazılımını indir
 #include "apps/stylo.h"   // Stylophone (dokunmatik tuş şeridi)
 #endif
 #ifndef DX_MUSIC
-#include "apps/prep.h"  // oturum yazılımının hazırlanması: adımlar, hata, telefondan yükleme
+#include "apps/prep.h"    // oturum yazılımının hazırlanması: adımlar, hata, telefondan yükleme
+#include "apps/klavye.h"  // elle yazı klavyesi oturumuna geçiş
 #endif
 #include "apps/session.h"  // öteki oturuma geçiş (Araçlar ↔ Müzik, docs/oturumlar.md)
 #ifdef DX_MUSIC

@@ -364,7 +364,7 @@ static void ftPrefetch() {
       used = prefs.isKey("yol") || prefs.isKey("kul");
       prefs.end();
     }
-    need = used && !ssSlotReady(SS_MUSIC) && !ssSlotReady(SS_FUTBOL) && ssSdBuild(SS_MUSIC) != FW_BUILD;
+    need = used && !ssSlotReady(SS_MUSIC) && !ssSlotReady(SS_FUTBOL) && !ssSlotReady(SS_KLAVYE) && ssSdBuild(SS_MUSIC) != FW_BUILD;
   }
   if (!need) return;
   tries++;
@@ -506,7 +506,7 @@ static bool ftUpBegin(uint32_t total) {
   }
   esp_ota_mark_app_valid_cancel_rollback();
   ftForget();
-  uint8_t kind = ftJ.kind == SS_FUTBOL ? SS_FUTBOL : SS_MUSIC;
+  uint8_t kind = ssIsOther(ftJ.kind) ? ftJ.kind : SS_MUSIC;
   ftJ = FtJob();
   ftJ.kind = kind;
   ftJ.size = total;
@@ -552,10 +552,9 @@ static bool ftUpEnd(bool ok, String& msg) {
     ftShow(ftJ);
     String v;
     int b = -1;
-    static const char* const PAT[3] = {"CSFW:", "DXMU:", "DXFB:"};
     int k = -1;
-    for (int i = 0; i < 3 && k < 0; i++)
-      if (ssScanSlot(p, ftJ.size, PAT[i], v, b, nullptr, nullptr)) k = i;
+    for (uint8_t i : {SS_TOOLS, SS_MUSIC, SS_FUTBOL, SS_KLAVYE})
+      if (k < 0 && ssScanSlot(p, ftJ.size, i == SS_TOOLS ? "CSFW:" : ssMarkPat(i), v, b, nullptr, nullptr)) k = i;
     if (k < 0) ftUpErr = "Bu bir DAXEN VANE yazılımı değil";
     else if (v != FW_VARIANT) ftUpErr = "Bu dosya başka bir kart modeli için (" + v + "); gereken: " FW_VARIANT;
     else if (k == SS_TOOLS && b <= FW_BUILD) ftUpErr = "Bu sürüm (fw-v" + String(b) + ") yeni değil; kartta fw-v" + String(FW_BUILD) + " var";

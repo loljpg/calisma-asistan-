@@ -250,7 +250,7 @@ static uint8_t lnCat(int i) {
       if (id < appTableCount() && t[id] == a) return true;
     return false;
   };
-  if (is({AID_YKS, AID_NOTES, AID_TODO, AID_CARDS, AID_READER, AID_CALC, AID_CLOCK, AID_FOCUS})) return 1;
+  if (is({AID_YKS, AID_NOTES, AID_TODO, AID_CARDS, AID_READER, AID_CALC, AID_CLOCK, AID_FOCUS, AID_KLAVYE})) return 1;
   if (is({AID_NETWORK, AID_TRANSFER, AID_WEATHER, AID_STORE, AID_MARKET, AID_SENTRY, AID_RADAR, AID_SATOSHI})) return 2;
   if (is({AID_GAMES, AID_DRAW, AID_PHOTOS, AID_PLAYER, AID_STYLO, AID_LIGHT})) return 3;
   return 4;

@@ -32,6 +32,20 @@ struct PackLock {
 };
 #endif
 
+#ifdef DX_KLAVYE
+// Elle yazı klavyesi (src/klavye): yazı tipleri yazılımın içinde, SD kart şart değil
+#include "../klavye/kv_fonts.h"
+static bool packRead(uint32_t off, void* buf, size_t n) {
+  if (off + n > sizeof KV_PACK) return false;
+  memcpy(buf, KV_PACK + off, n);
+  return true;
+}
+static void fontsReset();
+static bool packOpen() {
+  fontsReset();
+  return packOk = true;
+}
+#else
 static bool packRead(uint32_t off, void* buf, size_t n) {
   if (!packOk) return false;
   PackLock l;
@@ -57,6 +71,7 @@ static bool packOpen() {
   packOk = true;
   return true;
 }
+#endif
 
 static bool packFind(const char* name, uint32_t& off, uint32_t& len) {
   uint8_t c[4];
@@ -178,7 +193,7 @@ static bool gcSmall() { return gcPool == gcRtc; }
 #else
 static bool gcSmall() { return false; }
 #endif
-static bool gcTried = false;
+static bool gcTried = DX_KV;  // Klavye'de önbellek gerekmez: görüntüler zaten flaşta
 static uint32_t gcHits = 0, gcMiss = 0;  // Terminal "memory" ve testler için
 
 static bool gcInit() {

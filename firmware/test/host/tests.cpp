@@ -1086,7 +1086,7 @@ static void testNet() {
   CHECK(at[AID_TRANSFER] == &APP_TRANSFER && at[AID_CALC] == &APP_CALC && at[AID_PLAYER] == &APP_SESSION);
   CHECK(at[AID_CLOCK] == &APP_CLOCK && at[AID_WEATHER] == &APP_WEATHER && at[AID_TODO] == &APP_TODO && at[AID_GAMES] == &APP_GAMES);
   CHECK(at[AID_PHOTOS] == &APP_PHOTOS && at[AID_READER] == &APP_READER && at[AID_DRAW] == &APP_DRAW && at[AID_CARDS] == &APP_CARDS);
-  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_MARKET] == &APP_MARKET && at[AID_SENTRY] == &APP_SENTRY && at[AID_RADAR] == &APP_RADAR && at[AID_SATOSHI] == &APP_SATOSHI && at[AID_SESSION] == &APP_SESSION && appTableCount() == 29);
+  CHECK(at[AID_LIGHT] == &APP_LIGHT && at[AID_STORE] == &APP_STORE && at[AID_MARKET] == &APP_MARKET && at[AID_SENTRY] == &APP_SENTRY && at[AID_RADAR] == &APP_RADAR && at[AID_SATOSHI] == &APP_SATOSHI && at[AID_SESSION] == &APP_SESSION && at[AID_KLAVYE] == &APP_KLAVYE && appTableCount() == 30);
   CHECK(at[AID_STYLO] == &APP_SESSION && at[AID_FOCUS] == &APP_SESSION);  // müzik uygulamaları Araçlar'da oturum geçişi
 
   group("terminal ağ komutları");
@@ -2408,6 +2408,25 @@ static void testSession() {
   ov = Overlay();
   cb(1);
   CHECK(g_ssSwitch == SS_MUSIC && g_restarts == r0 + 1 && ssTakeOnce() == SS_MUSIC);
+  // Elle yazı klavyesi: açılır ama "son oturum" olmaz; bir sonraki açılış yine Araçlar
+  ssPut("son", SS_TOOLS);
+  ssSetOnce(SS_KLAVYE);
+  CHECK(ssBootPick() == SS_KLAVYE && ssOnceUsed == SS_KLAVYE && ssLast() == SS_TOOLS && ssTakeOnce() == -1);
+  openApp(AID_KLAVYE);
+  shot("28b-klavye-oturumu");
+  CHECK(curApp == &APP_KLAVYE);
+  g_ssSwitch = -1;
+  tap(160, 120);
+  CHECK(ov.kind != OV_DIALOG);
+  for (int k = 0; k < 2; k++) {
+    tap(160, 214);
+    CHECK(ov.kind == OV_DIALOG);
+    cb = ov.cb;
+    ov = Overlay();
+    cb(k);
+    CHECK(g_ssSwitch == (k ? SS_KLAVYE : -1));
+  }
+  CHECK(ssTakeOnce() == SS_KLAVYE);
   homeShow();
 
   group("Wi-Fi'yi kapatma");

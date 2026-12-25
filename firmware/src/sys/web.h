@@ -673,7 +673,7 @@ static void webFwPage() {
   String h = String(FPSTR(WEB_HEAD)) + "<h2>Yazılım yükle</h2>"
              "<p class=mut>Kart fw-v" + String(FW_BUILD) + " · model " FW_VARIANT "</p>"
              "<div class=box><b>1.</b> Dosyayı telefona indir (inmezse mobil veriyi aç, inince Wi-Fi'ye dön)." +
-             dl("Müzik oturumu", ssFileName(SS_MUSIC)) + dl("PFE 13", ssFileName(SS_FUTBOL)) +
+             dl("Müzik oturumu", ssFileName(SS_MUSIC)) + dl("PFE 13", ssFileName(SS_FUTBOL)) + dl("Klavye", ssFileName(SS_KLAVYE)) +
              "</div><div class=box><b>2.</b> İnen dosyayı seç ve karta gönder."
              "<input type=file id=f><button id=b>Karta gönder</button><p id=m class=mut></p></div>"
              "<p class=mut>Araçlar'ın kendi güncellemesi de (firmware-" FW_VARIANT ".bin) buradan yüklenir. Dosya özetiyle "
