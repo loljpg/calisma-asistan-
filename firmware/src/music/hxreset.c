@@ -1,5 +1,5 @@
 // Helix MP3 çözücüsünü yerinde sıfırlar (her şarkının başında; MP3FreeDecoder + MP3InitDecoder yerine).
-// Çalarken Bluetooth yığından 4 KB'lık ses paketleri ayırır: çözücünün bıraktığı 8 parça bu paketlerin
+// Çalarken Bluetooth yığından ~1 KB'lık ses paketleri ayırır (btpaket.h): çözücünün bıraktığı 8 parça bu paketlerin
 // arasına dağılırsa yeniden ayırmak başarısız olabilir ("Bellek yetmedi", çalma durur). Burada bellek
 // bırakılmaz; Helix'in AllocateBuffers'ında yaptığı temizliğin aynısı yapılır (libhelix 0.9.4,
 // libhelix-mp3/buffers.c). Yalnızca müzik yazılımında derlenir (src/music); bilgisayardaki testlerde

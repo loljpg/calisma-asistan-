@@ -190,7 +190,7 @@ static void stDrawInfo() {  // kapak, ad, sanatçı / durum
     for (int u = 0; u < 40; u++) row[u] = svCover(t, u * 8 / 5, v * 8 / 5);
     tft.pushImage(10, 132 + v, 40, 1, row);
   }
-  bool bad = plErr.length() || !plBtConnected() || (plWant && !plAudio) || (plPlaying && millis() - plPullAt > 3000);
+  bool bad = plErr.length() || !plBtConnected() || (plWant && !plAudio) || plStalled();
   text(fit(plTitle, F_MD, 216), 60, 130, F_MD, C_TEXT, C_BG);
   text(fit(bad ? (plErr.length() ? plErr : plaBtLine()) : plArtist.length() ? plArtist : plFolder, F_XS, 160), 60, 155, F_XS,
        bad ? C_ACC : C_TEXT2, C_BG);

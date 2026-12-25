@@ -21,6 +21,7 @@ extern "C" void plHxReset(void* h);  // music/hxreset.c: çözücüyü yerinde s
 #include "../core/memcalc.h"
 #include "dsp.h"    // ses masası: ekolayzır, yankı, 8D, hız…
 #include "scope.h"  // tayf, vuruş, tempo (sahne için)
+#include "btpaket.h"  // Bluetooth ses paketinin belleği
 
 static void playerOpenBt();   // kulaklık ekranı (apps/player.h)
 static void playerOpenLib();  // kitaplık
@@ -578,10 +579,19 @@ struct PlDiag {
   uint32_t gaps, rdMs, decMs, lowKb, sizeKb, btLowKb, stalls, hiccups, pullMaxMs;
   uint32_t fxMs;  // bir istekteki en uzun işlem (çözme + ses masası)
   bool have;
+  uint32_t late;  // bellek az olduğu için ertelenen ses paketi (btpaket.c)
 };
-static PlDiag plDiag = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false};  // son tam dakika
+static PlDiag plDiag = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0};  // son tam dakika
 static bool plaScrIsBt();                        // apps/player.h
 static void mixTick();                           // music/mixer.h
+
+// Tıkanma: akış açık, çalınıyor, ama Bluetooth görevi 3 sn'dir ses istemiyor. Nedeni ikiden biri: ses paketine
+// bellek kalmadı (plShort) ya da sıra dolu, kulaklık paketleri almıyor (radyo).
+// Fark işaretli karşılaştırılır: saat okunduktan sonra öteki çekirdek yeni anı yazarsa eksi çıkar (işaretsiz
+// olsa dev bir sayı olur, akış yok yere askıya alınırdı).
+static int32_t plPullAge() { return (int32_t)(millis() - plPullAt); }
+static bool plStalled() { return plPlaying && plAudio && plPullAge() > 3000; }
+static bool plShort() { return bpLow && (int32_t)(millis() - bpLowAt) < 1000; }
 
 // Okuyucunun bir adımı: yer varsa SD'den en çok 2 KB. Okunan bayt (0: yer yok, dosya yok ya da bitti)
 static int plReadOnce() {
@@ -931,6 +941,9 @@ static void plOnState(esp_a2d_connection_state_t st, void*) {
   plBtGen++;
 }
 static void plOnAudio(esp_a2d_audio_state_t st, void*) {
+  // Süre akış açılınca başlar: önce çalmaya basılıp akış sonra açılınca eski an yüzünden daha ilk pakette
+  // "tıkandı" denip yeni açılan akış askıya alınıyordu.
+  if (st == ESP_A2D_AUDIO_STATE_STARTED) plPullAt = millis();
   plAudio = st == ESP_A2D_AUDIO_STATE_STARTED;
   plBtGen++;
 }
@@ -1066,15 +1079,14 @@ static void plBtForget() {
 // Çalar belleği: kulaklık bağlıyken ilk çalışta ayrılır, bırakılmaz. Bağlanmadan ayrılmaz: bağlanırken
 // Bluetooth ~12 KB daha ister (başka bir projede ölçülen) ve alamazsa çöker.
 //
-// Bluetooth'un payı: ESP-IDF 4.4'ün A2DP kaynağı her ses paketi (~20 ms ses, ~0,9 KB veri) için 4 KB'lık
-// blok ayırır (BTC_MEDIA_AA_BUF_SIZE) ve kulaklık yavaş aldıkça 27 pakete kadar sıraya koyar
-// (btc_a2dp_source.c). Sıra dolunca ya da blok ayrılamayınca ses istemez: kulaklıkta boşluk, ekranda
-// "ses istemiyor". Yani çalarken boş kalan her 4 KB, radyodaki kısa bir aksamaya ~20 ms dayanıklılık.
-// Bu yüzden ilk çalışta isteğe bağlı bellek (glif önbelleği, büyük rakamların ara belleği) bırakılır ve
-// ön bellek Bluetooth'a pay bırakacak boyda seçilir.
+// Bluetooth'un payı: çalarken ses paketleri aynı bellekten ayrılır ve kulaklık yavaş aldıkça 27 pakete kadar
+// sıraya girer. Kitaplık her pakete 4 KB ayırıyordu; btpaket.c ile ~1 KB. Boş kalan her KB radyodaki kısa bir
+// aksamaya ~15-20 ms dayanıklılık. Bu yüzden ilk çalışta isteğe bağlı bellek (glif önbelleği, büyük rakamların
+// ara belleği) bırakılır ve ön bellek Bluetooth'a pay bırakacak boyda seçilir.
 // ============================================================================
 static const uint32_t PL_HELIX = 24 * 1024;  // Helix'in iç durumu (8 parça; en büyüğü 8,5 KB)
 static const uint32_t PL_HELIX_BLOCK = 9 * 1024;
+static const uint32_t PL_PLAY_MIN = 6 * 1024;  // çözücüden sonra kalmalı: BP_FLOOR + en az iki ses paketi
 
 // Ayrılabilir bellek: ESP.getFreeHeap komut belleğini (IRAM, yalnız 32 bit; ~12 KB) de sayar, çalar ondan
 // ayıramaz. Taban (18 KB) her zamanki gibi getFreeHeap ile denetlenir.
@@ -1098,7 +1110,7 @@ static String plMemText() {
 }
 
 static bool plMemFail() {
-  plErr = "Bellek yetmedi: çalar " + String(PL_HELIX / 1024) + " KB istiyor, " + String(plHeap8() / 1024) + " KB ayrılabilir";
+  plErr = "Bellek yetmedi: çalar " + String((PL_HELIX + PL_PLAY_MIN) / 1024) + " KB istiyor, " + String(plHeap8() / 1024) + " KB ayrılabilir";
   static uint32_t lastLog = 0;
   if (!lastLog || millis() - lastLog > 30000) {
     lastLog = millis();
@@ -1109,9 +1121,10 @@ static bool plMemFail() {
 }
 
 static bool plFits() {
-  return plHeap8() >= PL_HELIX + 2048 && plHeap8Max() >= PL_HELIX_BLOCK + 256 && sysHeapFree() >= PL_HELIX + MEM_FLOOR;
+  return plHeap8() >= PL_HELIX + PL_PLAY_MIN && plHeap8Max() >= PL_HELIX_BLOCK + 256 && sysHeapFree() >= PL_HELIX + MEM_FLOOR;
 }
 
+// Bluetooth'a kalacak pay: 28 KB, taban (BP_FLOOR) düşülünce ~22 paket (sıra en çok 27); en az payda ~11 paket
 static const uint32_t PL_BT_RESERVE = 28 * 1024, PL_BT_MIN = 16 * 1024;
 // İlk çalışta isteğe bağlı bellek bırakılır: glif önbelleği (harfler SD'den okunur; arayüz görevinde,
 // ön bellek sayesinde sesi bekletmez) ve büyük rakamların ara belleği (rakamlar doğrudan çizilir).
@@ -1119,7 +1132,7 @@ static const uint32_t PL_BT_RESERVE = 28 * 1024, PL_BT_MIN = 16 * 1024;
 // sığmayacaksa hiçbirine dokunulmaz.
 static bool plMakeRoom() {
   uint32_t spb = sprOk ? SPR_W * SPR_H / 2 : 0, rel = gcBytes() + spb;
-  if (plHeap8() + rel < PL_HELIX + 2048 || sysHeapFree() + rel < PL_HELIX + MEM_FLOOR) return false;
+  if (plHeap8() + rel < PL_HELIX + PL_PLAY_MIN || sysHeapFree() + rel < PL_HELIX + MEM_FLOOR) return false;
   if (rel) {
     gcRelease();
     if (sprOk) {
@@ -1509,22 +1522,21 @@ static void plTick() {
     uint32_t h = plHeap8();
     if (h < plBtLow) plBtLow = h;
   }
-  // Tıkanma: akış açık, çalınıyor, ama Bluetooth görevi 3 sn'dir ses istemiyor: kulaklık paketleri
-  // almıyor (radyo) ya da yığının ses sırasına bellek kalmadı (yukarıda, "Bluetooth'un payı").
   static bool wasStall = false;
-  bool stall = plPlaying && au && millis() - plPullAt > 3000;
+  bool stall = conn && plStalled();
   if (stall != wasStall) {
     wasStall = stall;
     if (stall) {
       plStalls++;
-      sysLog("müzik", "ses akışı tıkandı (kulaklık almıyor): " + plMemText());
+      sysLog("müzik", String("ses akışı tıkandı (") + (plShort() ? "ses paketine bellek kalmadı" : "kulaklık almıyor") + "): " +
+                          plMemText() + ", ses paketi " + String(bpBytes) + " bayt");
     }
     plGen++;
   }
   // Tıkanma 5 sn sürerse akış askıya alınıp yeniden başlatılır: yığın sıradaki paketleri atar, bloklar
   // geri gelir (kısa bir sessizlik, sonra sürer). En çok 20 sn'de bir.
   static uint32_t flushAt = 0, lastFlush = 0;
-  if (stall && !flushAt && millis() - plPullAt > 5000 && (!lastFlush || millis() - lastFlush > 20000)) {
+  if (stall && !flushAt && plPullAge() > 5000 && (!lastFlush || millis() - lastFlush > 20000)) {
     flushAt = lastFlush = millis();
     esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_SUSPEND);
     sysLog("müzik", "tıkanma sürüyor: ses akışı yeniden başlatılıyor");
@@ -1596,18 +1608,21 @@ static void plTick() {
       else plPlay(plCur, 0, false);  // listenin sonu: başa sar, dur
     }
   }
+  static uint32_t lowSeen = 0;
   static uint32_t lastDiag = 0;  // dakikalık tanı: Kulaklık ekranında görünür, sorun varsa günlüğe
   if (millis() - lastDiag >= 60000) {
     lastDiag = millis();
     plDiag = {plGaps,   plRdMaxMs, plDecMaxUs / 1000, plMq ? plMqLow / 1024 : 0, plMqSize / 1024,
-              plBtLow == UINT32_MAX ? 0 : plBtLow / 1024, plStalls, plHiccups, plPullMaxMs, plFxMaxUs / 1000, true};
+              plBtLow == UINT32_MAX ? 0 : plBtLow / 1024, plStalls, plHiccups, plPullMaxMs, plFxMaxUs / 1000, true, bpLow - lowSeen};
+    lowSeen = bpLow;
     plFxMaxUs = 0;
-    if (plPlaying && (plGaps || plStalls || plHiccups))
+    if (plPlaying && (plGaps || plStalls || plHiccups || plDiag.late))
       sysLog("müzik", "son dakikada " + String(plGaps) + " ses boşluğu, " + String(plHiccups) + " kısa kesinti (en uzun " +
                           String(plPullMaxMs) + " ms), " + String(plStalls) + " tıkanma; ön bellek " +
                           String(plMqSize / 1024) + " KB (en az " + String(plDiag.lowKb) + " KB doluydu), SD en uzun " +
                           String(plRdMaxMs) + " ms, çözme en uzun " + String(plDiag.decMs) + " ms, Bluetooth'a en az " +
-                          String(plDiag.btLowKb) + " KB kaldı");
+                          String(plDiag.btLowKb) + " KB kaldı, ses paketi " + String(bpBytes) + " bayt, bellekten ertelenen " +
+                          String(plDiag.late));
     plGaps = 0;
     plStalls = 0;
     plHiccups = 0;

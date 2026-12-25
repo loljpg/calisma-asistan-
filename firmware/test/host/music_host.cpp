@@ -62,6 +62,43 @@ static void writeFakeMp3(const char* path, int n, int junk = 0) {
   f.close();
 }
 
+// Bluetooth ses paketinin bloğu (music/btpaket.h): kitaplığın doldurma döngüsü aynen oynatılır, yazılan son bayt
+// bloğun içinde kalmalı. Çerçeve boyu da kodlayıcının yazdığı bitlerle sayılır.
+static void testPacket() {
+  group("Müzik oturumu: Bluetooth ses paketinin boyu");
+  // 44,1 kHz birleşik stereo, 328 kbps: bit havuzu 53 → 119 bayt (A2DP belgesindeki çizelge)
+  CHECK(bpFrame(3, 8, 16, 53) == 119 && bpFrame(2, 8, 16, 53) == 118 && bpFrame(0, 8, 16, 31) == 70);
+  CHECK(bpSize(3, 8, 16, 53, 1005) > 1000 && bpSize(3, 8, 16, 53, 1005) < 1200);  // kitaplığın ayırdığı: 4112
+  CHECK(bpSize(3, 8, 16, 53, 672) < 860);
+  // Beklenmedik değer: 0 (kitaplığın kendi boyu kullanılır)
+  CHECK(!bpSize(4, 8, 16, 53, 1005) && !bpSize(3, 6, 16, 53, 1005) && !bpSize(3, 8, 15, 53, 1005) && !bpSize(3, 8, 16, 0, 1005) &&
+        !bpSize(3, 8, 16, 53, 0) && !bpSize(3, 8, 16, 53, 0x1000));
+  uint32_t rnd = 7, over = 0, tried = 0, minGap = 99999, sum = 0;
+  for (int mode = 0; mode < 4; mode++)
+    for (int sub = 4; sub <= 8; sub += 4)
+      for (int blk = 4; blk <= 16; blk += 4)
+        for (int pool = 2; pool <= 250; pool += pool < 60 ? 1 : 7)
+          for (uint32_t mtu : {48u, 127u, 335u, 672u, 895u, 1005u, 1021u, 1691u, 0xFF0u}) {
+            uint32_t n = bpSize(mode, sub, blk, pool, mtu), f = bpFrame(mode, sub, blk, pool);
+            // sabit boylu ve boyu oynayan çerçeveler (kodlayıcı havuzun tamamını kullanmayabilir)
+            for (int vary = 0; vary < 2; vary++) {
+              uint32_t len = 0, cnt = 0, last = 0, top = 0;
+              do {
+                rnd = rnd * 1103515245u + 12345u;
+                last = vary ? std::max<uint32_t>(6, f - (rnd >> 16) % (f / 2 + 1)) : f;
+                top = 8 + 24 + len + last;  // yazılan son bayt
+                len += last;
+                cnt++;
+              } while (len + last < mtu && cnt <= 14);
+              tried++;
+              if (n < BP_BLOCK && top > n) over++;  // n == BP_BLOCK: kitaplığın kendi boyu, davranış değişmez
+              if (n < BP_BLOCK) minGap = std::min(minGap, n - std::min(n, top));
+            }
+            sum += n;
+          }
+  CHECK(tried > 10000 && over == 0 && minGap >= BP_GUARD && sum > 0);
+}
+
 static void testPlayer() {
   group("Müzik oturumu: şarkı listesi ve Bluetooth sırası");
   plLoadPrefs();
@@ -161,6 +198,12 @@ static void testPlayer() {
   CHECK(plAudio && plaBtLine() == "Galaxy Buds2" || plAudio);
   g_ms += 4000;  // akış açık ama ses istenmiyor: tıkanma
   CHECK(plaBtLine().startsWith("Bağlantı tıkandı"));
+  bpLow = 3;  // nedeni: ses paketine bellek kalmadı
+  bpLowAt = millis() - 20;
+  CHECK(plaBtLine().startsWith("Bellek az"));
+  bpLowAt = millis() - 2500;  // o sorun geçti: kulaklık almıyor
+  CHECK(plaBtLine().startsWith("Bağlantı tıkandı"));
+  bpLow = 0;
   plTick();
   CHECK(plStalls == 1 && g_mediaSuspends == 0);
   int st0 = g_mediaStarts;
@@ -173,11 +216,27 @@ static void testPlayer() {
   g_ms += 3000;
   plTick();
   CHECK(g_mediaSuspends == 1);  // 20 sn dolmadan yeniden askıya alınmaz
+  // Çalmaya basıldı, akış çok sonra açıldı: eski an sayılmaz (önceden yeni açılan akış hemen askıya alınıyordu)
+  g_ms += 60000;
+  plTick();
+  int su0 = g_mediaSuspends;
+  uint32_t stl0 = plStalls;
+  CHECK(plPlaying && !plAudio && millis() - plPullAt > 5000);
   a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
+  plTick();
+  CHECK(plAudio && plaBtLine().indexOf("tıkandı") < 0 && plStalls == stl0 && g_mediaSuspends == su0);
+  g_ms += 2900;
+  plTick();
+  CHECK(plStalls == stl0 && g_mediaSuspends == su0);
+  // Saat okunduktan sonra öteki çekirdek yeni anı yazdı (1 ms ileride): tıkanma değil
+  plPullAt = millis() + 1;
+  plTick();
+  CHECK(!plStalled() && plStalls == stl0 && g_mediaSuspends == su0);
   plPullAt = millis();
   plWant = false;
   plTick();
   plStalls = 0;
+  testPacket();
 
   group("Müzik oturumu: çalma (Bluetooth istedikçe çözülür)");
   writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 3, 7);  // başta 7 bayt çöp
