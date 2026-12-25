@@ -105,6 +105,12 @@ jobs:
           echo "--- toplam (.data + .bss, bayt):"
           "$NM" -S -t d "$ELF" | awk '$3 ~ /^[bBdD]$/ {s += $2} END {print s}'
 
+      - name: Müzik oturumunda ses paketi düzeltmesi devrede mi (src/music/btpaket.c)
+        working-directory: firmware
+        run: |
+          OD=$(find ~/.platformio/packages -name 'xtensa-esp32-elf-objdump' -type f | head -n 1)
+          for env in muzik_cyd muzik_cyd_st7789; do python3 tools/check_btpaket.py .pio/build/$env/firmware.elf "$OD"; done
+
       - name: Dosyaları hazırla
         working-directory: firmware
         run: |
