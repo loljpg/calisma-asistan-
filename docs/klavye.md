@@ -42,26 +42,28 @@ Yazarken:
 
 ## Ne kadar doğru
 
-Sayılar bilgisayarda, ağın eğitimde hiç görmediği yazılarla ölçüldü. **Kartın ekranında, gerçek parmakla ölçülmedi**;
-dokunmatik daha kaba olduğu için oradaki sonuç farklı olabilir.
+Sayılar bilgisayarda, kartla aynı kodla ve ağın eğitimde hiç görmediği yazılarla ölçüldü (MathWriting, ayar için
+kullanılmayan yarısı; ç ş ğ ü ö işaretleri benzetim). **Kartın ekranında, gerçek parmakla ölçülmedi.**
 
 | Ölçüm | İlk tahmin doğru | İlk üçte |
 | --- | --- | --- |
-| Tek harf, başka kaynaktan yazılar (MathWriting, ayar için kullanılmayan yarısı) | %88,8 | %97,4* |
-| Tek rakam, aynı kaynak | %92,0 | %96,0* |
-| Türkçe kelimeler içinde küçük harf (Türkçe işaretler benzetim) | %88,1 | %97,2 |
-| Aynısı, yanlışlar düzeltilerek ~500 harf yazıldıktan sonra (benzetim) | ~%96 | |
+| Türkçe kelimeler içinde küçük harf | %88 | %97 |
+| Aynısı, dokunma 2,5 piksel titrerse | %86 | |
+| Tek başına küçük harf (kelime yok, 26 harf eşit ağırlıkta) | %80 | %92 |
+| Tek rakam | %91 | %97 |
+| Kelimeler, yanlışlar düzeltilerek ~500 harf yazıldıktan sonra (24 yazı benzetimi) | %96 (en kötüsü %90) | |
 
-\* bütün kümede. En çok karışanlar: r–v, n–h, ı–l, e–l, a–q.
+En çok karışanlar: r–v, n–h, ı–l, e–l, e–a. **j, q, w, x** ilk tahminde çoğu kez çıkmaz (Türkçede seyrek ya da yok): bir kez
+aday sırasından seçince ya da "Yazını öğret"ten iki örnek verince düzelir (benzetimde öğretilmiş j %72).
 
 ## Nasıl çalışır
 
-- `hw.h`: çizgiler → gövde ve işaret (nokta, çengel, şapka) ayrılır → gövdeden 16×16×4 yön haritası → küçük bir ağ
+- `hw.h`: çizgiler → titreme yumuşatılır → gövde ve işaret (nokta, çengel, şapka) ayrılır → gövdeden 16×16×4 yön haritası → küçük bir ağ
   (iki evrişim, 128'lik katman; 8 bit, harf 109 KB, rakam 37 KB) → harf olasılıkları. İşaretlerle birleşip ç ğ i j ö ş
   ü olur. İki okunuş birlikte tartılır (ör. "i" mi, "ı" üstünde kaza noktası mı). ı ile l düz çizgidir, boyundan
   ayrılır; ayıran boy düzeltmelerle kayar.
 - `kv_dil.h`: Türkçede hangi harfin hangisinden sonra geldiği (deponun kendi Türkçe metinlerinden, 43 bin kelime).
-  Kararsız çizimde ağır basar. q, w, x Türkçe olmadığı için ancak açık çizilirse yazılır; kelime listesi ve otomatik
+  Kararsız çizimde ağır basar; öğretilmiş bir yazılışa benzeyen harfte etkisi azalır. q, w, x Türkçe olmadığı için ancak açık çizilirse yazılır; kelime listesi ve otomatik
   düzeltme yoktur, yazdığın neyse o gider.
 - Kişisel örnekler: ağın 128'lik ara katmanı saklanır (132 bayt), yeni çizim ona ne kadar yakınsa örneğin harfi o
   kadar öne geçer. SD kartta `/daxen/sys/elyazisi.bin`; SD yoksa kart açık kaldıkça. Çizimin kendisi saklanmaz.

@@ -392,6 +392,6 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - NimBLE-Arduino 1.4.3 sabit: 2.x sürümleri Arduino 3.x ister. Müzik'in Bluedroid eşleşmelerine dokunmaz.
 - Ağ: `tools/harf/` (hazırla, eğit) → `tools/hw_export.py`. NIST kamu malı; **MathWriting (CC BY-NC-SA) yalnız ölçümde,
   ağırlıklara ve depoya girmez.** Ağ değişirse kişisel örnekler sıfırlanır.
-- Ölçüm (bilgisayarda, ağın görmediği yazılar): kelime içinde harf %88, ilk üçte %97; düzeltmelerle ~500 harften sonra
-  benzetimde ~%96. Yazı tipleri yazılımın içinde (`kv_fonts.h`, make_assets.py üretir), SD şart değil.
+- Ölçüm (bilgisayarda, ağın görmediği yazılar): kelime içinde harf %88, ilk üçte %97, tek başına harf %80, rakam %91;
+  düzeltmelerle ~500 harften sonra benzetimde ~%96. Yazı tipleri yazılımın içinde (`kv_fonts.h`, make_assets.py üretir), SD şart değil.
 - Test: `test/host/klavye_host.cpp` (run.sh içinde). **Kartta denenmedi:** eşleşme, yeniden bağlanma, iPad, parmakla doğruluk.

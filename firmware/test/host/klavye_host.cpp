@@ -106,6 +106,12 @@ static void tap(int x, int y) {
 }
 // Çoklu çizgi: noktalar 0..100 kutu içi ölçüde; box 0/1; (ox, oy, sz) harfin yeri ve boyu
 typedef std::vector<std::pair<float, float>> Poly;
+static int g_jit = 0;  // dokunmanın titremesi (± piksel)
+static uint32_t g_rnd = 7;
+static int jit() {
+  g_rnd = g_rnd * 1103515245u + 12345u;
+  return g_jit ? (int)((g_rnd >> 16) % (2 * g_jit + 1)) - g_jit : 0;
+}
 static void stroke(const Poly& p, float ox, float oy, float sz, float szx = 0) {
   if (!szx) szx = sz;
   for (size_t i = 0; i < p.size(); i++) {
@@ -113,7 +119,7 @@ static void stroke(const Poly& p, float ox, float oy, float sz, float szx = 0) {
     for (int t = 1; t <= m; t++) {
       float a = i ? (float)t / m : 0, x = i ? p[i - 1].first + (p[i].first - p[i - 1].first) * a : p[i].first,
             y = i ? p[i - 1].second + (p[i].second - p[i - 1].second) * a : p[i].second;
-      ui(true, (int)lroundf(ox + x * szx / 100), (int)lroundf(KY_BOX + oy + y * sz / 100));
+      ui(true, (int)lroundf(ox + x * szx / 100) + jit(), (int)lroundf(KY_BOX + oy + y * sz / 100) + jit());
     }
     if (p.size() == 1)
       for (int t = 0; t < 4; t++) ui(true, (int)(ox + p[0].first * szx / 100), (int)(KY_BOX + oy + p[0].second * sz / 100));
@@ -143,6 +149,7 @@ static void draw(const char* c, int box) {
   else if (k == "ö") S(o), dot(32, -28), dot(68, -28);
   else if (k == "ı") S({{50, 0}, {50, 100}});
   else if (k == "i") S({{50, 0}, {50, 100}}), dot(50, -30);
+  else if (k == "j") S({{60, 0}, {60, 80}, {52, 112}, {30, 124}, {6, 114}}), dot(60, -30);
   else if (k == "l") oy = 8, s = 98, S({{50, 0}, {50, 100}});
   else if (k == "u") S({{6, 0}, {6, 60}, {20, 92}, {46, 100}, {72, 90}, {90, 60}, {92, 0}, {92, 100}});
   else if (k == "ü") S({{6, 0}, {6, 60}, {20, 92}, {46, 100}, {72, 90}, {90, 60}, {92, 0}, {92, 100}}), dot(30, -28), dot(66, -28);
@@ -237,6 +244,19 @@ static void testWrite() {
     if (typed() != c) printf("  %s → %s (%.2f %s %.2f)\n", c, typed().c_str(), KV.ans.p[0], kvStr(KV.ans.ch[1]).c_str(), KV.ans.p[1]);
     CHECK(typed() == c);
   }
+  // titreyen dokunma (±3 piksel): 6 tekrarda harflerin en az %85'i yine doğru
+  int ok = 0, all = 0;
+  for (int t = 0; t < 6; t++)
+    for (const char* c : {"o", "ö", "i", "l", "u", "ü", "s", "ş", "c", "ç", "g", "ğ", "k", "e", "t", "m", "a", "r", "b", "n", "h"}) {
+      fresh();
+      g_jit = 3;
+      draw(c, t & 1);
+      g_jit = 0;
+      idle(1200);
+      all++, ok += typed() == c;
+    }
+  printf("  titreyerek: %d / %d\n", ok, all);
+  CHECK(ok * 100 >= all * 85);
   fresh();
   tap(70, 220);
   CHECK(KV.mode == KV_NUM);
@@ -336,6 +356,18 @@ static void testFix() {
   idle(1200);
   if (typed() != "şş") printf("  %s: %s %.3f %s %.3f\n", typed().c_str(), kvStr(KV.ans.ch[0]).c_str(), KV.ans.p[0], kvStr(KV.ans.ch[1]).c_str(), KV.ans.p[1]);
   CHECK(typed() == "şş");
+  // seyrek harf: iki örnek öğretilince sözcük başında ve ortasında çıkar
+  fresh();
+  KV.teach = 'j', kvShow(KS_TEACHW);
+  draw("j", 0), draw("j", 1);
+  idle(1200);
+  CHECK(kvOwnCount('j') == 2);
+  kvReset(), kvShow(KS_WRITE);
+  g_keys.clear();
+  draw("j", 0), draw("a", 1), draw("j", 0);
+  idle(1200);
+  if (typed() != "jaj") printf("  %s\n", typed().c_str());
+  CHECK(typed() == "jaj");
   // beklerken adaya dokunmak: beklemeden o harf gider, silme olmaz
   fresh();
   draw("c", 0);
