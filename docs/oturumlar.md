@@ -145,10 +145,10 @@ kalıyordu. Şimdi (`src/core/fetchplan.h` motoru, `src/sys/fetch.h` kart taraf�
 - **Kulaklığa giden yol ekranda:** şarkı adının altındaki satır hangi adımda olunduğunu söyler:
   "Bağlanıyor: …" (kulaklık bağlanmadı), "Ses akışı açılıyor: …" (bağlandı, ses kanalı açılmadı;
   15 sn'de açılmazsa 10 sn'de bir yeniden istenir), "Bağlantı tıkandı: …" (kanal açık ama kulaklık
-  paketleri almıyor ya da Bluetooth'un ses sırasına bellek kalmadı; 5 sn sürerse akış askıya alınıp
-  yeniden başlatılır, en çok 20 sn'de bir), ya da kulaklığın adı (çalıyor). Her adım günlüğe de yazılır.
+  paketleri almıyor), "Bellek az, ses bekliyor" (ses paketine yer kalmadı; [bellek.md](bellek.md#müzik-oturumu)),
+  ya da kulaklığın adı (çalıyor). İki tıkanma da 5 sn sürerse akış askıya alınıp yeniden başlatılır (en çok 20 sn'de bir). Her adım günlüğe de yazılır.
   Kulaklık ekranında son dakikanın tanısı: kısa kesinti (Bluetooth 150 ms'den uzun ses istemedi; duyulan
-  takılma), boşluk (ön bellek boşaldı) ve tıkanma sayısı, Bluetooth'a kalan en az bellek, en uzun ara,
+  takılma), boşluk (ön bellek boşaldı) ve tıkanma sayısı, ses paketinin boyu, Bluetooth'a kalan en az bellek, en uzun ara,
   ön bellek (en az/boy), SD ve çözme süresi, bir istekteki en uzun ses işlemi ve sahnenin kare hızı.
 - **Wi-Fi kanalından kaçınma:** Araçlar'dan Müzik'e geçerken bağlı olunan ev ağının kanalı saklanır
   (NVS `muzik`/`wch`). Müzik oturumunda Bluetooth o kanalın frekanslarını (merkez ±11 MHz, 79 kanalın
@@ -225,5 +225,7 @@ NVS'de (`muzik`/`sto`, `stv`).
   - Yeni indirme akışı ve yeni müzik alanı (Sahne, Raf, Masa) kartta henüz denenmedi: bilgisayardaki
     testlerden ve ekran görüntülerinden geçti. Kartta bakılacaklar: sahnelerin kare hızı, efektler
     açıkken kesinti olup olmadığı, Bluetooth'a kalan en az bellek (Kulaklık ekranı).
+  - fw-v203'te kartta "Bağlantı tıkandı" görüldü. Müzik oturumu fw-v193'teki haline döndü, Telefondan müzik
+    kaldırıldı; tıkanmanın bulunan nedeni düzeltildi ([bellek.md](bellek.md#müzik-oturumu)). Düzeltme kartta henüz denenmedi.
 - **Tanı:** Kulaklık ekranında, bağlıyken, son tam dakikanın ses boşlukları, ön belleğin en az
   doluluğu, en uzun SD okuması ve en uzun çözme süresi yazar; boşluk varsa günlüğe de yazılır.

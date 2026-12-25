@@ -795,12 +795,14 @@ static void testLook() {
   CHECK(plHiccups == 1 && plPullMaxMs == 400);
   plPlaying = false;
   plHiccups = plPullMaxMs = 0;
-  plDiag = {2, 30, 9, 3, 4, 21, 0, 5, 420, 3, true};
+  plDiag = {2, 30, 9, 3, 4, 21, 1, 5, 420, 3, true, 12};
+  bpUsed = 1184;
   a2dp.conn = true;
   openApp(AID_PLAYER);
   plaGo(PS_BT);
   shot("m32-kulaklik-tani");
   plDiag.have = false;
+  bpUsed = 0;
 }
 
 // Ses üreteci: düzeyler (RMS), kırpılma, başlat/durdur ve MP3 ile birbirini durdurma

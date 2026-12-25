@@ -38,9 +38,9 @@ static inline uint32_t bpSize(int mode, int sub, int blk, int pool, uint32_t mtu
 extern "C" {
 #endif
 #ifdef HOST
-static volatile uint32_t bpBytes = 0, bpLow = 0, bpLowAt = 0;
+static volatile uint32_t bpUsed = 0, bpLow = 0, bpLowAt = 0;
 #else
-extern volatile uint32_t bpBytes;  // paket bloğu (0: akış henüz kurulmadı ya da kitaplığın boyu)
+extern volatile uint32_t bpUsed;   // son ses paketine gerçekten ayrılan boy (0: kitaplığın 4.112 baytı ya da henüz yok)
 extern volatile uint32_t bpLow;    // bellek az olduğu için ertelenen paket sayısı
 extern volatile uint32_t bpLowAt;  // sonuncusu (millis)
 #endif

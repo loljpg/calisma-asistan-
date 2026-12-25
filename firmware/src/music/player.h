@@ -591,6 +591,7 @@ static void mixTick();                           // music/mixer.h
 // olsa dev bir sayı olur, akış yok yere askıya alınırdı).
 static int32_t plPullAge() { return (int32_t)(millis() - plPullAt); }
 static bool plStalled() { return plPlaying && plAudio && plPullAge() > 3000; }
+static uint32_t plPktBytes() { return bpUsed ? bpUsed : BP_BLOCK; }  // bir ses paketinin bellekte tuttuğu yer
 static bool plShort() { return bpLow && (int32_t)(millis() - bpLowAt) < 1000; }
 
 // Okuyucunun bir adımı: yer varsa SD'den en çok 2 KB. Okunan bayt (0: yer yok, dosya yok ya da bitti)
@@ -1529,7 +1530,7 @@ static void plTick() {
     if (stall) {
       plStalls++;
       sysLog("müzik", String("ses akışı tıkandı (") + (plShort() ? "ses paketine bellek kalmadı" : "kulaklık almıyor") + "): " +
-                          plMemText() + ", ses paketi " + String(bpBytes) + " bayt");
+                          plMemText() + ", ses paketi " + String(plPktBytes()) + " bayt");
     }
     plGen++;
   }
@@ -1621,7 +1622,7 @@ static void plTick() {
                           String(plPullMaxMs) + " ms), " + String(plStalls) + " tıkanma; ön bellek " +
                           String(plMqSize / 1024) + " KB (en az " + String(plDiag.lowKb) + " KB doluydu), SD en uzun " +
                           String(plRdMaxMs) + " ms, çözme en uzun " + String(plDiag.decMs) + " ms, Bluetooth'a en az " +
-                          String(plDiag.btLowKb) + " KB kaldı, ses paketi " + String(bpBytes) + " bayt, bellekten ertelenen " +
+                          String(plDiag.btLowKb) + " KB kaldı, ses paketi " + String(plPktBytes()) + " bayt, bellekten ertelenen " +
                           String(plDiag.late));
     plGaps = 0;
     plStalls = 0;

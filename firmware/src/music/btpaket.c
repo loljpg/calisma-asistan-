@@ -14,7 +14,8 @@
 #error "btpaket.c, ESP-IDF 4.4'un derlenmis Bluetooth kitapligina gore yazildi: yeni surumde yerler yeniden dogrulanmali"
 #endif
 
-volatile uint32_t bpBytes = 0, bpLow = 0, bpLowAt = 0;
+volatile uint32_t bpUsed = 0, bpLow = 0, bpLowAt = 0;
+static volatile uint32_t bpBytes = 0;  // paketin boyu (0: bilinmiyor, kitaplığın istediği kadar)
 static TaskHandle_t bpTask = NULL;  // paketleri hazırlayan görev (BTC)
 
 void* __real_malloc(size_t n);
@@ -30,12 +31,15 @@ void __wrap_SBC_Encoder_Init(void* p) {
   uint32_t n = msbc || st[0] != 1 ? 0 : bpSize(e[1], e[2], e[4], e[6], *(const volatile uint16_t*)(st + 4));
   bpTask = xTaskGetCurrentTaskHandle();
   bpBytes = n;
+  bpUsed = 0;
 }
 
 static void* bpTake(void) {
   uint32_t n = bpBytes;
   void* p = heap_caps_get_free_size(MALLOC_CAP_8BIT) >= n + BP_FLOOR ? __real_malloc(n) : NULL;
-  if (!p) {
+  if (p) {
+    bpUsed = n;
+  } else {
     bpLowAt = (uint32_t)(esp_timer_get_time() / 1000);
     bpLow = bpLow + 1;
   }

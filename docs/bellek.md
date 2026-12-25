@@ -97,27 +97,44 @@ başlaması ~86 KB, kulaklığın bağlanması ~12 KB daha.
 | Yankı | 3,5 KB tek blok, yalnız açıkken | Yer yoksa açılmaz, söyler; kapatınca bırakılır |
 | Bluetooth (Bluedroid, A2DP) | yığından | Önce başlar; kayıtlıysa kulaklığa bağlanır, değilse yakındakiler aranır |
 
-**Bluetooth'un payı (fw-v100 sonrası):** ESP-IDF 4.4'ün A2DP kaynağı her ses paketi (~20 ms ses,
-~0,9 KB veri) için 4 KB'lık blok ayırır (`BTC_MEDIA_AA_BUF_SIZE`) ve kulaklık yavaş aldıkça 27 pakete
-kadar sıraya koyar (`btc_a2dp_source.c`). Sıra dolunca ya da blok ayrılamayınca ses istemez: kartta
-"Kulaklık ses istemiyor" ve sürekli takılma böyle görüldü (Araçlar'da Wi-Fi kapalıyken ~100 KB boş,
-müzik oturumunda Bluetooth başladıktan sonra ~50 KB). Bu yüzden ilk çalışta glif önbelleği ve büyük
-rakamların ara belleği her zaman bırakılır (bırakınca da çözücü sığmayacaksa dokunulmaz), ön bellek
-Bluetooth'a 28 KB pay kalacak boyda seçilir (12 ya da 8 KB; pay azsa 4 KB, en az 16 KB kalırsa) ve
-çözücü her şarkıda yerinde sıfırlanır (bırakılıp yeniden ayrılmaz: parçaları ses paketlerinin arasına
-dağılmasın; `music/hxreset.c`). SD'de aynı anda açık dosya sınırı müzik oturumunda 3 (Araçlar'da 5; şarkı dizini her okumada açılıp
-kapanır): ~8 KB daha. Kulaklık ekranı son dakikada Bluetooth'a kalan en az belleği gösterir.
+**Bluetooth'un payı ve "Bağlantı tıkandı":** ESP-IDF 4.4'ün A2DP kaynağı (`btc_a2dp_source.c`) ~30 ms'de bir ses
+paketi hazırlar ve kulaklık yavaş aldıkça 27 pakete kadar sıraya koyar. Kitaplık her pakete 4.112 bayt ayırıyordu,
+pakete ise ~1 KB yazıyor. Bir tikte iki paket gerekir: 100 ms'lik kısa bir radyo aksaması ~25 KB yiyordu, müzik
+oturumunda ise çözücüden sonra o kadar boş bellek kalmıyor. Blok ayrılamayınca kitaplık ses istemeden döner; ekranda
+"Bağlantı tıkandı" böyle çıkıyordu. Bellek dibe vurunca yığının "paket gitti" olayı da ayrılamaz; o olay düşerse
+akış, askıya alınıp yeniden başlatılana kadar hiç açılmaz (derlenmiş kitaplığın makine kodundan okundu).
+
+Şimdi (`music/btpaket.h`, `btpaket.c`):
+
+- Blok, o pakete yazılabilecek en büyük boyda ayrılır: 32 + en çok (15 çerçeve; MTU + 1 çerçeve) + 16 bayt. 44,1 kHz
+  birleşik stereoda çerçeve 119 bayt; MTU 672 olan kulaklıkta 848, 1005 olanda 1.184 bayt. Aynı bellek 3,5-4,8 kat paket tutar.
+  Boy, kulaklıkla anlaşılan ayarlardan hesaplanır; beklenmedik bir değer görülürse eski boy kullanılır.
+- Ses paketi boş belleği 3 KB'ın altına indirmez (`BP_FLOOR`): yer yoksa o tik atlanır, sıra boşalınca sürer.
+- Çözücü ancak kendisinden sonra 6 KB kalacaksa ayrılır (`PL_PLAY_MIN`; önce 2 KB'tı, tek paket bile sığmıyordu).
+- Bağlayıcıda `--wrap=malloc` ve `--wrap=SBC_Encoder_Init` (platformio.ini `[muzik]`). Ses paketi dışındaki istekler
+  değişmeden geçer. Kitaplık sürümü değişirse derleme durur (`#error`): yerler yeniden doğrulanmalı.
+
+Bunların yanında ilk çalışta glif önbelleği ve büyük rakamların ara belleği her zaman bırakılır (bırakınca da çözücü
+sığmayacaksa dokunulmaz), ön bellek Bluetooth'a 28 KB pay kalacak boyda seçilir (12 ya da 8 KB; pay azsa 4 KB, en az
+16 KB kalırsa) ve çözücü her şarkıda yerinde sıfırlanır (bırakılıp yeniden ayrılmaz: parçaları ses paketlerinin arasına
+dağılmasın; `music/hxreset.c`). SD'de aynı anda açık dosya sınırı müzik oturumunda 3 (Araçlar'da 5; şarkı dizini her
+okumada açılıp kapanır): ~8 KB daha. Kulaklık ekranı son dakikada Bluetooth'a kalan en az belleği ve ses paketinin
+boyunu gösterir.
+
+**fw-v193 ile fw-v203 karşılaştırması** (CI, müzik yazılımı, ST7789): durağan değişkenler 76.644 ve 77.548 bayt, yani
+fw-v203 yalnızca ~0,9 KB fazla (çalışırken ayrılanlar kartta ölçülmedi). Tıkanmanın nedeni ikisinde de aynıydı.
+2 Aralık'taki 59 KB'a göre ise ikisi de ~17 KB fazla: yeni müzik alanı payı azalttı, tıkanma o yüzden sıklaşmış olabilir.
 
 **Bluetooth Mesh çıkarıldı (`music/nomesh.c`):** Arduino'nun derlenmiş Bluetooth kitaplığı, hiç
 kullanılmasa da Mesh'in ağ tamponlarını yazılıma katıyordu (görev dağıtıcısı işleyicilerine tablodan
 bağlı). Aynı adlı boş işleyiciler tanımlanınca o nesneler bağlanmaz: ~6 KB durağan bellek geri gelir.
 
-Çözücü **24 KB ayrılabilir bellek ve 18 KB taban** ister. `ESP.getFreeHeap()` komut belleğini (IRAM,
+Çözücü **30 KB ayrılabilir bellek (24 KB kendisi, 6 KB ses paketleri) ve 18 KB taban** ister. `ESP.getFreeHeap()` komut belleğini (IRAM,
 yalnız 32 bit erişim; müzik yazılımında ~12 KB) de sayar, çalar ondan ayıramaz; çalar karar verirken
 ayrılabilir belleğe bakar (`heap_caps_get_free_size(MALLOC_CAP_8BIT)`), taban her zamanki gibi
 `getFreeHeap` ile denetlenir. Yetmezse önce glif önbelleği, o da yetmezse büyük rakamların ara
 belleği bırakılır (bırakınca da yetmeyecekse hiçbirine dokunulmaz). Yine yetmezse çalmaz, ekranda ve
-günlükte söyler ("Bellek yetmedi: çalar 24 KB istiyor, M KB ayrılabilir"). Çökmez.
+günlükte söyler ("Bellek yetmedi: çalar 30 KB istiyor, M KB ayrılabilir"). Çökmez.
 
 Günlüğe yazılanlar: "bellek: Bluetooth başladı: …", "müzik: kulaklık bağlandı: …", "müzik: ses akışı
 açıldı", "bellek: çalar hazır: …" (her biri boş, ayrılabilir ve en büyük blok). Bu değerler kartta

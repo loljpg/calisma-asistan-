@@ -353,19 +353,19 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Yok: PFE 13'te (ayrı yazılım), Gölge Kılıcı'nda oyun akarken, satranç analizinde.
 - **Kartta denenmedi:** kare hızı, dokunma hissi, top fırlatma eşikleri (hızlı/yavaş).
 
-## Etüt güncellemesi: telefondan müzik, pomodoro müziği, sözler, nesneler (main 28bfdff, fw-v203, muzik-kopru-v5, 23.12.2026)
-- Kullanıcı (Dec 23, kart onayıyla): kart etütte 14:30–18:40 masada, zamanın ~%70'i müzik + pomodoro. Yalnız SD var, aklına
-  gelen şarkıyı açamıyor. Telefon aynı Wi-Fi'de, ekranı kapalı, zemin katta. Spotify ve YouTube Premium var. İstekler:
-  ana ekran sekmesi geri, istediği şarkı (Wi-Fi → kart → BT), senkron söz, pomodoro listeleri + haftalık istatistik + dans,
-  SD'siz odak sesleri + lofi radyo, mevsimlik nesneler. "Direkt yayınlansın" (bitip testler geçince main).
-- **Spotify Connect kartta olmaz** (PSRAM yok); **Spotify telefondan da yakalanamaz** (uygulama kapatıyor). Aşılmaya
-  çalışılmayacak. Kaynaklar ve gerekçe: docs/akis.md.
-- **Dördüncü yazılım** `src/akis/` (ortamlar akis_cyd, akis_cyd_st7789; işaret `DXAK:`; dosya oturum-akis-*.bin). Wi-Fi +
-  Bluetooth bir arada olduğu için SD, MP3 ve uygulamalar yok. Kodek ve UDP bağı kendi yazımımız.
-- **Telefon uygulaması** `muzik-kopru/` (tr.daxen.muzik, iş akışı muzik-kopru.yml, main'de muzik-kopru-vN). Android'siz
-  parçalar (Wire, Encoder, Sender, Core, Pace, Mp3Frames, Icy, Names) run.sh'de kartın gerçek koduna karşı denenir;
-  Engine ve ekran Robolectric ile (CI: testReleaseUnitTest).
-- Kurallar: `Wire.java` ile `src/akis/proto.h` birlikte değişir (sürüm baytı); `Encoder.java` ile `codec.h` da. BT + Wi-Fi
-  açıkken WIFI_PS_NONE yapma (sürücü abort eder). Araçlar'da flaş payı ~30 KB: büyük şey ekleme.
-- Oturum numaraları: 0 Araçlar, 1 Müzik, 2 Futbol, 3 Telefondan müzik (`os/session.h`).
-- **Kartta denenmedi:** bu güncellemenin tamamı. Öncelik: Telefondan müzik'te ses kesintisi ve boş bellek (Tanı ekranı).
+## Etüt güncellemesi (main 28bfdff, fw-v203, muzik-kopru-v5, 23.12.2026): müzik kısmı GERİ ALINDI
+- Kullanıcı kartta denedi: Telefondan müzik olmadı, SD'den dinlerken "tıkandı" diyor. Dec 25 (kart onayıyla): müzik oturumu
+  fw-v193 haline (b7133af), Telefondan müzik kalksın; **ana ekran nesneleri, kahraman ve futbol açılış düzeltmesi kalsın**.
+  Etüt modu ve Müzik Köprüsü iptal: devam etme.
+- Silinenler: `src/akis/`, `muzik-kopru/`, ana ekran sekmesi ve dans, listeler, pomodoro müziği, Haftam, yeni odak
+  sesleri, söz isteme. Kaynakları git geçmişinde (28bfdff). muzik-kopru-v5 yayını GitHub'da duruyor.
+- Kalan: `os/hero/set.h`, `setlife.h` (mevsimin nesnesi), futbol_main.cpp'de `verifyRollbackLater`.
+- Eski kayıt: NVS `oturum` son/gec = 3 → Araçlar açılır; `muzik`/`nz` 5'ten büyükse sınırda durur (testleri var).
+  SD'de `/daxen/sys/oturum-akis-*.bin` (~1,6 MB), listeler ve sayaçlar silinmeden durur, okunmaz.
+- **"Bağlantı tıkandı" nedeni ve düzeltmesi:** docs/bellek.md → Müzik oturumu, `src/music/btpaket.*`. Kısaca: Bluetooth
+  her ses paketine 4 KB ayırıyordu, ~1 KB yazıyordu; bellek bitince ses istemiyordu. fw-v193'te de vardı.
+  İki yalancı tıkanma da kapatıldı (akış açılınca süre baştan; saat farkı işaretli).
+- btpaket.c derlenmiş kitaplığa göre (ESP-IDF 4.4.7, espressif32@6.9.0): platform sürümünü değiştirme, `#error` verir.
+- **Kartta denenmedi.** Bakılacak: Müzik → Kulaklık ekranı "ses paketi N bayt" (~850-1200 beklenir; 4112 yazıyorsa düzeltme
+  devrede değil), "Bluetooth'a en az N KB", tıkanma sayısı; günlükte "ses akışı tıkandı (…)".
+- main'e GİTMEDİ: "yayınla" bekleniyor.

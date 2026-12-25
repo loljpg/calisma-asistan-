@@ -34,16 +34,15 @@ static void plaDrawBt(bool full) {
   text(fit(c ? (plTarget.length() ? plTarget : String("Bağlı")) : (plTarget.length() ? "Bağlanıyor: " + plTarget : String("Bağlı değil")),
            F_MD, 262),
        46, HDR_H + 8, F_MD, C_TEXT, C_BG);
-  text(c        ? "Bağlı · ses buradan gidiyor"
-       : plSafe ? "Bu açılışta kendiliğinden bağlanmıyor: listeden seç"
-                : "Kulaklığı eşleşme kipine al, listeden seç",
+  text(c        ? (plAudio ? "Bağlı · ses paketi " + String(plPktBytes()) + " bayt" + (plaBtDiag() && plDiag.late ? " · bellek az" : "") : String("Bağlı · ses buradan gidiyor"))
+       : plSafe ? String("Bu açılışta kendiliğinden bağlanmıyor: listeden seç")
+                : String("Kulaklığı eşleşme kipine al, listeden seç"),
        46, HDR_H + 30, F_XS, plSafe && !c ? C_ACC : C_TEXT2, C_BG);
   if (plaBtDiag()) {  // tanı: son tam dakika (takılmanın kaynağı burada görünür)
     bool bad = plDiag.gaps || plDiag.stalls || plDiag.hiccups || plDiag.late;
     String a = "Son dakika: " + String(plDiag.hiccups) + " kısa kesinti · " + String(plDiag.gaps) + " boşluk · " +
-               String(plDiag.stalls) + " tıkanma" + (plDiag.late ? " · bellek az" : "");
-    String b = "Boş en az " + String(plDiag.btLowKb) + " KB · paket " + String((bpBytes ? bpBytes : BP_BLOCK) / 1024.0, 1) + " KB · ara " +
-               String(plDiag.pullMaxMs) + " ms · " +
+               String(plDiag.stalls) + " tıkanma";
+    String b = "Bluetooth'a en az " + String(plDiag.btLowKb) + " KB · ara " + String(plDiag.pullMaxMs) + " ms · " +
                String((int)(svFps + 0.5f)) + " kare/sn";
     String d = (plDiag.sizeKb ? "Ön bellek " + String(plDiag.lowKb) + "/" + String(plDiag.sizeKb) + " KB · " : String("Ön bellek yok · ")) +
                "SD " + String(plDiag.rdMs) + " · çözme " + String(plDiag.decMs) + " · ses " + String(plDiag.fxMs) + " ms";
