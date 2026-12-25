@@ -88,7 +88,7 @@ başlaması ~86 KB, kulaklığın bağlanması ~12 KB daha.
 | --- | --- | --- |
 | MP3 çözücü (Helix) | ~24 KB, 8 parça (en büyüğü 8,5 KB) | İlk çalışta; her şarkıda sıfırlanır (aynı boylar hemen geri alınır) |
 | MP3 girişi ve çözülmüş çerçeve | 2,5 + 4,5 KB (durağan) | Bluetooth görevi kullanır; çözücü görevi ve çözülmüş ses arabelleği yok |
-| MP3 ön belleği + okuyucu görev | 12, 8 ya da 4 KB + 3,5 KB yığın | Çözücüden sonra, Bluetooth'a pay kalacak boyda; sıkıştırılmış veri: 12 KB, 128 kbps'te ~750 ms. Yer yoksa Bluetooth görevi SD'den doğrudan okur |
+| MP3 ön belleği + okuyucu görev | 12, 8 ya da 4 KB + 3,5 KB yığın | Çözücüden sonra, Bluetooth'a pay kalacak boyda; sıkıştırılmış veri: 12 KB, 128 kbps'te ~750 ms. Yer yoksa çalmaz ("Bellek dar"): Bluetooth görevi SD'ye hiç dokunmaz |
 | Şarkı listesi | SD'deki dizinde (`/daxen/sys/muzik-liste.bin`), bellekte şarkı başına 4 bayt; 1 KB'a kadarsa yollar bellekte | Önce yollar hep bellekteydi: 600 şarkı ~40 KB |
 | Kitaplıkta atlama | Şarkı başına 1 bayt (ilk harf) + en çok 40 klasör başı × 2 bayt; 600 şarkıda ~0,7 KB | Taramada çıkarılır; sonradan SD'den tek tek okunmaz |
 | Glif önbelleği | 8 KB + 2 KB dizin | İlk çalışta bırakılır (Bluetooth'a pay); yerine RTC belleğinde 3,5 KB'lık küçük önbellek geçer |
@@ -115,8 +115,8 @@ akış, askıya alınıp yeniden başlatılana kadar hiç açılmaz (derlenmiş 
   değişmeden geçer. Kitaplık sürümü değişirse derleme durur (`#error`): yerler yeniden doğrulanmalı.
 
 Bunların yanında ilk çalışta glif önbelleği ve büyük rakamların ara belleği her zaman bırakılır (bırakınca da çözücü
-sığmayacaksa dokunulmaz), ön bellek Bluetooth'a 28 KB pay kalacak boyda seçilir (12 ya da 8 KB; pay azsa 4 KB, en az
-16 KB kalırsa) ve çözücü her şarkıda yerinde sıfırlanır (bırakılıp yeniden ayrılmaz: parçaları ses paketlerinin arasına
+sığmayacaksa dokunulmaz), ön bellek Bluetooth'a pay kalacak boyda seçilir (12 KB: 20 KB kalırsa; 8 KB: 14 KB kalırsa;
+4 KB: 6 KB kalırsa; paketler küçüldüğü için pay da küçüldü) ve çözücü her şarkıda yerinde sıfırlanır (bırakılıp yeniden ayrılmaz: parçaları ses paketlerinin arasına
 dağılmasın; `music/hxreset.c`). SD'de aynı anda açık dosya sınırı müzik oturumunda 3 (Araçlar'da 5; şarkı dizini her
 okumada açılıp kapanır): ~8 KB daha. Kulaklık ekranı son dakikada Bluetooth'a kalan en az belleği ve ses paketinin
 boyunu gösterir.
@@ -129,12 +129,12 @@ fw-v203 yalnızca ~0,9 KB fazla (çalışırken ayrılanlar kartta ölçülmedi)
 kullanılmasa da Mesh'in ağ tamponlarını yazılıma katıyordu (görev dağıtıcısı işleyicilerine tablodan
 bağlı). Aynı adlı boş işleyiciler tanımlanınca o nesneler bağlanmaz: ~6 KB durağan bellek geri gelir.
 
-Çözücü **30 KB ayrılabilir bellek (24 KB kendisi, 6 KB ses paketleri) ve 18 KB taban** ister. `ESP.getFreeHeap()` komut belleğini (IRAM,
+Çalar **~38 KB ayrılabilir bellek (çözücü 24, en küçük ön bellek 4, okuyucu görev 3,5, ses paketleri 6 KB) ve 18 KB taban** ister. `ESP.getFreeHeap()` komut belleğini (IRAM,
 yalnız 32 bit erişim; müzik yazılımında ~12 KB) de sayar, çalar ondan ayıramaz; çalar karar verirken
 ayrılabilir belleğe bakar (`heap_caps_get_free_size(MALLOC_CAP_8BIT)`), taban her zamanki gibi
 `getFreeHeap` ile denetlenir. Yetmezse önce glif önbelleği, o da yetmezse büyük rakamların ara
 belleği bırakılır (bırakınca da yetmeyecekse hiçbirine dokunulmaz). Yine yetmezse çalmaz, ekranda ve
-günlükte söyler ("Bellek yetmedi: çalar 30 KB istiyor, M KB ayrılabilir"). Çökmez.
+günlükte söyler ("Bellek dar: M KB var, 38 KB gerek"). Çökmez.
 
 Günlüğe yazılanlar: "bellek: Bluetooth başladı: …", "müzik: kulaklık bağlandı: …", "müzik: ses akışı
 açıldı", "bellek: çalar hazır: …" (her biri boş, ayrılabilir ve en büyük blok). Bu değerler kartta

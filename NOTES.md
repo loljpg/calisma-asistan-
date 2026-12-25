@@ -368,4 +368,16 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - btpaket.c derlenmiş kitaplığa göre (ESP-IDF 4.4.7, espressif32@6.9.0): platform sürümünü değiştirme, `#error` verir.
 - **Kartta denenmedi.** Bakılacak: Müzik → Kulaklık ekranı "ses paketi N bayt" (~850-1200 beklenir; 4112 yazıyorsa düzeltme
   devrede değil), "Bluetooth'a en az N KB", tıkanma sayısı; günlükte "ses akışı tıkandı (…)".
-- main'e GİTMEDİ: "yayınla" bekleniyor.
+- Kart onayıyla (Dec 25) main a998935 → **fw-v208**.
+
+## fw-v208 sonrası liste (dev/daxen, 25.12.2026; main'e GİTMEDİ, ayrıca sorulacak)
+- Kullanıcının listesi (kart onayıyla, Dec 25). "Bunları main'e göndermeden önce ayrıca sor."
+- Müzik, yapılanlar: ön belleksiz çalma kapandı ("Bellek dar"), ses kalitesi (Yüksek/Dengeli/Sağlam), bağlantı göstergesi,
+  konum kaydı 2 dakikada bir ve yalnız değiştiyse.
+- Atlananlar ve nedeni: (2) istek başına çerçeve sınırı: kitaplık 128 örnek istiyor, istek başına zaten en çok 1 MP3
+  çerçevesi çözülüyor. (3) btStart'tan önce BLE belleğini bırakmak: fw-v93 böyle açılmıştı, kartta "Bağlanıyor"da kaldı;
+  kazancı ~5 KB. (6)(7) ana ekran sekmesi ve haftalık günlük müzik oturumunda yok.
+- Kahraman, yalnız Araçlar'da (`os/hero/sense.h`, `gift.h`, `core/wifiseen.h`): parmağı kovalama, tırmanma, oda ışığı,
+  pomodoro ödülü (NVS "kedi"/"pomo"), yeni Wi-Fi ağı (`sys/net.h` wifiWatch: 20 sn'de bir tek kanal).
+- **Kartta denenmedi.** Bakılacak: kalite değişince sesin geri gelmesi; ışık sensörü (bazı CYD'lerde çalışmaz); kanal
+  dinlemenin canlı akışı aksatıp aksatmadığı.

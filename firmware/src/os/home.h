@@ -884,6 +884,7 @@ static void shellTouch(bool t, int x, int y) {
         if (hGrabMoved) gs.held = gs.holdTried = true;  // çekiliyor: ne dokunuş ne uzun basış
       }
       else {
+        if (gs.held && shScreen == SH_HOME) heroChaseMove(nx, ny);  // parmağı kovalar
         if (abs(nx - gs.sx) > 14 || abs(ny - gs.sy) > 14) fxPressUp();
         if (shScreen == SH_LAUNCHER && !ov.kind && !gs.held && lnDragMove(nx - gs.sx, ny - gs.sy)) gs.held = true;
       }
@@ -893,7 +894,9 @@ static void shellTouch(bool t, int x, int y) {
       gs.holdTried = true;  // uzun basış kullanılırsa bırakınca ayrıca dokunuş sayılmaz
       if (shScreen == SH_APP && curApp && curApp->hold && (curApp->full || !(gs.sy < HDR_H && gs.sx < 36))) gs.held = curApp->hold(gs.sx, gs.sy);
       else if (shScreen == SH_LAUNCHER) gs.held = launcherHold(gs.sx, gs.sy);
-      else if (shScreen == SH_HOME && gs.sy >= 100 && gs.sy < NOW_Y - 2) {  // kahramana basılı tut: kimlik kartı
+      else if (shScreen == SH_HOME && !heroAt(gs.sx, gs.sy) && gs.sy >= 24 && gs.sy < DOCK_Y && heroChase(gs.lx, gs.ly))
+        gs.held = true;  // kahraman parmağa koşar (os/hero/sense.h)
+      else if (shScreen == SH_HOME && (heroAt(gs.sx, gs.sy) || (gs.sy >= 100 && gs.sy < NOW_Y - 2))) {  // kahramana basılı tut: kimlik kartı
         heroCardOpen();
         gs.held = true;
       }

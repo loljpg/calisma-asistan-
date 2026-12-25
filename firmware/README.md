@@ -41,7 +41,7 @@ alarm, yeni sürüm, kahramanın seviyesi ve Lua'nın `sistem.bildir()`'i buraya
 **Kahraman:** ne yapacağını kendi seçen piksel karakter: parkur aşar, karda oynar, topuyla sana pas
 atar, akşam iglosunu yapıp uyur, oyunlarda kenardan destekler. Çalıştıkça (YKS kronometresi, dakikada 1 XP),
 Nöbetçi kuruluyken (saatte 5), Gölge Kılıcı'nda ve sevildikçe seviye atlar; yeni kıyafet ve hareketler açılır.
-Basılı tut: kimlik kartı (istersen ad verirsin; hazır adı yoktur). Ayrıntılar: [docs/kahraman.md](../docs/kahraman.md).
+Bir yere basılı tut: oraya koşar. Kahramana basılı tut: kimlik kartı (istersen ad verirsin; hazır adı yoktur). Ayrıntılar: [docs/kahraman.md](../docs/kahraman.md).
 
 **Güvenlik:** Ayarlar → Güvenlik'te PIN, ekran kilidi, geliştirici seviyesi (Terminal'in
 yönetim komutları, 10 dk) ve ayar yedeği. Bulut girişi Google'ın kökleriyle doğrulanır, şifre

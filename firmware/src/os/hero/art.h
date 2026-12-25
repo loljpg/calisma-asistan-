@@ -98,9 +98,10 @@ static void rLine(int x0, int y0, int x1, int y1, uint16_t c) {
 enum HeroPose : uint8_t {
   HP_STAND, HP_WALK, HP_RUN, HP_JUMP, HP_FALL, HP_FLIP, HP_SLIDE, HP_SIT, HP_CROUCH, HP_WINDUP, HP_THROW, HP_HOLD, HP_CHEER,
   HP_DANCE, HP_LIE, HP_GLIDE, HP_WAVE, HP_PUSH, HP_LOOKUP, HP_READ, HP_DRINK, HP_SHIVER, HP_DANGLE, HP_ANGEL, HP_CARRY, HP_STRETCH,
-  HP_SCOPE, HP_UMBRELLA, HP_SWORD, HP_CLAP, HP_FACEPALM, HP_SLEEP, HP_SWING, HP_SHOOT
+  HP_SCOPE, HP_UMBRELLA, HP_SWORD, HP_CLAP, HP_FACEPALM, HP_SLEEP, HP_SWING, HP_SHOOT, HP_RUB,
+  HP_CLIMB, HP_HANG, HP_LEDGE
 };
-static const int HP_N = HP_SHOOT + 1;
+static const int HP_N = HP_LEDGE + 1;
 enum HeroFace : uint8_t { HF_OPEN, HF_BLINK, HF_HAPPY, HF_SLEEP, HF_HURT, HF_WOW, HF_ANGRY, HF_GLASS };
 
 struct HeroPoseP {
@@ -271,6 +272,27 @@ static HeroPoseP heroPoseOf(uint8_t pose, uint32_t t) {  // t: pozun kaçıncı 
       p.by = t < 6 ? 2 : -1, p.h1x = t < 6 ? 3 : 4, p.h1y = t < 6 ? 0 : -8, p.h2x = t < 6 ? 4 : 6, p.h2y = t < 6 ? 0 : t < 9 ? -10 : -8;
       p.hy = t < 6 ? 0 : -1;
       break;
+    case HP_RUB: {  // gözlerini ovuşturur
+      int j = (t / 3) & 1;
+      p.h1x = -2, p.h1y = 4, p.h2x = (t / 14) & 1 ? -3 + j : 1 + j, p.h2y = -5 + j, p.hy = 1, p.by = 1;
+      break;
+    }
+    case HP_CLIMB: {  // önündeki duvara tırmanır: bir el yukarıda, bir ayak çekili
+      int k = (t / 8) & 1;
+      p.h1x = 6, p.h1y = k ? -9 : -3, p.h2x = 3, p.h2y = k ? -3 : -9;
+      p.f1x = k ? 1 : -1, p.f1y = k ? 0 : -3, p.f2x = k ? 2 : 3, p.f2y = k ? -3 : 0;
+      break;
+    }
+    case HP_HANG: {  // kenardan sarkar: eller önündeki kenarda, bacaklar sallanır
+      int s = osc(40, 2.2f, 0);
+      p.h1x = 7, p.h1y = -11, p.h2x = 4, p.h2y = -11, p.f1x = -3 + s, p.f2x = 1 + s, p.f1y = p.f2y = s ? -1 : 0;
+      break;
+    }
+    case HP_LEDGE: {  // kenarda oturur, bacakları aşağıda
+      int s = (t / 14) & 1;
+      p.by = 4, p.f1x = 4 + s, p.f1y = 5, p.f2x = 7 - s, p.f2y = 5, p.h1x = -4, p.h1y = 5, p.h2x = 3, p.h2y = 5;
+      break;
+    }
   }
   return p;
 }
@@ -361,7 +383,7 @@ static void heroHead(int x, int y, const HeroLook& k) {  // x: orta, y: çene
 // Bütün gövde. Eller: rgHx/rgHy, şapka kuyruğunun başladığı yer: rgTx/rgTy (gövde koordinatı)
 static void heroBody(int x, int y, int8_t dir, uint8_t pose, uint32_t t, const HeroLook& k, int scale = 1) {
   HeroPoseP p = heroPoseOf(pose, t);
-  rg.x = x, rg.y = y + p.drop * scale, rg.dir = dir, rg.rot = p.rot, rg.k = scale, rg.fl = y;
+  rg.x = x, rg.y = y + p.drop * scale, rg.dir = dir, rg.rot = p.rot, rg.k = scale, rg.fl = pose == HP_LEDGE ? y + 5 * scale : y;
   const HeroWind& w = *k.w;
   int hip = -5 + p.by, sh = -10 + p.by, L = p.lean;
   // arkadaki kol ve bacak

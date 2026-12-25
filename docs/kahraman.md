@@ -27,6 +27,22 @@ yapar, kızakla kayar, kar topu yapıp ekrana atar. Yağmurda şemsiye açar, so
 
 Kronometre çalışırken o da sessizce kitap okur. Yeni bildirimi haber verir.
 
+## Çevresini fark eder (yalnız Araçlar oturumunda; `os/hero/sense.h`)
+
+| Ne | Ne yapar |
+| --- | --- |
+| **Parmak:** ana ekranda bir yere basılı tut | Oraya koşar (şerit dışındaysa en yakın yazının, kutunun üstüne çıkar); parmağını kaydırırsan peşinden gelir. 8 sn dokunulmazsa esner, orada uyur; dokununca gözünü ovuşturup döner. En çok 20 dakika uyur |
+| **Oda ışığı** (GPIO34 sensörü) | Oda kararınca esner, kandil yakıp yanına oturur; aydınlanınca kandil söner, gözünü ovuşturur. Gece evinde uyurken ışık açılırsa kapıdan bakar |
+| **Biten pomodoro** | Yere küçük bir nesne getirir: domates, kitaplar, çay, saksı, mum, kâğıt gemi, yıldız kavanozu, kupa. En çok 12'si görünür, ertesi gün sıfırlanır |
+| **Yeni Wi-Fi ağı** | Çevrede ilk kez görülen ağın adını söyler, ekrandaki Wi-Fi simgesine doğru bakar (kart ağın gerçek yönünü bilemez) |
+
+- Kahramanın kendisine basılı tutmak yine kimlik kartını açar. Alt çubukta ve durum çubuğunda uzun basış değişmedi.
+- Işıkta mutlak değere bakılmaz: sensörün ölçeği karttan karta değişir. Gördüğü en karanlık ile en aydınlık arasındaki
+  yere bakılır, fark 30 puandan azsa hiçbir şey yapmaz (sensörü çalışmayan kartta sessiz kalır). Tepkisi ters çıkarsa
+  Işık ölçer'deki "ters" ayarı.
+- Yeni ağ için ana ekran açıkken 20 saniyede bir yalnız bir kanal dinlenir (~0,1 sn, bağlantı kopmaz), 13 kanal ~4,5
+  dakikada biter. İlk iki tur (~9 dakika) çevre öğrenilir. Oda Nöbetçisi açıkken dinlenmez. En çok 10 dakikada bir haber verir.
+
 ## Mevsimin nesnesi
 
 Şeridin sağında, saatte bir değişen büyük bir eşya durur (`os/hero/set.h`, `setlife.h`). Kahraman onu kendi kurar ve
@@ -47,6 +63,9 @@ kendi kullanır; sen de dokunabilir, topla oynayabilirsin.
 geçerken küçük bir esintiye dönüşüp boşlukları izler. Bunun için ekrana yazı, simge ve kutu çizen her işlev
 kapladığı yeri bir haritaya işler (`src/ui/occ.h`, 2 × 2 piksellik gözler, 2,4 KB). Kahramanın çizicisi
 haritada dolu olan piksele hiçbir zaman yazmaz.
+
+Saatin, kutucuğun ve yazıların **üstüne tırmanır**: yanlarından tutunup çıkar, kenarda bacaklarını sarkıtıp oturur,
+sonra kenardan sarkıp atlar. Kenarları da aynı haritadan bulur; saat yüzü ya da kutucuk değişse de çalışır.
 
 **5 dakika dokunulmazsa** topunu alıp Uygulamalar ekranına geçer, simgelerin arasında gezer ve oynar, birkaç
 dakika sonra döner. Dokununca ana ekrana dönmen yeter. Geçmediği durumlar: ekran kilidi açıksa (kart 5
@@ -80,7 +99,7 @@ kıyafet ve hareket açılır:
 | 8 | top cambazlığı |
 | 10 | girdap |
 
-Basılı tut: kimlik kartı (seviye, rüzgâr gülü, ruh hali, yaş, ad verme).
+Kahramana basılı tut: kimlik kartı (seviye, rüzgâr gülü, ruh hali, yaş, ad verme).
 
 ## Oyunlarda
 
@@ -116,6 +135,7 @@ gösterilmez, oyun hemen başlar.
 - **Satranç sahnesi:** 24 farklı konumda bütün taşlar devrilir, her anında dokunma, geri, pencere, bildirim ve
   bellek yokluğu denenir.
 - **Bellek:** oyunlar 270 kez açılıp kapanır, bellek artmamalıdır.
+- **Çevre** (`hero_sense.h`): parmak, tırmanma (3 saat yüzü × 4 kutucuk), oda ışığı, pomodoro ödülü, yeni ağ.
 - **Uzun çalışma:** kışın, yağmurda ve yazın dakikalarca izlenir; hiçbir karede yazıya ya da kutuya değmemeli,
   arkasında iz bırakmamalıdır.
 

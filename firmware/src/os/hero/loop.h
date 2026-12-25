@@ -32,7 +32,7 @@ static HRect hHeroRect() {
   int x = (int)H.x, y = (int)H.y;
   if (H.gust) r.x = x - 8, r.y = y - 11, r.w = 17, r.h = 15;
   else if (hWhere == HW_GAME) r.x = x - 24, r.y = y - 36, r.w = 49, r.h = 36;
-  else r.x = x - 27, r.y = y - 41, r.w = 55, r.h = 42;
+  else r.x = x - 27, r.y = y - 41, r.w = 55, r.h = H.pose == HP_LEDGE ? 47 : 42;
   return r;
 }
 static HRect hBallRect() {
@@ -56,7 +56,8 @@ static bool hStripBusy1() {
 }
 static bool hStripBusy() {  // durduktan sonra bir kare daha: son hali kalsın
   static bool was = false;
-  bool b = hStripBusy1(), r = b || was;
+  bool b = hStripBusy1() || hStripPoke, r = b || was;
+  if (hStripPoke) hStripPoke--;
   was = b;
   return r && hWhere == HW_HOME;
 }
@@ -127,7 +128,8 @@ static void heroStep() {
       hAct(A_LEVEL);
       say(w.length() ? w : "Seviye " + String(hLvl()) + "!", 4200);
     }
-    if (swRunning && !pomoBreak && H.act < A_CHOICE_N && H.act != A_ROAM && H.ground && H.y == ST_FLOOR && hDay != HD_NIGHT) {
+    if (!H.gust) hSenseTick();
+    if (swRunning && !pomoBreak && H.act < A_CHOICE_N && H.act != A_ROAM && !H.gust && H.ground && H.y == ST_FLOOR && hDay != HD_NIGHT) {
       propsLeave();
       if (hBall.held == 1) ballDrop(0.8f, 0);
       H.hold = HI_NONE;
@@ -155,7 +157,7 @@ static void heroStep() {
   }
   if (hBlockedX && (H.act == A_KNOCK || H.act == A_FALLING)) H.vx = 0;
   heldTick();
-  if (!H.gust && !H.hidden && H.act != A_DANGLE && !(H.act == A_SLED && H.ph == 2) && !(H.act == A_SWINGS && H.ph == 2) && hWhere != HW_GAME) {
+  if (!H.gust && !H.hidden && H.act != A_DANGLE && !(H.act == A_SLED && H.ph == 2) && !(H.act == A_SWINGS && H.ph == 2) && !hClimbing() && hWhere != HW_GAME) {
     hPhys();
     if (H.ground && !hFits(H.x, H.y, H.tuck) && H.act != A_COME) {  // yazı ya da kutu üstüne geldi (saat değişti, balon açıldı)
       float x, y;
@@ -201,6 +203,7 @@ static void heroInit() {
   done = true;
   occInit();
   heroLvlRefresh();
+  hPomoLoad();
   memset(&H, 0, sizeof H);
   for (int i = 0; i < HBIT_N; i++) hBit[i].life = 0, hBit[i].lx = -1;
   for (int i = 0; i < SCR_W / 4; i++) hSnowH[i] = 14 + hHash(i / 3, 1) % 22;
@@ -226,6 +229,9 @@ static void heroInit() {
 static void heroShow(uint8_t screen) {
   heroInit();
   hGrab = 0;
+#ifndef DX_MUSIC
+  wifiWatchOn = false;
+#endif
   hSplat.on = false, hShot.t = 0, hSay_.on = false;
   hPrevHero.w = hPrevBall.w = hPrevShot.w = 0;
   hPX0 = hPY0 = 0, hPX1 = SCR_W, hPY1 = SCR_H, hgBg = C_BG;
@@ -273,9 +279,13 @@ static void heroArrive() {
 // Kabuk döngüsünden (ana ekran, başlatıcı, oyunlar)
 static void heroTick() {
   static uint32_t last = 0;
+#ifndef DX_MUSIC
+  wifiWatchOn = sprOk && !scrOff && hWhere == HW_HOME && !nbGet().armed;  // nöbetçi dinlerken kanal değiştirilmez
+#endif
   if (!sprOk || scrOff) return;
   heroInit();
   uint32_t ms = millis();
+  hLuxTick(ms);
   if (hWhere == HW_NONE) {
     if (shScreen == SH_LAUNCHER && !lockActive && hDay == HD_DAY && occBits && hIdleMs() > HERO_TOUR_MS && !swRunning) {  // başlatıcı açık kaldı: yanına gelir
       hAuto = true;

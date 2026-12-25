@@ -801,6 +801,29 @@ static bool checkOta(bool manual) {
 static WifiCred wifiPending;
 static volatile bool wifiManualOff = false;  // kullanıcı bağlantıyı kesti: kendiliğinden bağlanma
 
+// Çevrede yeni ağ var mı (kahramanın merakı: os/hero/sense.h). Ana ekran açıkken 20 sn'de bir yalnız BİR kanal dinlenir
+// (~0,1 sn, bağlantı kopmaz); 13 kanal ~4,5 dakikada biter. İlk iki turda çevre öğrenilir.
+#include "../core/wifiseen.h"
+static WifiSeen wifiSeen;
+static void wifiSeenAdd(const String& s, int rssi) {
+  if (!s.length() || rssi < -85 || !wifiSeen.add(s.c_str())) return;
+  Lock l;
+  wifiNewSsid = s;
+  wifiNewAt = millis() | 1;
+}
+static void wifiWatch() {
+  static uint32_t last = 0;
+  static uint8_t ch = 0;
+  if (!wifiWatchOn || millis() - last < 20000 || WiFi.status() != WL_CONNECTED || sysHeapMaxAlloc() < 30000) return;
+  last = millis();
+  netPhase = "kanal dinleme";
+  int n = WiFi.scanNetworks(false, false, false, 110, ch + 1);
+  for (int i = 0; i < n; i++) wifiSeenAdd(WiFi.SSID(i), WiFi.RSSI(i));
+  if (n < 0) return;
+  WiFi.scanDelete();
+  if (++ch >= 13) ch = 0, wifiSeen.turn++;
+}
+
 static void wifiDoScan() {
   wifiScanBusy = true;
   int n = WiFi.scanNetworks(false, false);
@@ -833,6 +856,7 @@ static void wifiDoScan() {
     String s = WiFi.SSID(i);
     if (!s.length()) continue;
     int rssi = WiFi.RSSI(i);
+    wifiSeenAdd(s, rssi);
     bool dup = false;
     for (auto& w : list)
       if (w.ssid == s) {
@@ -907,6 +931,7 @@ static void netTask(void*) {
       netPhase = "tarama";
       wifiDoScan();
     }
+    if (!wifiConnReq && !wifiConnStart) wifiWatch();
     if (wifiConnReq) {
       wifiConnReq = false;
       String s, p;

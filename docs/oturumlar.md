@@ -139,7 +139,8 @@ kalıyordu. Şimdi (`src/core/fetchplan.h` motoru, `src/sys/fetch.h` kart taraf�
   Kulaklığın tuşları da çalışır (çal/duraklat, sonraki, önceki, ses). Kulaklık koparsa çalma durur,
   bağlanınca sürer. Başka uygulamaya geçince de çalar.
 - Kaldığın yer (şarkı ve konumu), ses düzeyi, karışık/tekrar ve kulaklık NVS'de (`muzik` alanı)
-  saklanır; elektrik kesilirse en çok 30 sn'lik konum kaybolur. Açılışta kaldığın şarkının yalnızca
+  saklanır. Konum çalarken 2 dakikada bir (yalnız değiştiyse), yeni şarkının 10. saniyesinde ve durunca yazılır;
+  elektrik kesilirse en çok 2 dakikalık konum kaybolur. Açılışta kaldığın şarkının yalnızca
   adı ve konumu yüklenir; çözücünün belleği kulaklık bağlıyken ilk çalışta ayrılır
   ([bellek.md](bellek.md#müzik-oturumu)). Kulaklık bağlı değilken çala basılırsa bağlanınca başlar.
 - **Kulaklığa giden yol ekranda:** şarkı adının altındaki satır hangi adımda olunduğunu söyler:
@@ -150,11 +151,17 @@ kalıyordu. Şimdi (`src/core/fetchplan.h` motoru, `src/sys/fetch.h` kart taraf�
   Kulaklık ekranında son dakikanın tanısı: kısa kesinti (Bluetooth 150 ms'den uzun ses istemedi; duyulan
   takılma), boşluk (ön bellek boşaldı) ve tıkanma sayısı, ses paketinin boyu, Bluetooth'a kalan en az bellek, en uzun ara,
   ön bellek (en az/boy), SD ve çözme süresi, bir istekteki en uzun ses işlemi ve sahnenin kare hızı.
+- **Ses kalitesi** (Kulaklık ekranı, bağlıyken): *Yüksek* 328 kbps, *Dengeli* 229 kbps, *Sağlam* 168 kbps (SBC). Az veri
+  havada daha az yer tutar, uzakta ve kalabalık Wi-Fi'de daha az kesilir. Çalarken değiştirince akış bir kez kapanıp açılır
+  (kısa bir sessizlik). NVS `muzik`/`kal`; değer `__wrap_SBC_Encoder_Init` içinde kitaplığın hızını kısar (`music/btpaket.c`).
+- **Bağlantı göstergesi** (Sahne, kulaklık simgesinin yanında üç çubuk): soluk = iyi; sarı = Bluetooth'a bellek az kaldı ya
+  da son 10 sn'de kısa kesinti oldu; kırmızı tek çubuk = kulaklık ses istemiyor. Panel kapalıyken sorun varsa sağ üstte
+  kısa yazı çıkar ("bellek az", "kısa kesinti", "ses bekliyor"). `plHealth()`.
 - **Wi-Fi kanalından kaçınma:** Araçlar'dan Müzik'e geçerken bağlı olunan ev ağının kanalı saklanır
   (NVS `muzik`/`wch`). Müzik oturumunda Bluetooth o kanalın frekanslarını (merkez ±11 MHz, 79 kanalın
   en çok 23'ü) "kötü" işaretler (AFH) ve oraya atlamaz; telefonlar Wi-Fi açıkken bunu kendileri yapar.
   Günlükte "Bluetooth, Wi-Fi kanalı N frekanslarından kaçınıyor".
-- **Bellek yetmezse** çalmaz, nedenini Müzik ekranında söyler ("Bellek yetmedi: …"); çökmez.
+- **Bellek yetmezse** çalmaz, nedenini Müzik ekranında söyler ("Bellek dar: …"); çökmez. Ön belleğe yer yoksa da çalmaz (eskiden SD'den doğrudan okuyup takılıyordu).
 - **Çözülemeyen dosya** (MP3 değil ya da bozuk; 64 KB okunup ses çıkmazsa) atlanır, adı ekranda
   kalır; üst üste üç sorunlu dosyada çalma durur ("Şarkılar okunamıyor").
 - **Açılış koruması:** müzik oturumu art arda iki kez yarıda kaldıysa (çökme, elektrik kesilmesi;

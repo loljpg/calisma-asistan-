@@ -50,7 +50,7 @@ static void act(uint8_t a) {
 static void sheetPoses() {  // bütün pozlar 3 kat büyük
   static const char* N[] = {"STAND", "WALK", "RUN", "JUMP", "FALL", "FLIP", "SLIDE", "SIT", "CROUCH", "WINDUP", "THROW", "HOLD", "CHEER",
                             "DANCE", "LIE", "GLIDE", "WAVE", "PUSH", "LOOKUP", "READ", "DRINK", "SHIVER", "DANGLE", "ANGEL", "CARRY", "STRETCH",
-                            "SCOPE", "UMBR", "SWORD", "CLAP", "PALM", "SLEEP", "SWING", "SHOOT"};
+                            "SCOPE", "UMBR", "SWORD", "CLAP", "PALM", "SLEEP", "SWING", "SHOOT", "RUB", "CLIMB", "HANG", "LEDGE"};
   for (int pg = 0; pg * 8 < HP_N; pg++) {
     fillBg(0, 0, 320, 240);
     for (int i = 0; i < 8 && pg * 8 + i < HP_N; i++) {
@@ -169,6 +169,26 @@ static void preview(const std::string& only) {
       awake(), run(165, 11);
       shot(n);
     }
+  }
+  if (want("tirman")) {
+    cfg.tile = 1;
+    homeShow(), awake(), run(500);
+    for (int k = 0; k < 40; k++) {
+      act(A_CLIMB), awake(), run(66);
+      if (H.act == A_CLIMB && H.ph == 0 && hEdge.y == 26 && hEdge.by >= ST_FLOOR) break;
+    }
+    series("tirman", 24, 700);
+  }
+  if (want("isik")) {
+    act(A_DARK), hLux.dark = 1;
+    series("karanlik", 8, 700);
+    hLux.dark = 0, act(A_LIGHT);
+    series("aydinlik", 8, 400);
+  }
+  if (want("odul")) {
+    hPomoDay = hNow.tm_yday + 1, hPomoN = 8, hPomoShown = 7;
+    series("odul", 16, 900);
+    hPomoN = hPomoShown = 0;
   }
   if (want("kart")) {
     awake();
@@ -583,6 +603,7 @@ static void testApps() {
 }
 
 #include "hero_games.h"
+#include "hero_sense.h"
 
 int main(int argc, char** argv) {
   setupState();
@@ -596,6 +617,11 @@ int main(int argc, char** argv) {
   if (want("gun")) testDay();
   if (want("top")) testBall();
   if (want("nesne")) testSet();
+  if (want("parmak")) testChase();
+  if (want("tirman")) testClimb();
+  if (want("isik")) testLux();
+  if (want("odul")) testGift();
+  if (want("ag")) testNet();
   if (want("tur")) testTour();
   if (want("uyg")) testApps();
   if (want("tepki")) testMoods();

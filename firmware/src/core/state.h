@@ -106,6 +106,11 @@ static volatile uint32_t wifiScanAt = 0;  // son taramanın bittiği an
 static String wifiConnSsid, wifiConnPass;
 static volatile uint32_t wifiConnStart = 0;  // kullanıcının istediği bağlantı denemesi başladı
 static String wifiLastError;
+#ifndef DX_MUSIC
+static volatile bool wifiWatchOn = false;   // ana ekran açık: ağ görevi arada bir tek kanal dinler (sys/net.h wifiWatch)
+static String wifiNewSsid;                  // çevrede ilk kez görülen ağ
+static volatile uint32_t wifiNewAt = 0;     // görüldüğü an (0: yok)
+#endif
 
 // Lua uygulamasının ana ekran kutucuğu (apps/lua.h sistem.kutucuk; ana ekran os/faces.h çizer)
 struct LuaTile {

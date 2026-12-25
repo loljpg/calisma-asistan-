@@ -52,7 +52,7 @@ static HeroProp* propFind(uint8_t kind) {
 }
 static void propsLeave(bool all = false) {  // parkur bitti: engeller batar
   for (int i = 0; i < HPROP_N; i++)
-    if (hProp[i].kind && (all || (hProp[i].kind != PK_ANGEL))) hProp[i].leave = true;
+    if (hProp[i].kind && (all || (hProp[i].kind != PK_ANGEL && hProp[i].kind != PK_LAMP))) hProp[i].leave = true;
 }
 static void propsTick() {
   for (int i = 0; i < HPROP_N; i++) {
@@ -253,7 +253,7 @@ static const HeroChoice HCH[] = {
     {A_WALK, 14, 0, 1},    {A_PARK, 26, 4, 1},   {A_KICK, 18, 1, 1},  {A_TRICK, 12, 3, 1},  {A_SHOOT, 7, 30, 1},
     {A_TASTE, 7, 12, 1},   {A_ANGEL, 5, 30, 1},  {A_SLED, 8, 24, 1},  {A_SIT, 7, 9, 1},     {A_WHEEL, 7, 15, 1},   {A_TEA, 5, 60, 1},
     {A_STARS, 10, 30, 1},  {A_MAP, 4, 40, 1},    {A_JUGGLE, 10, 12, 8}, {A_SWIRL, 8, 20, 10}, {A_ROAM, 26, 2, 1},  {A_DANCE, 5, 20, 1},
-    {A_UMBR, 12, 20, 1},   {A_GLIDE, 10, 12, 4},
+    {A_UMBR, 12, 20, 1},   {A_GLIDE, 10, 12, 4},  {A_CLIMB, 24, 9, 1},
     {A_HOOP, 24, 6, 1},    {A_SWINGS, 22, 6, 1},   {A_FIRE, 44, 5, 1},   {A_LEAF, 22, 5, 1},   {A_GARDEN, 20, 9, 1},
 };
 static bool hAllowed(uint8_t a) {
@@ -272,6 +272,7 @@ static bool hAllowed(uint8_t a) {
     case A_TEA: return hMin < 0 || hMin < 11 * 60 || (hMin > 16 * 60 && hMin < 18 * 60);
     case A_STARS: return hMin >= 19 * 60 && !hRainy;
     case A_ROAM: return occBits != nullptr;
+    case A_CLIMB: return occBits && !hasHouse && !DX_SEL(false, true);
     case A_UMBR: return hRainy == 1 || hRainy == 2;
     case A_KICK:
     case A_JUGGLE: return !hBall.held && (int)hBall.y > ST_Y;
@@ -333,7 +334,7 @@ static HeroProp* propAhead(float x, int dir, float dist) {  // önündeki ilk en
   float bd = dist;
   for (int i = 0; i < HPROP_N; i++) {
     HeroProp& p = hProp[i];
-    if (!p.kind || p.kind == PK_STAR || p.kind == PK_ANGEL || p.kind == PK_HEAP || p.leave) continue;
+    if (!p.kind || p.kind == PK_STAR || p.kind == PK_ANGEL || p.kind == PK_HEAP || p.kind == PK_LAMP || p.leave) continue;
     float d = (p.x - x) * dir;
     if (d > -2 && d < bd) bd = d, best = &p;
   }
@@ -367,6 +368,7 @@ static bool hBusy() {  // bu sırada başka işe geçmez
   return H.act == A_SLEEP || H.act == A_PEEK || H.act == A_WAKE || H.act == A_ENTER || H.act == A_BUILD || H.act == A_DANGLE;
 }
 #include "setlife.h"  // mevsimin nesnesi
+#include "sense.h"    // parmak, tırmanma, oda ışığı, pomodoro, yeni Wi-Fi ağı
 
 // ============================================================================
 // Davranışlar (her karede bir kez)
@@ -777,6 +779,10 @@ static void actTick() {
       } else if (hTripTick()) hIdle(900);
       return;
 
+    case A_CLIMB: return hClimbAct(pt);
+    case A_CHASE: return hChaseAct(pt);
+    case A_DARK: case A_LIGHT: case A_GIFT: case A_NET: return hSenseAct(t, pt);
+
     // --- Haberler ---
     case A_MAIL:
       H.vx = 0;
@@ -916,10 +922,10 @@ static void actTick() {
     case A_PEEK:  // gece dokunulunca kapıdan bakar
       H.hidden = false, H.vx = 0;
       H.x = HOUSE_X - 12, H.y = ST_FLOOR, H.dir = -1;
-      hPose(HP_SIT);
+      hPose(hPeekRub && t < 60 ? HP_RUB : HP_SIT);  // ışık açıldıysa gözünü ovuşturur
       if (t == 1) hEmote(HE_ASK, 1500);
       H.face = t < 60 ? (t / 8) % 3 ? HF_OPEN : HF_BLINK : HF_SLEEP, H.faceUntil = millis() + 300;
-      if (t > 110) H.hidden = true, hAct(A_SLEEP);
+      if (t > 110) H.hidden = true, hPeekRub = false, hAct(A_SLEEP);
       return;
     case A_WAKE:
       H.hidden = false, H.vx = 0;
@@ -1132,7 +1138,7 @@ static bool heroTouch(uint8_t ev, int x, int y) {
   // bırakıldı
   uint8_t g = hGrab;
   hGrab = 0;
-  if (!hGrabMoved) return false;  // çekilmedi: sıradan dokunuş
+  if (!hGrabMoved) return g == 2 && hNapTouch();  // çekilmedi: sıradan dokunuş (uyuyorsa uyanır)
   if (g == 1 && hBall.held == 2) {
     hBall.held = 0, hBallUser = true, hBall.restAt = hT;
     hBall.vx = constrain(hHv[0] * 0.75f, -12.f, 12.f), hBall.vy = constrain(hHv[1] * 0.75f, -9.f, 9.f);
@@ -1160,7 +1166,7 @@ static void heroTap(int x, int y) {
     noticeOpen();
     return;
   }
-  if (hSetPoke(x, y)) return;
+  if (hSetPoke(x, y) || hNapTouch()) return;
   if (hBusy() || H.gust || H.hidden || H.act == A_KNOCK) return;
   if (!hBall.held && !hBall.fly && abs(x - (int)hBall.x) < 13 && abs(y - (int)hBall.y) < 13) {  // topa vuruş
     hBall.vx = hBall.x >= x ? 3.2f : -3.2f, hBall.vy = -2.6f, hBallUser = false;
