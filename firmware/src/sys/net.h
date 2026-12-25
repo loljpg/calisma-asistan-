@@ -814,7 +814,8 @@ static void wifiSeenAdd(const String& s, int rssi) {
 static void wifiWatch() {
   static uint32_t last = 0;
   static uint8_t ch = 0;
-  if (!wifiWatchOn || millis() - last < 20000 || WiFi.status() != WL_CONNECTED || sysHeapMaxAlloc() < 30000) return;
+  if (!wifiWatchOn || millis() - last < 20000 || WiFi.status() != WL_CONNECTED ||
+      sysHeapFree() < MEM_FLOOR + 8 * 1024 || sysHeapMaxAlloc() < 8 * 1024) return;
   last = millis();
   netPhase = "kanal dinleme";
   int n = WiFi.scanNetworks(false, false, false, 110, ch + 1);
