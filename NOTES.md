@@ -381,3 +381,5 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   pomodoro ödülü (NVS "kedi"/"pomo"), yeni Wi-Fi ağı (`sys/net.h` wifiWatch: 20 sn'de bir tek kanal).
 - **Kartta denenmedi.** Bakılacak: kalite değişince sesin geri gelmesi; ışık sensörü (bazı CYD'lerde çalışmaz); kanal
   dinlemenin canlı akışı aksatıp aksatmadığı.
+- cea0f81: CI yeşil (çalışma 212), bütün testler geçti; kahraman testleri rastgele başlangıçlarla da koşuldu (`TOHUM=N`).
+  Araçlar flaşı 1.936.165 / 1.966.080 (+7,5 KB, ~29 KB boş): Araçlar'a yeni özellik eklerken yer dar. Durağan bellek 73.496.
