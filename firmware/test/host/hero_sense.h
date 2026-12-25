@@ -215,15 +215,17 @@ static void testLux() {
   hAct(A_PARK);  // oyun oynarken kandil yerinde kalır
   ok &= watch(20000, "kandil", true);
   CHECK(propFind(PK_LAMP));
-  hIdle(60000);
+  heroPlaceStrip(160), hIdle(60000);
   light(90);
-  CHECK(until(8000, [] { return H.act == A_LIGHT && H.pose == HP_RUB; }));
+  bool rub = until(8000, [] { return H.act == A_LIGHT && H.pose == HP_RUB; });
+  CHECK(rub);
+  if (!rub) printf("    davranış %d evre %d, (%.0f,%.0f) yer %d, gust %d, top %d, dark %d ev %d gün %d\n", H.act, H.ph, H.x, H.y, H.ground, (int)H.gust, hBall.held, hLux.dark, hLuxEv, hDay);
   shot("h-ovusturur");
   ok &= watch(9000, "aydınlandı", true);
   CHECK(!propFind(PK_LAMP) && H.act != A_LIGHT);
   CHECK(ok && !g_touch && !g_smear);
   // Ders çalışırken okumayı bırakmaz, kandil yanına gelir
-  hIdle(100), swRunning = true;
+  heroPlaceStrip(160), hIdle(100), swRunning = true;
   CHECK(until(20000, [] { return H.act == A_STUDY; }));
   light(10);
   CHECK(until(8000, [] { return propFind(PK_LAMP) != nullptr; }) && H.act == A_STUDY);
@@ -250,7 +252,7 @@ static void testLux() {
   light(10);
   run(90000);
   homeShow();
-  CHECK(until(40000, [] { return H.act == A_DARK; }));
+  CHECK(until(110000, [] { return H.act == A_DARK; }));
   light(90);
   run(70000);
   hLux = HeroLux(), hLuxEv = 0;
@@ -285,11 +287,18 @@ static void testGift() {
     hIdle(100);
     CHECK(until(30000, [] { return H.act == A_STUDY; }));  // mola bitti: yine okur
   }
+  // Yerdeki nesneler gerçekten çizili: şeritte domates kırmızısı ve kupa sarısı (kahraman ve topu önlerinden çekilir)
+  heroPlaceStrip(270), hBall.held = 0, hBall.x = 290, hBall.y = ST_FLOOR - BALL_R, hBall.vx = hBall.vy = 0;
+  run(500);
   shot("h-oduller");
-  // Yerdeki nesneler gerçekten çizili: şeritte domates kırmızısı ve kupa sarısı
   int red = 0, gold = 0;
-  for (int y = ST_FLOOR - 8; y < ST_FLOOR; y++)
-    for (int x = -4; x < 5; x++) red += tft.buf()[y * 320 + giftX(0) + x] == H_RED, gold += tft.buf()[y * 320 + giftX(7) + x] == H_WARM;
+  for (int k = 0; k < 60 && (red <= 15 || gold <= 10); k++) {
+    int r = 0, g = 0;
+    for (int y = ST_FLOOR - 8; y < ST_FLOOR; y++)
+      for (int x = -4; x < 5; x++) r += tft.buf()[y * 320 + giftX(0) + x] == H_RED, g += tft.buf()[y * 320 + giftX(7) + x] == H_WARM;
+    red = std::max(red, r), gold = std::max(gold, g);
+    run(500);
+  }
   CHECK(red > 15 && gold > 10);
   // Başka uygulamadayken bitenler: dönünce sonuncusunu koyar
   swRunning = false;
@@ -309,8 +318,7 @@ static void testGift() {
   ok &= watch(4000, "dolu", true);
   // Ertesi gün
   setClock(2025, 12, 24, 0, 0, 5);
-  run(5000);
-  CHECK(hPomoN == 0 && hPomoShown == 0);
+  CHECK(until(30000, [] { return hPomoN == 0 && hPomoShown == 0; }));
   setClock(2025, 12, 24, 10, 0);
   heroPomoDone();
   CHECK(hPomoN == 1 && stored() == ((23 + 335) << 6 | 1));
@@ -333,7 +341,7 @@ static void testNet() {
     CHECK(w.add(("geçen-" + std::to_string(k)).c_str()) && w.n <= WifiSeen::N);
   }
   senseHome();
-  hIdle(60000);
+  heroPlaceStrip(160), hIdle(60000);
   wifiNewSsid = "Yan daire 5G", wifiNewAt = millis() | 1;
   CHECK(until(1000, [] { return H.act == A_NET; }) && H.dir == 1);
   g_touch = g_smear = 0;

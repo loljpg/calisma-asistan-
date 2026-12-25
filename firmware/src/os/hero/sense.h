@@ -312,7 +312,7 @@ static void hSenseTick() {
       return hInterrupt(A_GIFT);
     }
   }
-  if (hLuxEv && ms - hLuxAt > 60000) hLuxEv = 0;
+  if (hLuxEv && ms - hLuxAt > 120000) hLuxEv = 0;  // uzun bir parkurdaysa bitince fark eder
   if (hLuxEv) {
     uint8_t e = hLuxEv;
     if (hDay == HD_NIGHT || hDay == HD_MELT) {

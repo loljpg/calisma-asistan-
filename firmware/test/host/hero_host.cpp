@@ -427,6 +427,7 @@ static void testSet() {  // mevsimin nesneleri
   g_touch = g_smear = 0;
   bool ok = watch(95000, "nesne değişir", true), built = false;
   CHECK(hSet.kind == SE_SNOWMAN);
+  if (H.act != A_SETUP) hSet.grow = 0, heroPlaceStrip(150), hIdle(300);  // uzun bir turdaysa nesne kendiliğinden kurulur: burada kahraman kursun
   for (int i = 0; i < 60 && hSet.grow < SET_GROW; i++) ok &= watch(1000, "kardan adam yapar", true), built |= H.act == A_SETUP;
   CHECK(built && hSetUp(SE_SNOWMAN) && ok);
   // Kardan adam: dokununca sarsılır, üç kez dokununca kartopu atar, hızlı topla yıkılır, yeniden yapılır
