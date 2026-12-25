@@ -4,7 +4,7 @@
 // 1. Vuruşlar gövde ve işaret diye ayrılır (hwSplit): nokta, çift nokta, yumuşak g'nin yayı üstte; çengel altta.
 // 2. Gövdeden 16×16 ızgarada 4 yönün çizgi yoğunluğu çıkarılır (hwFeat). Vuruşların sırası ve yönü önemsizdir:
 //    harfi kim nereden başlayarak yazarsa yazsın aynı sonuç çıkar.
-// 3. Küçük bir ağ (hw_model.h; NIST el yazısıyla eğitildi, tools/hw_train.py) gövdenin hangi harf olduğunu söyler.
+// 3. Küçük bir ağ (hw_model.h; NIST el yazısıyla eğitildi, tools/harf) gövdenin hangi harf olduğunu söyler.
 //    Büyük ve küçük harf aynı sınıftır, hangisinin yazılacağını ekrandaki Büyük tuşu belirler.
 // 4. İşaretle gövde birleşir: o + üst = ö, s + alt = ş, çizgi + üst = i, çizgi = ı.
 // 5. Kullanıcının kendi örnekleri (HwOwn) ağın gizli katmanında en yakın komşuyla karşılaştırılır.
@@ -148,7 +148,7 @@ static void hwFeat(const HwInk& k, uint32_t mask, uint8_t* f) {
 }
 
 // --- Ağ: 16×16×4 → 3×3 evrişim (C1) + havuz → 3×3 evrişim (C2) + havuz → D1 → K sınıf ---
-// Ağırlıklar 8 bit, her çıkışın kendi ölçeğiyle (tools/hw_train.py)
+// Ağırlıklar 8 bit, her çıkışın kendi ölçeğiyle (tools/harf)
 struct HwNet {
   uint8_t C1, C2, D1, K;
   const int8_t *c1, *c2, *d1, *d2;              // çıkış başına sıralı: c1[C1][36], c2[C2][9·C1], d1[D1][16·C2], d2[K][D1]

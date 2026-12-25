@@ -187,6 +187,14 @@ static void kvDrawMenu() {
   kvRow(5, I_PENCIL, "Yazını öğret", n ? String(n) + " örnek" : String("Örnek yok"), true);
   kvRow(6, I_BACK, "Araçlar'a dön", "", false);
 }
+// Geri alınamayan silmeler: ilk dokunuş sorar, 3 sn içindeki ikincisi siler
+static uint32_t kvSureAt = 0;
+static bool kvSure() { return kvSureAt && millis() - kvSureAt < 3000; }
+static bool kvAskSure() {  // true: ikinci dokunuş
+  bool ok = kvSure();
+  kvSureAt = ok ? 0 : millis();
+  return ok;
+}
 static void kvDrawLink() {
   header("Bağlantı", true, false);
   fillBg(0, HDR_H, SCR_W, SCR_H - HDR_H);
@@ -196,10 +204,10 @@ static void kvDrawLink() {
   for (const char* p : {"1. Tablette ya da telefonda Bluetooth ayarını aç, “" KV_NAME "” adına dokun, eşleştir.",
                         "2. Android: Ayarlar'da “Fiziksel klavye” sayfasında bu klavye için “Türkçe” düzenini seç.",
                         "3. iPad: Ayarlar → Genel → Klavye → Donanım Klavyesi'nden Türkçe düzeni seç.",
-                        "Tabletin adı bağlı ama harfler yanlışsa düzen seçilmemiştir; Ayarlar'daki denemeyle bakabilirsin."})
+                        "Bağlı olduğu halde harfler yanlış çıkıyorsa düzen Türkçe değildir; menüdeki “Düzeni dene” ile bak."})
     for (auto& s : wrapText(p, F_XS, 296, 3)) text(s, 12, y, F_XS, C_TEXT2, C_BG), y += 15;
   button(12, 202, 144, 32, "Başka cihaza geç", l ? B_NORMAL : B_DISABLED);
-  button(164, 202, 144, 32, "Eşleşmeleri sil");
+  button(164, 202, 144, 32, kvSure() ? "Emin misin? Sil" : "Eşleşmeleri sil", kvSure() ? B_PRIMARY : B_NORMAL);
 }
 static uint16_t kvTeachCh(int i) { return i < HW_NL ? HW_ABC[i] : i < HW_NL + 10 ? '0' + (i - HW_NL) : 0; }
 static void kvDrawTeach() {
@@ -210,7 +218,7 @@ static void kvDrawTeach() {
     kvCell(kvStr(kvTeachCh(i)), F_MD, x, y, 38, 33, n ? C_TEXT : C_TEXT2, C_SURF2, TC_DATUM, C_LINE);
     for (int k = 0; k < n; k++) tft.fillRect(x + 19 - n * 3 + k * 6 + 1, y + 28, 4, 2, C_ACC);
   }
-  button(2 * 40 + 4, HDR_H + 1 + 5 * 35, 232, 32, "Bütün örnekleri sil", kvOwnN ? B_NORMAL : B_DISABLED);
+  button(2 * 40 + 4, HDR_H + 1 + 5 * 35, 232, 32, kvSure() ? "Emin misin? Hepsini sil" : "Bütün örnekleri sil", !kvOwnN ? B_DISABLED : kvSure() ? B_PRIMARY : B_NORMAL);
 }
 static uint32_t kvTeachSeen = 0;
 static void kvDrawTeachTop() {
@@ -229,6 +237,7 @@ static void kvDrawTeachW() {
 }
 
 static void kvShow(KvScr s) {
+  if (s != kvScr) kvSureAt = 0;
   if (s != KS_TEACHW) KV.teach = 0;
   kvScr = s;
   btnClear();
@@ -296,8 +305,10 @@ static void kvTapScreen(int x, int y, uint32_t now) {  // yazma dışındaki ekr
   if (kvScr == KS_LINK) {
     if (y < HDR_H) return kvShow(KS_MENU);
     if (y >= 196) {
-      if (x < 160 && kvLinked()) kvLinkSwitch();
-      else if (x >= 160) kvLinkForget();
+      if (x < 160) {
+        kvSureAt = 0;
+        if (kvLinked()) kvLinkSwitch();
+      } else if (kvAskSure()) kvLinkForget();
       return kvShow(KS_LINK);
     }
     return;
@@ -310,8 +321,9 @@ static void kvTapScreen(int x, int y, uint32_t now) {  // yazma dışındaki ekr
       KV.teach = kvTeachCh(i), KV.mode = i >= HW_NL ? KV_NUM : KV_ABC;
       return kvShow(KS_TEACHW);
     }
-    if (kvOwnN) kvOwnForget(0), kvOwnRewrite(), kvShow(KS_TEACH);
-    return;
+    if (!kvOwnN) return;
+    if (kvAskSure()) kvOwnForget(0), kvOwnRewrite();
+    return kvShow(KS_TEACH);
   }
   (void)now;
 }
@@ -396,6 +408,7 @@ static void kvUi(bool down, int x, int y, uint32_t now) {
       if (kvInkSeen[b] && !KV.ink[b].ns) kvDrawBox(b);
   if (kvScr == KS_TEACHW && kvTeachSeen != KV.learned) kvDrawTeachTop();
   if (kvScr != KS_WRITE && kvScr != KS_SYM) {
+    if (kvSureAt && !kvSure()) kvSureAt = 0, kvShow(kvScr);  // soru düştü
     if (kvLinked() != kvPrevLink) {
       kvPrevLink = kvLinked();
       if (kvScr == KS_LINK) kvDrawLink();

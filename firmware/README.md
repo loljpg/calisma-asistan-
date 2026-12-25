@@ -63,6 +63,7 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Dosyalar** | SD kart: aç, yeniden adlandır, kopyala, kes, yapıştır, sil, klasör oluştur |
 | **Görünüm** | Tema, saat yüzü, kutucuk, resim seçici (`.jpg`, `.bmp`, `.gif`), bekleme ekranı, başlatıcı sırasını sıfırlama, web paneli adresi, tanıtım turu, kahramanın kimlik kartı |
 | **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı, hoparlör), Bulut hesabı, Depolama, Güncelleme, Sistem |
+| **Klavye** | Karta elle çizilen harfler tablette ya da telefonda klavye yazısı olur (Bluetooth klavye, ayrı oturum; [docs/klavye.md](../docs/klavye.md)) |
 | **Müzik** | Araçlar'da müzik oturumuna geçiş ekranı; müzik oturumunda SD'den Bluetooth kulaklığa çalar ([docs/oturumlar.md](../docs/oturumlar.md)) |
 | **Odak** | Müzik oturumunda: kulaklıktan beyaz/pembe/kahverengi gürültü, yağmur, dalga; 25/50/90 dk sonra azalarak durur |
 | **Stylophone** | Müzik oturumunda: asıl çalgı gibi 20 tuş (La2-Mi4, tuşlarda 1-12 numaraları), vızıltılı ses, titreşim, 3 oktav; kulaklıktan ya da hoparlörden |
@@ -235,12 +236,13 @@ inene kadar ya da SD kart yokken ekran yerleşik yazıyla çalışır (ç → c,
 ## Telefondaki uygulamayla
 
 Plan, tikler ve sayaç bulut üzerinden gider gelir (Firebase): [docs/firebase.md](../docs/firebase.md).
-Kart telefona Bluetooth'la bağlanmaz.
+Bu bağlantı Bluetooth kullanmaz (Bluetooth yalnız Müzik ve Klavye oturumlarında).
 
 ## Geliştirme notları
 
 - PlatformIO, `espressif32@6.9.0` (Arduino core 2.0.x).
-  Ortamlar: `cyd` (ILI9341), `cyd_st7789` ve müzik oturumu için `muzik_cyd`, `muzik_cyd_st7789`.
+  Ortamlar: `cyd` (ILI9341), `cyd_st7789` ve müzik oturumu için `muzik_cyd`, `muzik_cyd_st7789`;
+  PFE 13 için `futbol_…`, elle yazı klavyesi için `klavye_…`.
 - `src/main.cpp` açılış ve çekirdek servislerinin kaydı; `src/sys/` sistem katmanı (kalıcı ayarlar,
   SD kart, ağ ve bulut, web sunucusu, ışıklar, sistem hizmetleri, oturumlar);
   `src/os/kernel.h` zamanlayıcı kesmesi ve süreç zamanlayıcı; `src/daxen.h` arayüzü toplar:

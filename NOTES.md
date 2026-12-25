@@ -383,3 +383,15 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   dinlemenin canlı akışı aksatıp aksatmadığı.
 - cea0f81: CI yeşil (çalışma 212), bütün testler geçti; kahraman testleri rastgele başlangıçlarla da koşuldu (`TOHUM=N`).
   Araçlar flaşı 1.936.165 / 1.966.080 (+7,5 KB, ~29 KB boş): Araçlar'a yeni özellik eklerken yer dar. Durağan bellek 73.496.
+
+## Elle yazı klavyesi (dev/daxen, 25.12.2026; main'e GİTMEDİ, ayrıca sorulacak)
+- Kullanıcı: "Klavyeye elle çizelim tablette telefonda klavye yazısı olsun". Kart = Bluetooth (BLE) klavye. Ayrıntı docs/klavye.md.
+- Dördüncü yazılım: `src/klavye/`, `DX_KLAVYE`, `SS_KLAVYE = 4` (3 kaldırılan oturumun değeri, kullanma), dosya
+  `oturum-klavye-<model>.bin`, işaret `DXKL:`. Araçlar'da `apps/klavye.h` (Uygulamalar → Klavye). `sys/session.h`'de
+  oturum türleri `ssIdx`/`ssIsOther` ile; yeni oturum eklerken bu ikisi, `SS_NAME`, `ssTakeOnce`, `ftUpEnd`, web sayfası.
+- NimBLE-Arduino 1.4.3 sabit: 2.x sürümleri Arduino 3.x ister. Müzik'in Bluedroid eşleşmelerine dokunmaz.
+- Ağ: `tools/harf/` (hazırla, eğit) → `tools/hw_export.py`. NIST kamu malı; **MathWriting (CC BY-NC-SA) yalnız ölçümde,
+  ağırlıklara ve depoya girmez.** Ağ değişirse kişisel örnekler sıfırlanır.
+- Ölçüm (bilgisayarda, ağın görmediği yazılar): kelime içinde harf %88, ilk üçte %97; düzeltmelerle ~500 harften sonra
+  benzetimde ~%96. Yazı tipleri yazılımın içinde (`kv_fonts.h`, make_assets.py üretir), SD şart değil.
+- Test: `test/host/klavye_host.cpp` (run.sh içinde). **Kartta denenmedi:** eşleşme, yeniden bağlanma, iPad, parmakla doğruluk.

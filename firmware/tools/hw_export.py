@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""El yazısı ağının ağırlıklarını 8 bite çevirip src/klavye/hw_model.h'ye yazar (tools/hw_train.py'nin son adımı).
+"""El yazısı ağının ağırlıklarını 8 bite çevirip src/klavye/hw_model.h'ye yazar (tools/harf/egit.py'nin son adımı).
 
   python3 tools/hw_export.py harf.npz rakam.npz
 
@@ -49,7 +49,7 @@ def net(tag, z):
 def main():
     s = ("// Bu dosya tools/hw_export.py ile üretildi, elle değiştirme.\n"
          "// El yazısı ağının ağırlıkları. Eğitim verisi: NIST Special Database 19 / EMNIST (ABD hükümeti, kamu malı) ve\n"
-         "// bu proje için yazılmış harf biçimleri (tools/hw_forms.py). Ayrıntı: docs/klavye.md\n#pragma once\n")
+         "// bu proje için yazılmış harf biçimleri (tools/harf/bicim.py). Ayrıntı: docs/klavye.md\n#pragma once\n")
     s += net("HARF", np.load(sys.argv[1])) + net("RAKAM", np.load(sys.argv[2]))
     import zlib
     s += "static const uint32_t HW_MODEL_ID = 0x%08Xu;  // kayıtlı örnekler bu ağa göre mi\n" % zlib.crc32(s.encode())

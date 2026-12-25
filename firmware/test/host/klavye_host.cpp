@@ -429,7 +429,13 @@ static void testScreens() {
   g_link = true;
   idle(20);
   tap(60, 218), tap(240, 218);
-  CHECK(g_switch == 1 && g_forget == 1);
+  CHECK(g_switch == 1 && g_forget == 0 && kvSure());  // silmeden önce sorar
+  idle(3200);
+  CHECK(!kvSure());
+  tap(240, 218);
+  CHECK(g_forget == 0);
+  tap(240, 218);
+  CHECK(g_forget == 1 && !kvSure());
   tap(10, 10), tap(10, 10);
   CHECK(kvScr == KS_WRITE);
   word({"ç", "o", "c", "u", "k"});
@@ -468,6 +474,12 @@ static void testScreens() {
   tap(230, 218);
   CHECK(kvScr == KS_TEACH && KV.teach == 0 && kvOwnCount(0x15F) == 4);
   shot("k8-ogretme-liste");
+  int before = kvOwnN;
+  tap(200, HDR_H + 190);
+  CHECK(kvOwnN == before && before > 0);
+  tap(10, 10), tap(100, HDR_H + 165);  // çıkıp dönünce soru düşer
+  tap(200, HDR_H + 190);
+  CHECK(kvOwnN == before);
   tap(200, HDR_H + 190);
   CHECK(kvOwnN == 0);
   tap(10, 10);

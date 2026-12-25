@@ -8,6 +8,10 @@ aynı belleğe sığmadığı için ikiye ayrıldı: her oturum yalnızca kendi 
 sorulmaz; Araçlar → Oyunlar → Futbol'dan açılır, çıkınca Araçlar'a döner. Müzik gibi boştaki yuvada
 çalışır (yuva bir seferde birini tutar). Ayrıntı: [futbol.md](futbol.md).
 
+Dördüncüsü **Klavye** (`src/klavye/klavye_main.cpp`, `DX_KLAVYE`): karta elle çizilen harfler tablette klavye
+yazısı olur. O da açılışta sorulmaz; Araçlar → Uygulamalar → Klavye'den açılır, çıkınca ya da kart kapanıp
+açılınca Araçlar gelir. İşareti `DXKL:<model>:<sürüm>;`. Ayrıntı: [klavye.md](klavye.md).
+
 | | Araçlar | Müzik |
 | --- | --- | --- |
 | Yazılım | `src/main.cpp` | `src/music/music_main.cpp` (`DX_MUSIC`) |
