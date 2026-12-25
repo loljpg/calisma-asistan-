@@ -9,9 +9,10 @@ static uint8_t plaScr = PS_NOW;
 static uint32_t plaSeenGen = 0, plaSeenBt = 0;
 static void plaGo(uint8_t s);
 static const int PLA_BT_ROW = 26;
-// Liste, bağlıyken tanının üç satırına yer açmak için 14 px aşağıda başlar
+// Bağlıyken üstte tanının üç satırı ve ses kalitesi durur, liste onların altından başlar
 static bool plaBtDiag() { return plBtConnected() && plDiag.have; }
-static int plaBtY() { return HDR_H + (plaBtDiag() ? 112 : 98); }
+static int plaBtQ() { return HDR_H + (plaBtDiag() ? 91 : 80); }  // ses kalitesi seçicisi
+static int plaBtY() { return plBtConnected() ? plaBtQ() + 48 : HDR_H + 98; }
 static int plaBtRows() { return (SCR_H - plaBtY()) / PLA_BT_ROW; }
 
 // Kulaklığa giden yolun hangi adımda olduğu (takılırsa ekranda görünsün)
@@ -52,6 +53,10 @@ static void plaDrawBt(bool full) {
   } else {
     auto ls = wrapText("Telefona bağlıysa önce telefondan ayır. Seçtiğin kulaklık sonraki açılışlarda kendiliğinden bağlanır.", F_XS, 296, 2);
     for (size_t i = 0; i < ls.size(); i++) text(ls[i], 12, HDR_H + 50 + i * 14, F_XS, C_TEXT3, C_BG);
+  }
+  if (c) {
+    text("Ses kalitesi", 12, plaBtQ() + 11, F_XS, C_TEXT2, C_BG, ML_DATUM);
+    segmented(96, plaBtQ(), 212, 22, PL_RATE_NAME, 3, plQual);
   }
   sectionLabel(plaBtY() - 20, "Bulunan cihazlar");
   if (plTarget.length()) text("Unut", 308, plaBtY() - 20, F_XS, C_ACC, C_BG, TR_DATUM);
@@ -117,6 +122,15 @@ static void plaTap(int x, int y) {
       rfShowCurrent();
       rfDraw(true);
     }
+    return;
+  }
+  if (plBtConnected() && inRect(x, y, 90, plaBtQ() - 4, 224, 28)) {
+    int q = segmentedHit(x, 96, 212, 3);
+    if (q < 0 || q == plQual) return;
+    plSetQual(q);
+    plaSeenBt = plBtGen;
+    plaDrawBt(false);
+    toast(q == 0 ? "En iyi ses (328 kbps)" : q == 1 ? "Biraz daha az veri (229 kbps): kesintiye daha dayanıklı" : "En az veri (168 kbps): uzakta ya da ses kesiliyorsa");
     return;
   }
   if (y >= plaBtY() - 24 && y < plaBtY() - 2 && x >= 250 && plTarget.length()) {

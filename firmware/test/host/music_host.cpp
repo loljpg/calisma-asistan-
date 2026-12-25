@@ -166,7 +166,7 @@ static void testPlayer() {
   g_heapFree = 20 * 1024;
   uint32_t gc0 = gcBytes();
   plToggle();
-  CHECK(!plWant && plCued && plHx == nullptr && plErr.startsWith("Bellek yetmedi") && gcBytes() == gc0 && sprOk);
+  CHECK(!plWant && plCued && plHx == nullptr && plErr.startsWith("Bellek dar") && gcBytes() == gc0 && sprOk);
   // Kulaklık bağlı değilken çalar belleği ayrılmaz (bağlanırken Bluetooth'a yer kalsın); bağlanınca başlar
   g_heapFree = 96 * 1024;
   a2dp.conn = false;
@@ -348,7 +348,7 @@ static void testPlayer() {
   CHECK(f[0].channel1 == 300 && plBaseMs == 2 * HX_FRAME * 8000 / 128000);
   plSetVol(60);
   // Ön bellek: SD gecikirse (okuyucu gelmedi) sessizlik ve boşluk sayılır; veri gelince kaldığı yerden sürer
-  CHECK(plMq && plMqSize == 12 * 1024 && plRd);  // Bluetooth'a 28 KB pay kalacak en büyüğü
+  CHECK(plMq && plMqSize == 12 * 1024 && plRd);  // Bluetooth'a pay kalacak en büyüğü
   writeFakeMp3("/Muzik/Barış Manço - Gülpembe.mp3", 120);  // 12 KB: ilk 4 KB açılışta, kalanı okuyucuyla
   plPlay(0);
   plVol = 100;
@@ -447,7 +447,7 @@ static void testPlayer() {
   g_hxFailInit = true;
   plPlay(3);
   plTick();
-  CHECK(!plWant && plHx == nullptr && plErr == "Bellek yetmedi (MP3 çözücü)");
+  CHECK(!plWant && plHx == nullptr && plErr == "Bellek dar (MP3 çözücü)");
   g_hxFailInit = false;
   plPlay(2);
   CHECK(plWant && plHx != nullptr && g_hxLive == 1);
@@ -1445,6 +1445,186 @@ static void testStage() {
   homeShow();
 }
 
+static uint32_t nvsOff() {
+  Lock lk;
+  prefs.begin("muzik", true);
+  uint32_t v = prefs.getUInt("off", 0);
+  prefs.end();
+  return v;
+}
+static String nvsSong() {
+  Lock lk;
+  prefs.begin("muzik", true);
+  String v = prefs.getString("yol", "");
+  prefs.end();
+  return v;
+}
+// Kitaplığın bit havuzu hesabı (SBC_Encoder_Init, stereo ve birleşik stereo; makine kodundan)
+static int sbcPool(int mode, int sub, int blk, int kbps, int hz) {
+  int side = (mode - 2) * sub, pool = kbps * sub * 1000 / hz - ((sub * 2 + 8) * 4 + side) / blk;
+  int len = (pool * blk + side) / 8 + sub * 2 / 2 + 4;
+  return 8 * len * hz / (sub * blk * 1000) > kbps ? pool - 1 : pool;
+}
+static void testSteady() {
+  group("Müzik oturumu: ön belleksiz çalmaz, boyu boş belleğe göre");
+  a2dp.conn = true;
+  auto drop = [](bool dec) {  // okuyucu ve ön bellek (istenirse çözücü) yokmuş gibi
+    plWant = false;
+    plTick();
+    free(plMq);
+    plMq = nullptr, plMqSize = 0, plRd = nullptr;
+    if (dec && plHx) MP3FreeDecoder(plHx), plHx = nullptr;
+  };
+  struct { uint32_t heap, kb; } T[] = {{96, 12}, {36, 12}, {30, 8}, {27, 8}, {26, 8}, {25, 4}, {20, 4}};
+  for (auto& t : T) {
+    drop(false);
+    g_heapFree = t.heap * 1024 + 12 * 1024;  // komut belleği (12 KB) toplamda sayılır, ayrılabilirde sayılmaz
+    g_heapFree = t.heap * 1024;
+    plPlay(2);
+    uint32_t left = plHeap8() - plMqSize - PL_RD_STACK;
+    bool floor = sysHeapFree() >= 4096 + PL_RD_STACK + MEM_FLOOR;
+    if (floor) CHECK(plWant && plMq && plMqSize <= t.kb * 1024 && left >= PL_PLAY_MIN);
+    else CHECK(!plWant && !plMq && plErr.startsWith("Bellek dar"));
+    if (t.heap >= 36) CHECK(plMqSize == t.kb * 1024);
+  }
+  drop(false);
+  g_heapFree = 12 * 1024;  // çözücü var, ön belleğe yer yok: çalmaz, nedenini söyler
+  plPlay(2);
+  plTick();
+  CHECK(!plWant && !plPlaying && !plMq && plErr.startsWith("Bellek dar: 36 KB var"));
+  static Frame f[128];
+  uint32_t rd = plFileRd;
+  plWant = plPlaying = true;  // Bluetooth görevi SD'ye hiç dokunmaz
+  plA2dpData(f, 128);
+  CHECK(plFileRd == rd && f[0].channel1 == 0 && !plEnded);
+  plWant = plPlaying = false;
+  g_heapFree = 96 * 1024;  // yer açıldı: yeniden basınca çalar, uyarı gider
+  plToggle();
+  plTick();
+  CHECK(plWant && plPlaying && plMq && plErr == "");
+
+  group("Müzik oturumu: kaldığın yer seyrek ve yalnız değişince yazılır");
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
+  plPlay(3);
+  plTick();
+  plSave();
+  plFilePos = 1000;
+  int writes = 0;
+  uint32_t last = nvsOff(), t0 = g_ms;
+  while (g_ms - t0 < 605000) {
+    g_ms += 1000;
+    plPullAt = millis();
+    plFilePos = plFilePos + 16000;
+    plTick();
+    if (nvsOff() != last) writes++, last = nvsOff();
+  }
+  CHECK(writes >= 4 && writes <= 6);  // 10 dakikada (önce 20)
+  CHECK(!plSavePos() || plSavedOff == plFilePos);
+  CHECK(!plSavePos());  // değişmedi: yazılmaz
+  plWant = false;  // duraklatınca 2 sn sonra bir kez
+  plFilePos = 123456;
+  plTick();
+  CHECK(nvsOff() != 123456);
+  g_ms += 2500;
+  plTick();
+  CHECK(nvsOff() == 123456);
+  plFilePos = 5;
+  g_ms += 600000;
+  plTick();
+  CHECK(nvsOff() == 123456);
+  plPlay(4);  // yeni şarkı: 10. saniyesinde
+  plTick();
+  plFrames = 44100 * 5;
+  plTick();
+  CHECK(nvsSong() == plPath(3));
+  plFrames = 44100 * 11;
+  plTick();
+  CHECK(nvsSong() == plPath(4));
+
+  group("Müzik oturumu: ses kalitesi");
+  CHECK(sbcPool(3, 8, 16, 328, 44100) == 53 && sbcPool(3, 8, 16, PL_RATE[1], 44100) == 35 && sbcPool(3, 8, 16, PL_RATE[2], 44100) == 24);
+  CHECK(bpSize(3, 8, 16, 35, 895) == bpSize(3, 8, 16, 35, 895) && bpFrame(3, 8, 16, 35) == 83 && bpFrame(3, 8, 16, 24) == 61);
+  CHECK(bpSize(3, 8, 16, 24, 895) < bpSize(3, 8, 16, 53, 895));
+  g_ms += 30000;
+  plPullAt = millis();
+  plTick();
+  int su = g_mediaSuspends, st = g_mediaStarts;
+  plSetQual(2);
+  CHECK(bpRate == 168);
+  plTick();
+  plTick();
+  CHECK(g_mediaSuspends == su + 1 && g_mediaStarts == st);  // çalarken: akış bir kez kapanıp açılır
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_REMOTE_SUSPEND, nullptr);
+  plTick();
+  plTick();
+  CHECK(g_mediaStarts == st + 1);
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
+  plTick();
+  CHECK(g_mediaSuspends == su + 1 && !plRestart && plPlaying);
+  plQual = 0, bpRate = 0;
+  plLoadPrefs();
+  CHECK(plQual == 2 && bpRate == 168);  // saklandı
+  a2dp.conn = false;  // kulaklık yokken: akış açılınca zaten yeni ayarla başlar
+  plTick();
+  plSetQual(0);
+  plTick();
+  a2dp.conn = true;
+  plTick();
+  CHECK(bpRate == 0 && !plRestart && g_mediaSuspends == su + 1);
+
+  group("Müzik oturumu: bağlantı göstergesi");
+  g_ms += 20000;
+  plPullAt = millis();
+  plLowAt = plHicAt = 0;
+  bpLow = 0;
+  plTick();
+  CHECK(plHealth() == 1);
+  plFrames = 44100 * 3;
+  g_heapFree = 5 * 1024;  // Bluetooth'a yer kalmadı
+  plTick();
+  g_heapFree = 96 * 1024;
+  CHECK(plHealth() == 2);
+  openApp(AID_PLAYER);
+  lastInteract = millis();
+  stShownAt = millis();
+  stShowPanel(true);
+  stTick(millis());
+  CHECK(stHealth == 2 && stPanel);
+  shot("m15-gosterge-sari");
+  stFlashAt = 0;
+  stShowPanel(false);
+  stTexts();
+  CHECK(svTxN > 0 && svTx[0].col == stHealthCol() && svTx[0].y == 6);  // tam ekranda köşede yazar
+  stShowPanel(true);
+  g_ms += 11000;  // 10 sn sonra söner
+  plPullAt = millis();
+  CHECK(plHealth() == 1);
+  plHicAt = millis();
+  CHECK(plHealth() == 3);
+  g_ms += 3500;  // ses istenmiyor
+  CHECK(plHealth() == 4);
+  plPullAt = millis();
+  plHicAt = 0;
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_REMOTE_SUSPEND, nullptr);
+  CHECK(plHealth() == 0);
+  a2dp.audioCb(ESP_A2D_AUDIO_STATE_STARTED, nullptr);
+  // Kulaklık ekranındaki seçici
+  plaGo(PS_BT);
+  int q0 = plaBtQ();
+  tap(96 + 106, q0 + 11);
+  CHECK(plQual == 1 && bpRate == 229 && plaScr == PS_BT);
+  toastUntil = 0;
+  plaDraw(true);
+  shot("m16-kalite");
+  tap(110, q0 + 11);
+  CHECK(plQual == 0 && bpRate == 0);
+  toastUntil = 0;
+  plRestart = false;
+  plaGo(PS_NOW);
+  plWant = false;
+  plTick();
+}
+
 int main() {
   setupState();
   svSinInit();
@@ -1458,6 +1638,7 @@ int main() {
   testFreeUp();
   testJump();
   testAfh();
+  testSteady();
   testLook();
   testSynth();
   testSynthApps();

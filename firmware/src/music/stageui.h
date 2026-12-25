@@ -77,6 +77,16 @@ static uint32_t stPos() {  // gösterilen yer (plak çevrilirken hedef)
   return (uint32_t)constrain(p, (int32_t)0, (int32_t)(plDurMs ? plDurMs : 0x7FFFFFFF));
 }
 
+// --- Bağlantı göstergesi: kulaklık simgesinin yanında üç çubuk (plHealth) ---
+static uint8_t stHealth = 0;
+static const char* const ST_HEALTH[3] = {"bellek az", "kısa kesinti", "ses bekliyor"};
+static uint16_t stHealthCol() { return stHealth == 4 ? rgbn(196, 66, 90) : stHealth > 1 ? rgbn(201, 160, 58) : C_TEXT2; }
+static void stDrawHealth() {
+  fillBg(243, 12, 8, 11);
+  int on = stHealth == 0 ? 0 : stHealth == 1 ? 3 : stHealth == 4 ? 1 : 2;
+  for (int i = 0; i < on; i++) tft.fillRect(243 + i * 3, 19 - i * 3, 2, 3 + i * 3, stHealthCol());
+}
+
 // --- Sahnenin üstündeki yazılar ---
 static const uint16_t ST_T2 = rgbn(0xAE, 0xB3, 0xB8);  // canlı zeminde ikincil yazı (C_TEXT2 orada soluk kalır)
 static void stTexts() {
@@ -129,6 +139,7 @@ static void stTexts() {
   }
   if (stPanel) return;
   if (stFlashAt) svText(stFlashTxt, F_MD, 160, 10, 200, C_TEXT, 1);
+  else if (stHealth > 1) svText(ST_HEALTH[stHealth - 2], F_XS, 310, 6, 120, stHealthCol(), 2);
   if (plCur < 0) return;
   svShadeA = 200, svShadeB = 240, svShadeK = 3;
   String ar = plArtist.length() ? plArtist : plFolder;
@@ -171,6 +182,7 @@ static void stTopBar() {
   drawIcon(I_DISPLAY, 158, 4, 20, C_TEXT2, C_BG);
   text("Sahne", 181, 15, F_XS, C_TEXT2, C_BG, ML_DATUM);
   drawIcon(I_HEADPHONES, 222, 4, 20, plBtConnected() ? svC1 : C_TEXT3, C_BG);
+  stDrawHealth();
   drawIcon(I_MORE, 252, 4, 20, plSleepAt || plSleepEnd ? svC1 : C_TEXT2, C_BG);
   text(clockStr(), 314, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
 }
@@ -432,6 +444,12 @@ static void stTick(uint32_t ms) {
   bool hit = sig.beats != beats;
   beats = sig.beats;
   if (stAuto && plPlaying && !stt.down && ms - stSceneAt > 45000 && (hit || ms - stSceneAt > 60000)) stNextAuto();
+  uint8_t hp = plHealth();
+  if (hp != stHealth) {
+    stHealth = hp;
+    if (stPanel && !toastUntil) stDrawHealth();
+    else stTextDirty = true;
+  }
   static int lastMin = -1;
   struct tm t;
   int mn = localNow(t) ? t.tm_hour * 60 + t.tm_min : -1;

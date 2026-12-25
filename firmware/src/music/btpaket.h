@@ -44,6 +44,11 @@ extern volatile uint32_t bpUsed;   // son ses paketine gerçekten ayrılan boy (
 extern volatile uint32_t bpLow;    // bellek az olduğu için ertelenen paket sayısı
 extern volatile uint32_t bpLowAt;  // sonuncusu (millis)
 #endif
+#ifdef HOST
+static volatile uint32_t bpRate = 0;
+#else
+extern volatile uint32_t bpRate;   // ses kalitesi: kodlayıcının en yüksek bit hızı, kbps (0: kitaplığın seçtiği, 328)
+#endif
 #ifdef __cplusplus
 }
 #endif
