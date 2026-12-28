@@ -4,7 +4,11 @@
 #include "fx.h"      // geçişler, dokunma geri bildirimi
 #include "notify.h"  // bildirim çekmecesi
 #include "faces.h"   // saat yüzleri, kutucuk, bekleme ekranı
+#ifdef DX_DAXEN
+#include "atolye.h"  // Daxen ve atölyesi (docs/daxen)
+#else
 #include "hero.h"    // kahraman (docs/kahraman.md)
+#endif
 
 static int luaAppCount();             // SD karttaki Lua uygulamaları (apps/lua.h)
 static String luaAppLabel(int i);
@@ -118,6 +122,17 @@ static void homeDrawWeather(bool full = true) {
 }
 #endif
 
+#ifdef DX_DAXEN
+// Bilgi satırı: süren odak ya da sıradaki plan
+static uint8_t homeInfoKind = 0;  // 0 boş, 1 odak, 2 plan
+static void homeDrawInfo() {
+  String s = odakLine();
+  bool act = s.length();
+  homeInfoKind = act ? 1 : 0;
+  lineText(s, 12, 81, 200, 18, F_SM, act && swRunning ? C_ACC : C_TEXT2, C_BG);
+}
+static void homeDrawNow() { homeDrawInfo(); }
+#else
 static void homeDrawInfo() {
   fillBg(0, 80, 212, 20);
   int exam, streak;
@@ -140,6 +155,7 @@ static void homeDrawInfo() {
 }
 
 static void homeDrawNow() { yksNowCard(8, NOW_Y, 304, NOW_H); }
+#endif
 
 static void homeDrawDock() {
   fillBg(0, DOCK_Y, SCR_W, SCR_H - DOCK_Y);
@@ -166,10 +182,17 @@ static void homeDraw(bool full) {
   homeDrawNow();
   if (full) {
     homeDrawDock();
+#ifdef DX_DAXEN
+    dxPaintAll();
+#else
     if (shScreen == SH_HOME && fxX1 - fxX0 == SCR_W) heroPaintAll();
+#endif
   }
 }
 
+#ifdef DX_DAXEN
+static void homeInfoTap() { openApp(AID_YKS); }
+#endif
 static void homeTap(int x, int y) {
   if (y < 24) {  // durum çubuğu: sistem menüsü; zil: bildirimler; saat yoksa soldaki yazı elle ayarı açar
     if (homeBellX >= 0 && x >= homeBellX - 8 && x < homeBellX + 36) noticeOpen();
@@ -177,6 +200,10 @@ static void homeTap(int x, int y) {
     else sysMenuOpen();
     return;
   }
+#ifdef DX_DAXEN
+  if (y >= 80 && y < AT_Y && x < 210 && homeInfoKind) return homeInfoTap();
+  if (y >= AT_Y && y < DOCK_Y) return;  // atölye dokunuşlarını kendisi alır (dxTouch)
+#endif
   if (y < 100) {
 #ifdef DX_MUSIC
     if (x >= 214) openApp(syMode == SY_NOISE ? AID_FOCUS : syMode == SY_STYLO ? AID_STYLO : AID_PLAYER);
@@ -187,6 +214,7 @@ static void homeTap(int x, int y) {
     else if (x < 210) openApp(AID_CLOCK);
     return;
   }
+#ifndef DX_DAXEN
   if (y < NOW_Y - 2) {
     struct tm t;
     if (localNow(t) && t.tm_hour == 3) gizliAc("bilinmeyen.lua");  // The Unknown: gece 3'te kahramanın evi
@@ -200,6 +228,7 @@ static void homeTap(int x, int y) {
     openApp(AID_YKS);
     return;
   }
+#endif
   int i = x >= 240 ? DOCK_N : constrain(x / DOCK_SW, 0, DOCK_N - 1);
   if (i < DOCK_N) {
     appFromHome = true;
@@ -383,6 +412,12 @@ static void fxpHome() {
   tilePlaceholder = false;
 }
 
+#ifdef DX_DAXEN  // Araçlar: kahraman ve haritası yok; atölye yalnız ana ekranda
+enum : uint8_t { HW_NONE, HW_HOME, HW_LAUNCHER };
+static void heroShow(uint8_t w) { dxShow(w == HW_HOME); }
+static void heroOccRebuild() {}
+static void heroPaintAll() {}
+#else
 // Kayarak geçişten sonra doluluk haritası: ekran baştan "çizilir" ama hiçbir piksel basılmaz (boş pencere)
 static void heroOccRebuild() {
   if (!occBits || !occOn) return;
@@ -393,6 +428,7 @@ static void heroOccRebuild() {
   else if (shScreen == SH_HOME) fxpHome();
   tft.resetViewport();
 }
+#endif
 
 static void launcherState() {
   if (curApp && curApp->close) curApp->close();
@@ -737,6 +773,12 @@ static void shellRedraw(bool full) {
 // Dokunma: basma/sürükleme/bırakma → dokunuş, uzun basış, kaydırma
 // ============================================================================
 
+#ifdef DX_DAXEN
+#define HERO_TOUCH(ev, x, y) (shScreen == SH_HOME && dxTouch(ev, x, y))
+static bool hGrabMoved = false;
+#else
+#define HERO_TOUCH(ev, x, y) heroTouch(ev, x, y)
+#endif
 struct Gesture {
   bool down = false, swallow = false, raw = false, held = false, holdTried = false, kb = false, hero = false;
   int sx = 0, sy = 0, lx = 0, ly = 0;
@@ -863,7 +905,7 @@ static void shellTouch(bool t, int x, int y) {
       return;
     }
     if (!ov.kind && shScreen == SH_APP && curApp && curApp->raw && (curApp->full || !(y < HDR_H && x < 36))) gs.raw = curApp->raw(TE_DOWN, x, y);
-    if (!ov.kind && (shScreen == SH_HOME || shScreen == SH_LAUNCHER)) gs.hero = heroTouch(TE_DOWN, x, y);  // topu ya da kahramanı tutar
+    if (!ov.kind && (shScreen == SH_HOME || shScreen == SH_LAUNCHER)) gs.hero = HERO_TOUCH(TE_DOWN, x, y);  // topu ya da kahramanı tutar
     if (!gs.raw && !gs.hero && !(shScreen == SH_APP && curApp && curApp->full)) {  // dokunma geri bildirimi (os/fx.h)
       fxPressDown(x, y);
     }
@@ -880,11 +922,13 @@ static void shellTouch(bool t, int x, int y) {
       if (gs.kb) kbmTouch(TE_MOVE, nx, ny);
       else if (gs.raw && curApp && curApp->raw) curApp->raw(TE_MOVE, nx, ny);
       else if (gs.hero) {
-        heroTouch(TE_MOVE, nx, ny);
+        HERO_TOUCH(TE_MOVE, nx, ny);
         if (hGrabMoved) gs.held = gs.holdTried = true;  // çekiliyor: ne dokunuş ne uzun basış
       }
       else {
+#ifndef DX_DAXEN
         if (gs.held && shScreen == SH_HOME) heroChaseMove(nx, ny);  // parmağı kovalar
+#endif
         if (abs(nx - gs.sx) > 14 || abs(ny - gs.sy) > 14) fxPressUp();
         if (shScreen == SH_LAUNCHER && !ov.kind && !gs.held && lnDragMove(nx - gs.sx, ny - gs.sy)) gs.held = true;
       }
@@ -894,12 +938,14 @@ static void shellTouch(bool t, int x, int y) {
       gs.holdTried = true;  // uzun basış kullanılırsa bırakınca ayrıca dokunuş sayılmaz
       if (shScreen == SH_APP && curApp && curApp->hold && (curApp->full || !(gs.sy < HDR_H && gs.sx < 36))) gs.held = curApp->hold(gs.sx, gs.sy);
       else if (shScreen == SH_LAUNCHER) gs.held = launcherHold(gs.sx, gs.sy);
+#ifndef DX_DAXEN
       else if (shScreen == SH_HOME && !heroAt(gs.sx, gs.sy) && gs.sy >= 24 && gs.sy < DOCK_Y && heroChase(gs.lx, gs.ly))
         gs.held = true;  // kahraman parmağa koşar (os/hero/sense.h)
       else if (shScreen == SH_HOME && (heroAt(gs.sx, gs.sy) || (gs.sy >= 100 && gs.sy < NOW_Y - 2))) {  // kahramana basılı tut: kimlik kartı
         heroCardOpen();
         gs.held = true;
       }
+#endif
       if (gs.held) fxPressUp();
     }
     return;
@@ -916,7 +962,7 @@ static void shellTouch(bool t, int x, int y) {
     return;
   }
   fxPressUp();
-  if (gs.hero && heroTouch(TE_UP, gs.lx, gs.ly)) return;
+  if (gs.hero && HERO_TOUCH(TE_UP, gs.lx, gs.ly)) return;
   if (lnDrag.on) {
     lnDragEnd(gs.lx - gs.sx);
     return;
@@ -972,7 +1018,9 @@ static void shellTick() {
   if (cfg.lockOn && !lockActive && !ringOn && ms - lastInteract > 300000UL) lockNow();  // 5 dk dokunulmadı
   noticeTick();
 #ifndef DX_MUSIC
+#ifndef DX_DAXEN
   heroSentryTick(nbGet().armed);
+#endif
   if (lookPend && !ov.kind && !kbm.active) lookApplyPending();
 #endif
   if (saverOn) {
@@ -1023,16 +1071,24 @@ static void shellTick() {
     uint32_t s = swElapsedMs() / 1000;
     if (swRunning && s != lastSec && !toastUntil) {
       lastSec = s;
+#ifdef DX_DAXEN
+      homeDrawInfo();
+    }
+    dxTick();
+#else
       yksNowCard(8, NOW_Y, 304, NOW_H, true);
     }
     heroTick();
+#endif
   } else if (shScreen == SH_LAUNCHER) {
     if (!lnDrag.on) {
       if (minuteChanged && minute >= 0 && !toastUntil) {  // başlıktaki saat
         fillBg(272, 0, 48, HDR_H - 1);
         text(clockStr(), 312, 15, F_XS, C_TEXT3, C_BG, MR_DATUM);
       }
+#ifndef DX_DAXEN
       heroTick();
+#endif
     }
   } else if (shScreen == SH_APP && curApp) {
     if (minuteChanged && !toastUntil && !ov.kind && curApp->draw && !curApp->full) {
@@ -1043,7 +1099,9 @@ static void shellTick() {
       }
     }
     if (curApp->tick) curApp->tick();
+#ifndef DX_DAXEN
     if (hWhere == HW_GAME && !ov.kind && shScreen == SH_APP) heroTick();  // oyunlarda kenardan destekler
+#endif
   }
 }
 

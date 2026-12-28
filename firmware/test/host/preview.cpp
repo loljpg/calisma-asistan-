@@ -104,9 +104,6 @@ int main(int argc, char** argv) {
     lookSwipe(SW_UP);
     shot("u8-gorunum-2");
     appExit();
-    heroCardOpen();
-    shot("u9-kahraman-karti");
-    ov = Overlay();
     cfg = keep;
     cfg.iconColor = true;
     themeApply(cfg.theme);
@@ -139,58 +136,27 @@ int main(int argc, char** argv) {
     themeApply(cfg.theme);
     homeShow();
   }
-  if (want("yks")) {
-    yksTab = 0;
-    appOpen(&APP_YKS);
-    shot("30-yks-plan");
-    hold(150, HDR_H + 2 * YKS_ROW_H + 20);
-    shot("31-yks-menu");
-    ov = Overlay();
-    yksSetTab(1);
-    shot("32-yks-sayac");
-    selectForTimer(view.items[2]);
-    timerToggleRun();
-    step(1500);
-    yksDraw(true);
-    shot("33-yks-sayac-calisiyor");
+  if (want("odak")) {
     timerReset();
+    cfg.pomodoro = false;
+    openApp(AID_YKS);
+    shot("30-odak");
+    timerToggleRun();
+    step(754000);
+    odDraw(true);
+    shot("31-odak-kronometre");
+    setPomodoro(true);
+    odDraw(true);
+    shot("32-odak-pomodoro");
+    homeShow();
+    shot("33-ana-odak");
+    openApp(AID_YKS);
+    step(860000);
     focusSet(true);
-    yksDraw(true);
-    shot("33b-yks-odak");
-    yksSetTab(2);
-    sqLoad();
-    for (int d = 13; d >= 1; d--) sq.last[d] = (d * 37) % 140;
-    sqDers = 1; yksSoruTap(100, 120); yksSoruTap(160, 120); yksSoruTap(220, 120);  // +1 +5 +10 Matematik
-    sqDers = 3; yksSoruTap(280, 120);                                               // +20 Fizik
-    yksDrawSoru();
-    shot("34-yks-soru");
-    yksSoruTap(250, 44);
-    shot("34b-yks-soru-ders");
-    yksSoruTap(20, 10 + 124);
-    yksSetTab(3);
-    shot("35-yks-ozet");
-    {  // kalıcı kayıt: son 80 günün kronometre oturumları
-      struct tm t; localNow(t);
-      time_t now = time(nullptr);
-      sdMkdirs("/calisma");
-      std::map<std::string, std::string> files;
-      for (int i = 0; i < 80; i++) {
-        time_t d = now - (time_t)i * 86400; struct tm dt; localtime_r(&d, &dt);
-        int mins = (i * 53 + 17) % 200; if (i % 9 == 4) mins = 0;
-        if (!mins) continue;
-        char date[16], fn[48], line[160];
-        strftime(date, sizeof date, "%Y-%m-%d", &dt);
-        snprintf(fn, sizeof fn, "/calisma/kayit-%04d-%02d.txt", dt.tm_year + 1900, dt.tm_mon + 1);
-        snprintf(line, sizeof line, "{\"type\":\"session\",\"date\":\"%s\",\"at\":1,\"sec\":%d,\"ders\":\"Matematik\"}\n", date, mins * 60);
-        files[fn] += line;
-        files[fn] += "{\"type\":\"complete\",\"itemId\":\"x\",\"date\":\"" + std::string(date) + "\"}\n";
-      }
-      for (auto& f : files) sdWrite(f.first.c_str(), f.second.c_str());
-    }
-    yksTap(100, 140);
-    shot("36-yks-gecmis");
-    yksBack();
+    odDraw(true);
+    shot("34-odak-mola");
     focusSet(false);
+    timerReset();
   }
   if (want("settings")) {
     appOpen(&APP_SETTINGS);
@@ -577,19 +543,6 @@ int main(int argc, char** argv) {
     luaOpenOk(byName("Nefes"));
     step(2600);
     shot("h3-nefes");
-    luaOpenOk(byName("Deneme"));
-    step(200);
-    tap(150, 88); step(80); tap(118, 204); step(80); tap(222, 204); step(80);
-    shot("h4-deneme-giris");
-    tap(274, 230); step(80);
-    tap(200, 88); step(80); tap(66, 204); step(80); tap(274, 230); step(80);
-    tap(150, 116); step(80); tap(170, 204); step(80); tap(274, 230); step(80);
-    tap(150, 144); step(80); tap(14, 204); step(80); tap(222, 204); step(80); tap(274, 230); step(80);
-    tap(220, 45); step(200);
-    tap(150, 88); step(80); tap(14, 204); step(80); tap(14, 230); step(80); tap(274, 230); step(80);
-    tap(220, 45); step(200);
-    tap(280, 45); step(200);
-    shot("h5-deneme-gecmis");
     luaOpenOk(byName("Mayın Tarlası"));
     step(200);
     tap(28 + 11 + 5 * 22, 58 + 11 + 4 * 22); step(100);

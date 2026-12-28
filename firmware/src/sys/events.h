@@ -32,6 +32,14 @@ static std::vector<Item> displayItems(int& studied, View& snapshot) {
   return items;
 }
 
+// Bitmiş pomodoro sayısı. Araçlar 25 + 5 dakikalık turlarla sayar (core/pomo.h); müzik oturumu eskisi gibi
+#ifdef DX_DAXEN
+#include "../core/pomo.h"
+#define POMO_DONE(s) pomoAt(s).done
+#else
+#define POMO_DONE(s) s / POMODORO_WORK_SEC
+#endif
+
 static bool planIsToday(const View& v) { return v.valid && v.date.length() && v.date == todayStr(); }
 
 static void enqueueEvent(const char* type, const String& itemId, int sec, const String& ders, const String& konu, int dk) {
@@ -197,7 +205,7 @@ static void applyRemoteTimer() {
     swRunning = false;
     swAccMs = (uint32_t)std::max(0LL, r.acc);
   }
-  pomoCount = swElapsedMs() / 1000 / POMODORO_WORK_SEC;
+  pomoCount = POMO_DONE(swElapsedMs() / 1000);
   pomoBreak = false;
   uiTimerChanged();
   if (!sameItem && r.by == "phone") uiToast(swRunning ? "Kronometre telefonda başlatıldı" : "Kronometre telefondan geldi");
@@ -286,7 +294,7 @@ static void timerReset() {
 
 static void setPomodoro(bool on) {
   cfg.pomodoro = on;
-  pomoCount = swElapsedMs() / 1000 / POMODORO_WORK_SEC;
+  pomoCount = POMO_DONE(swElapsedMs() / 1000);
   pomoBreak = false;
   saveConfig();
 }

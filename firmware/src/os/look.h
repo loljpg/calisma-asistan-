@@ -51,7 +51,11 @@ static void lkLoadDir() {
 }
 
 enum LkRow : uint8_t {
-  LR_THEME, LR_FACE, LR_SAVER, LR_SAVMIN, LR_SAVTXT, LR_TILE, LR_IMG, LR_ICOL, LR_CAT, LR_ORDER, LR_WEB, LR_TOUR, LR_N
+  LR_THEME, LR_FACE, LR_SAVER, LR_SAVMIN, LR_SAVTXT, LR_TILE, LR_IMG, LR_ICOL,
+#ifndef DX_DAXEN
+  LR_CAT,
+#endif
+  LR_ORDER, LR_WEB, LR_TOUR, LR_N
 };
 
 static String lkRowValue(int r) {
@@ -71,11 +75,23 @@ static String lkRowValue(int r) {
 static void lkDrawRow(int r, int y) {
   static const char* const T[LR_N] = {"Tema",           "Saat yüzü",         "Bekleme ekranı",          "Bekleme süresi",
                                       "Bekleme yazısı", "Ana ekran kutucuğu", "Resim",
-                                      "Renkli simgeler", "Kahramanın kimlik kartı", "Başlatıcı sırasını sıfırla",
+                                      "Renkli simgeler",
+#ifndef DX_DAXEN
+                                      "Kahramanın kimlik kartı",
+#endif
+                                      "Başlatıcı sırasını sıfırla",
                                       "Web paneli",     "Tanıtım turu"};
   static const uint8_t IC[LR_N] = {I_DISPLAY, I_CLOCK, I_MOON,  I_STOPWATCH, I_TEXT, I_TILES, I_PHOTO,
-                                   I_APPS,    I_HEART,     I_LIST, I_WIFI,  I_FLAG};
-  bool chev = r == LR_IMG || r == LR_THEME || r == LR_CAT || r == LR_WEB || r == LR_TOUR;
+                                   I_APPS,
+#ifndef DX_DAXEN
+                                   I_HEART,
+#endif
+                                   I_LIST, I_WIFI,  I_FLAG};
+  bool chev = r == LR_IMG || r == LR_THEME ||
+#ifndef DX_DAXEN
+              r == LR_CAT ||
+#endif
+              r == LR_WEB || r == LR_TOUR;
   listRow(y, LK_ROW, IC[r], T[r], "", lkRowValue(r), chev);
   if (r == LR_THEME) tft.fillCircle(SCR_W - 40 - textW(lkRowValue(r), F_SM) - 12, y + LK_ROW / 2, 6, C_ACC);
   btnReg(0, y, SCR_W, LK_ROW - 1, C_BG, C_BG);
@@ -208,7 +224,9 @@ static void lkTapRow(int r) {
       else lkGo(LK_PICK);
       break;
     case LR_ICOL: cfg.iconColor = !cfg.iconColor; lkChanged(); break;
+#ifndef DX_DAXEN
     case LR_CAT: heroCardOpen(); break;
+#endif
     case LR_ORDER:
       menu("Başlatıcı", {"Sırayı ve sık kullanılanları sıfırla", "Vazgeç"}, [](int c) {
         if (c) return;

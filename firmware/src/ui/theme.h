@@ -253,6 +253,26 @@ static void bigText(const String& s, int x, int y, int w, int h, uint16_t fg, ui
   occMark(align == TC_DATUM ? x + (w - tw) / 2 : align == TR_DATUM ? x + w - tw : x, y, tw, h);
 }
 
+#ifdef DX_DAXEN
+// Her saniye değişen küçük yazı: ara bellekte kurulup tek seferde basılır (titremez)
+static void lineText(const String& s, int x, int y, int w, int h, Font f, uint16_t fg, uint16_t bg) {
+  if (!sprOk) {
+    tft.fillRect(x, y, w, h, bg);
+    if (s.length()) text(s, x, y + h / 2, f, fg, bg, ML_DATUM);
+    return;
+  }
+  w = std::min(w, SPR_W);
+  sprPalN = 16;
+  for (int i = 0; i < 16; i++) {
+    sprPal[i] = i == 15 ? fg : fontBlend(i * 17, fg, bg);
+    spr.setPaletteColor(i, sprPal[i]);
+  }
+  spr.fillRect(0, 0, w, h, 0);
+  if (s.length()) fontDraw<TFT_eSprite, true>(spr, f, s, 0, h / 2, 15, 0, ML_DATUM);
+  spr.pushSprite(x, y, 0, 0, w, h);
+}
+#endif
+
 // --- Logo (açılış ekranı, Sistem sayfası) ---
 // 4 bitlik parlaklık; siyah ile kaynağın gümüşü arasında karıştırılır, renk tonu korunur.
 // Görüntü SD'deki varlık paketinden satır satır okunur; paket yoksa yalnızca ad yazılır.

@@ -50,7 +50,11 @@ static void sysLed(uint8_t r, uint8_t g, uint8_t b);
 static void sysLedPulse(uint8_t r, uint8_t g, uint8_t b, uint16_t ms);  // hemen yanar, ms sonra söner
 static bool sysLedBusy();  // bir ışık (alarm, Radar…) şu an yanıyor
 static void notify(uint8_t icon, const String& msg);  // bildirim çekmecesine ekler (os/notify.h; her görevden)
+#ifdef DX_DAXEN
+static void heroAddXp(int, const char*) {}  // deneyim yalnız müzik oturumunun kahramanında; kayıt (NVS "kedi") durur
+#else
 static void heroAddXp(int xp, const char* why);      // kahramanın deneyimi (os/hero/life.h; her görevden)
+#endif
 static void sysLedQuiet(bool on);  // oyun: durum ışığı susar
 static void sysBeep(uint8_t n);     // hoparlör açıksa n kısa bip (sys/power.h); bekletmez
 static void spkTone(uint16_t hz);   // sürekli ses (0: sus); alarm çalarken

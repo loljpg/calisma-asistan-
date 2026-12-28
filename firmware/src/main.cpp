@@ -1,6 +1,6 @@
 // DAXEN VANE — ESP32 Cheap Yellow Display (ESP32-2432S028R) işletim yazılımı
 //
-// Araçlar oturumu (docs/oturumlar.md): ana ekran (saat, hava, kahraman, YKS kartı) ve uygulamalar (YKS, Notlar,
+// Araçlar oturumu (docs/oturumlar.md): ana ekran (saat, hava, Daxen ve atölyesi) ve uygulamalar (Odak, Notlar,
 // Dosyalar, Ayarlar, Hesap makinesi, Saat, Hava durumu, Piyasa, Yapılacaklar, Oyunlar, Fotoğraflar,
 // Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Dosya aktarımı, Ağ, Terminal, Görevler, Lua).
 // Bluetooth kullanılmaz (kulaklık müzik oturumunda): denetleyicinin belleği açılışta yığına katılır.
@@ -413,32 +413,25 @@ static void svcClock() {  // 200 ms: dakika işleri, Pomodoro, bakım, tanı
       sysLog("açılış", "gece bakımı: yeniden başlatılıyor");
       ESP.restart();
     }
-    // Yaklaşan oturum (2 dk içinde) LED ile haber verilir.
-    upcomingSoon = false;
-    int studied;
-    View v;
-    std::vector<Item> items = displayItems(studied, v);
-    if (planIsToday(v) && minute >= 0 && !swRunning) {
-      for (auto& it : items) {
-        int s = toMin(it.saat);
-        if (it.durum != "tamam" && s - minute >= 0 && s - minute <= 2) upcomingSoon = true;
-      }
-    }
   }
   uint32_t sec = swElapsedMs() / 1000;
   if (sec != lastSec) {
     lastSec = sec;
     if (swRunning && cfg.pomodoro) {
-      if (sec >= (uint32_t)(pomoCount + 1) * POMODORO_WORK_SEC) {
-        pomoCount++;
-        heroPomoDone();  // ana ekrana küçük bir nesne
-        pomoBreak = true;
-        pomoBreakUntil = millis() + 5UL * 60UL * 1000UL;
+      PomoAn p = pomoAt(sec);
+      if (p.done > pomoCount) {
+        pomoCount = p.done;
+        dxPomoDone();  // atölyede bir tüy yanar
         uiToast("Mola zamanı: 5 dakika ara ver");
         sysBeep(2);
+      } else if (pomoBreak && !p.rest) {
+        uiToast("Mola bitti");
+        sysBeep(1);
       }
+      pomoBreak = p.rest;
+    } else {
+      pomoBreak = false;
     }
-    if (pomoBreak && (int32_t)(millis() - pomoBreakUntil) > 0) pomoBreak = false;
   }
 }
 

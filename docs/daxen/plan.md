@@ -3,8 +3,8 @@
 Bu dosya tek başına yeter: kod oturumu buradan yapabilir. Kod dalı **dev/daxen** (okunan hali 14a27b8). Kartta hiçbir şey denenmedi; süre ve bellek sayıları ölçüldü denmedikçe hesaptır.
 
 ## Yetki
-- Sahibi görünümü onayladı (Gölge ve atölye). Bu, karta geçirme ya da yayın onayı değildir.
-- Kod yalnız dev/daxen'e. main'e ve yayına yalnız sahibinin o iş için söylediği "yayınla" ile.
+- Sahibi yapımı ve yayını onayladı (28 Aralık 2026): kod dev/daxen'de yapılır; bitince, testler ve CI yeşilse yeniden sormadan main'e gönderilip yayınlanır. Öbür işler için "yayınla" gene ayrı istenir.
+- Yayın notunda kartta neyin denenmediği ve ilk neye bakılacağı yazar.
 - Yapay zekâ anahtarını sahibi kartın kendisinde girer. Kimse sohbette istemez; koda, nota, günlüğe, teste, Firebase'e, yedeğe yazılmaz.
 
 ## Klasör

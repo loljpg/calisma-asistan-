@@ -32,6 +32,13 @@ static inline bool panelInvert(bool userInvert) { return userInvert != PANEL_INV
 #define DX_SEL(m, a) (a)
 #endif
 
+// DX_DAXEN: Araçlar'da ana ekranın sahibi Daxen ve atölyesidir, YKS yoktur (docs/daxen/plan.md). Müzik oturumu
+// eski kahramanı ve YKS'yi olduğu gibi korur. DX_ESKI yalnız bilgisayar sınaması içindir: müzik oturumunun
+// kullandığı kahraman ve YKS kodu Araçlar ekranlarında koşturulur (test/host/hero_host.cpp).
+#if !defined(DX_MUSIC) && !defined(DX_KLAVYE) && !defined(DX_ESKI)
+#define DX_DAXEN 1
+#endif
+
 // DX_KLAVYE: elle yazı klavyesi oturumu (klavye/klavye_main.cpp, docs/klavye.md)
 #ifdef DX_KLAVYE
 #define DX_KV true

@@ -2,7 +2,7 @@
 -- simge: nabiz
 -- surum: 1.0
 -- izin: ekran
--- aciklama: Sınav öncesi sakinleşmek için yönlendirmeli nefes: kutu (4-4-4-4) ya da 4-7-8. Dokununca değişir.
+-- aciklama: Sakinleşmek için yönlendirmeli nefes: kutu (4-4-4-4) ya da 4-7-8. Dokununca değişir.
 local W, H, U = ekran.en, ekran.boy, ekran.ust
 local CX, CY = W / 2, U + 80
 local RMIN, RMAX = 24, 70

@@ -45,8 +45,8 @@ INC="-I$HERE -I$HERE/shim -I$SRC -I$SRC/core -I$LUA"
 echo "derleniyor ($MODE)…"
 $CXX $CXXF $INC "$HERE/preview.cpp" $COMMON $LUAOBJ -o "$BUILD/preview"
 [ "$MODE" = test ] && $CXX $CXXF $INC "$HERE/tests.cpp" $COMMON $LUAOBJ -o "$BUILD/tests"
-# Ana ekranın kahramanı: davranışlar, top, uzun çalışma, oyunların kahramanlı ve kahramansız ikizi
-$CXX $CXXF $INC "$HERE/hero_host.cpp" $COMMON $LUAOBJ -o "$BUILD/hero"
+# Müzik oturumunun kahramanı ve YKS (DX_ESKI: Araçlar ekranlarında): davranışlar, top, uzun çalışma, oyunların ikizi
+$CXX $CXXF -DDX_ESKI=1 $INC "$HERE/hero_host.cpp" $COMMON $LUAOBJ -o "$BUILD/hero"
 # Müzik oturumu: aynı arayüz DX_MUSIC ile (Wi-Fi'li uygulamalar yok, çalar var); kulaklık ve MP3 çözücü taklit
 $CXX $CXXF -DDX_MUSIC=1 -I"$HERE/mshim" $INC "$HERE/music_host.cpp" $COMMON -o "$BUILD/music"
 # Futbol oturumu: oyun akışı, telefon paketleri, motor (donanımsız; test/futbol/app.cpp)

@@ -31,7 +31,11 @@
 #ifndef DX_MUSIC
 static void prepOpen(uint8_t kind);  // apps/prep.h: oturum yazılımını indirip açma ekranı
 #endif
+#ifdef DX_DAXEN
+#include "apps/odak.h"  // kronometre, Pomodoro, odak modu (YKS yalnız müzik oturumunda)
+#else
 #include "apps/yks.h"
+#endif
 #include "apps/settings.h"
 #ifndef DX_MUSIC
 #include "apps/files.h"

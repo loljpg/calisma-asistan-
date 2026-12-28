@@ -1,4 +1,4 @@
-// DAXEN VANE · kahramanın (src/os/hero/) testleri ve önizlemesi. Saat sahtedir: istenen ana kurulur.
+// DAXEN VANE · müzik oturumunun kahramanı (src/os/hero/) ve YKS'si; Araçlar ekranlarında koşar (DX_ESKI). Kahramanın testleri ve önizlemesi. Saat sahtedir: istenen ana kurulur.
 //   hero test      bütün denetimler       hero kare       görüntüler (out/h-*.ppm)
 #include <array>
 #include <cmath>
@@ -604,6 +604,7 @@ static void testApps() {
 }
 
 #include "hero_games.h"
+#include "yks_test.h"
 #include "hero_sense.h"
 
 int main(int argc, char** argv) {
@@ -615,6 +616,8 @@ int main(int argc, char** argv) {
   }
   if (getenv("TOHUM")) hSeed = atoi(getenv("TOHUM")) * 7919 + 1;
   auto want = [&](const char* n) { return only.empty() || only == n; };
+  if (want("yks")) testSoru();
+  if (want("gelisim")) testLife();
   if (want("gun")) testDay();
   if (want("top")) testBall();
   if (want("nesne")) testSet();

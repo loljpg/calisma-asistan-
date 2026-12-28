@@ -2,8 +2,8 @@
 // SD karttaki varlık paketinin (/daxen/sys/varlik.bin) beklenen sürümü ve boyu. Paket her
 // sürümün GitHub sayfasında; eksik ya da eskiyse kart indirir (sys/assets.h).
 #pragma once
-#define ASSET_VER 0xD1BF0409u
-#define ASSET_LEN 157377u
+#define ASSET_VER 0xCAD1CC3Au
+#define ASSET_LEN 150305u
 // içerik:
 //   f/xs                     5992 bayt
 //   f/sm                    12319 bayt
@@ -26,7 +26,6 @@
 //   gizli/hayalet.lua        1083 bayt
 //   gizli/radar.lua          2648 bayt
 //   gizli/bilinmeyen.lua     1358 bayt
-//   magaza/deneme.lua        7023 bayt
 //   magaza/mayin.lua         5381 bayt
-//   magaza/nefes.lua         2137 bayt
+//   magaza/nefes.lua         2122 bayt
 //   magaza/pong.lua          3597 bayt

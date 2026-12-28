@@ -2,6 +2,9 @@
 // Uygulama listesi (AppId sırasıyla aynı) ve dosya açma yönlendirmesi.
 #include "home.h"
 
+#ifdef DX_DAXEN
+#define APP_YKS APP_ODAK  // AID_YKS'nin yeri: Odak
+#endif
 #ifndef DX_MUSIC
 static const App* const APP_TABLE[AID_COUNT] = {
     &APP_YKS,    &APP_NOTES,   &APP_FILES,  &APP_SETTINGS, &APP_TERMINAL, &APP_NETWORK, &APP_SYSINFO, &APP_TASKS,

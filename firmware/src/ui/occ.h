@@ -3,6 +3,11 @@
 // Ana ekranda, başlatıcıda ve oyunlarda gezen kahraman (os/hero/) dolu yerlere hiçbir şey yazmaz, içinden
 // geçmez; kutuların üstünde yürür. Haritayı çizim işlevlerinin kendisi doldurur: yazı (ui/font.h), simge
 // (ui/icons.h), panel ve fillBg (ui/theme.h). occOn kapalıyken (öteki uygulamalar) hiçbir maliyeti yoktur.
+#ifdef DX_DAXEN  // Araçlar: kahraman yok, harita da yok
+static void occMark(int, int, int, int) {}
+static void occClear(int, int, int, int) {}
+static void occHLine(int, int, int, unsigned) {}
+#else
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,3 +94,4 @@ static bool occHit(int x, int y, int w, int h) {
   }
   return false;
 }
+#endif

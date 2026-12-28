@@ -561,7 +561,15 @@ static void chThink() {
   }
 }
 
+#ifndef DX_DAXEN
 #include "chess_bowl.h"  // "Yeni oyun": taşları deviren sahne
+#else  // kahraman yok: yeni oyun hemen açılır
+static const bool chBow = false;
+static bool chBowlStart() { return false; }
+static bool chBowlTick() { return false; }
+static void chBowlPaint(bool) {}
+static void chBowlEnd(bool) {}
+#endif
 
 // ---------------------------------------------------------------------------
 // Panel

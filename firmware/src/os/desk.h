@@ -7,6 +7,11 @@
 //  - Sistem alanı: ana ekranın durum çubuğunda arka planda süren işlerin simgeleri (Aktarım, arka
 //    plandaki Lua uygulaması, ağ taraması, kronometre, odak, çalan müzik).
 // Menü bir pencere (overlay) olarak çizilir: altındaki uygulama kapanmaz, Lua uygulaması çizmez.
+#ifdef DX_DAXEN
+#define DX_TIMER_NONE "Kronometre durmuş · Odak"
+#else
+#define DX_TIMER_NONE "Kronometre durmuş · YKS"
+#endif
 static const App* deskRecent[4];
 
 static void deskNoteOpen(const App* a) {  // appOpen'dan: yalnızca yerleşik uygulamalar
@@ -113,12 +118,12 @@ static void sysMenuDraw() {
     text(fit(a->label, F_XS, 68), x + 37, SM_APP_Y + 41, F_XS, C_TEXT2, C_SURF, MC_DATUM);
   }
 
-  // Kronometre satırı (dokununca YKS)
+  // Kronometre satırı (dokununca Odak; müzik oturumunda YKS)
   panel(6, SM_NOTE_Y, DX_SEL(308, 266), 26, C_SURF, C_LINE);  // müzik oturumunda ekran görüntüsü yok
   uint32_t sw = swElapsedMs() / 1000;
   drawIcon(I_STOPWATCH, 12, SM_NOTE_Y + 5, 16, swRunning ? C_ACC : C_TEXT3, C_SURF);
   String n = sw ? (swDers.length() ? swDers : String("Kronometre")) + " · " + fmtMs(sw * 1000) + (swRunning ? "" : " (duraklatıldı)")
-                : String("Kronometre durmuş · YKS");
+                : String(DX_TIMER_NONE);
   text(fit(n, F_XS, DX_SEL(274, 232)), 34, SM_NOTE_Y + 13, F_XS, sw ? C_TEXT : C_TEXT3, C_SURF, ML_DATUM);
 #ifndef DX_MUSIC
   panel(276, SM_NOTE_Y, 38, 26, C_SURF, C_LINE);  // ekran görüntüsü (Fotoğraflar'a)

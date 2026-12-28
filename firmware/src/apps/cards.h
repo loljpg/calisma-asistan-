@@ -1,5 +1,5 @@
 #pragma once
-// Bilgi kartları: YKS formülleri ve ezber kartları. Kartı gör, çevir, "biliyorum / bilmiyorum" de;
+// Bilgi kartları: formüller ve ezber kartları. Kartı gör, çevir, "biliyorum / bilmiyorum" de;
 // bilmediklerin daha sık gelir (Leitner kutuları). Kendi destelerini SD karta koyabilirsin:
 // /daxen/kartlar/<deste>.txt, her satırda "ön | arka".
 #include "../os/shell.h"
@@ -11,7 +11,7 @@ struct BuiltinDeck {
   const char* data;  // satırlar: ön|arka
 };
 static const BuiltinDeck BUILTIN_DECKS[] = {
-    {"TYT Matematik",
+    {"Matematik",
      "a^m · a^n|a^(m+n)\n(a^m)^n|a^(m·n)\na^(−n)|1 / a^n\n√a · √b|√(a·b)\n(a+b)²|a² + 2ab + b²\n(a−b)²|a² − 2ab + b²\n"
      "a² − b²|(a−b)(a+b)\na³ − b³|(a−b)(a² + ab + b²)\na³ + b³|(a+b)(a² − ab + b²)\n1 + 2 + … + n|n(n+1) / 2\n"
      "1 + 3 + … + (2n−1)|n²\nAritmetik ortalama (a, b)|(a + b) / 2\nGeometrik ortalama (a, b)|√(a·b)\n|x| < a  (a > 0)|−a < x < a\n"
