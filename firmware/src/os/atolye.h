@@ -71,7 +71,7 @@ static void dxKoy(uint8_t is, uint8_t a, int n) {
 static void dxSet(uint8_t a, int n) { dxKoy(DO_SET, a, n); }
 static void dxPoz(uint8_t sq, int n) { dxKoy(DO_POZ, sq, n); }
 
-// --- Veri: kareler (SD) ve zemin/yamalar (yazılım) ---
+// --- Veri: karakterin kareleri (SD). Zemin ve yamalar yazılımın içinde, karolar hâlinde (dxYama) ---
 struct DxOn { uint32_t off = 0; uint32_t at = 0; uint8_t b[2048]; };
 static DxOn dxOn[2];
 static uint32_t dxPak = 0;          // paketteki yeri
@@ -90,7 +90,6 @@ static bool dxPaket() {
   return dxPakVar;
 }
 static const uint8_t* dxVeri(uint32_t off, uint32_t n) {
-  if (off >= GOLGE_IC_OFF) return GOLGE_IC + (off - GOLGE_IC_OFF);
   if (off == GOLGE_TEK_OFF) return GOLGE_TEK;
   if (!dxPaket() || n > sizeof dxOn[0].b) return nullptr;
   for (DxOn& s : dxOn)
@@ -192,8 +191,14 @@ static void dxListeKur(DxListe& l) {
 
 // --- Çizim ---
 // Şeridin y satırını r[x0..x1) içine kurar (piksel başına palet sırası)
-static void dxAc(const uint8_t* s, int sx, int n, uint8_t* r) {  // 4 bitlik satırın sx'ten başlayan n pikseli
-  for (int i = 0; i < n; i++, sx++) r[i] = sx & 1 ? s[sx >> 1] & 15 : s[sx >> 1] >> 4;
+static void dxYama(const GolgeYama& g, int bolum, int y, int a, int b, uint8_t* r) {  // yamanın y satırından r[a..b)
+  int k0 = g.x >> 3, en = ((g.x + g.w + 7) >> 3) - k0, y0 = g.y >> 2, boy = ((g.y + g.h + 3) >> 2) - y0;
+  const uint16_t* d = GOLGE_DIZI + g.dizi + (bolum * boy + (y >> 2) - y0) * en;
+  while (a < b) {
+    const uint8_t* k = GOLGE_KARO + d[(a >> 3) - k0] * 16 + (y & 3) * 4;
+    do r[a] = a & 1 ? k[(a & 7) >> 1] & 15 : k[(a & 7) >> 1] >> 4;
+    while (++a < b && (a & 7));
+  }
 }
 static void dxSatir(const DxListe& l, int y, int x0, int x1, uint8_t* r) {
   for (int i = 0; i < l.n; i++) {
@@ -218,10 +223,7 @@ static void dxSatir(const DxListe& l, int y, int x0, int x1, uint8_t* r) {
         if (c) r[x] = t[c];
       }
     } else {  // zemin, yama
-      const GolgeYama& g = GOLGE_YAMA[o.id];
-      int s = (g.w + 1) / 2;
-      const uint8_t* p = dxVeri(g.off + (uint32_t)(o.ton * g.h + y - g.y) * s, s);
-      if (p) dxAc(p, a - g.x, b - a, r + a);
+      dxYama(GOLGE_YAMA[o.id], o.ton, y, a, b, r);
     }
   }
 }

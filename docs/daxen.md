@@ -91,7 +91,7 @@ odağın 25 dakikadan kısa sürmesi de düzeldi. Mağaza'daki Deneme uygulamas�
 
 | Dosya | İş |
 | --- | --- |
-| `src/os/atolye.h`, `golge_veri.h` | Sahne ve çizici; zemin ve yamalar flaşta, kareler varlık paketinde |
+| `src/os/atolye.h`, `golge_veri.h` | Sahne ve çizici; zemin ve yamalar flaşta (8×4'lük ortak karolar, 65 KB yerine 26 KB), kareler varlık paketinde |
 | `src/os/atolye_is.h` | Ne yapacağının sırası, dokunma, olaylar |
 | `src/os/soz.h`, `src/apps/daxen.h` | Sözü isteme ve yerine koyma; sohbet ve plan ekranları |
 | `src/core/zeka.h`, `kisilik.h`, `src/sys/zeka.h` | İstek ve cevap (saf), kişilik metni, ağ işleri |

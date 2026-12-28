@@ -16,4 +16,4 @@
 - Yamalar 320×92 şeridin koordinatında, saydam yeri yok: `gun`, `gece` zemin · `kaynak` kaynak ışığı vurmuş sol yarı · `parca`, `parcak` iş parçası 6 aşama (ışıksız, ışıklı) · `amblem` 9 aşama (0-8 yanan tüy) · `kapi`, `kapig` açık kapı (gündüz, gece) · `yuva`, `yuvag` askısız yuva (zırh asılıyken).
 - Palet tabloları (`GOLGE_TON`): normal, n1, n2 (ışık nabzı), sönük, gece, şarj. Yeni kare değil, 16 sayılık çevirme.
 
-SD'deki varlık paketine `golge` adıyla tek öğe olarak girer: `firmware/assets/golge/golge.bin`, `tools/make_assets.py` `entries()` içine bir satır. Pakette 25 öğe var, sınır 64. Paket 153 KB'dan yaklaşık 288 KB'a çıkar; sürüm değiştiği için kart yeniden indirir.
+SD'deki varlık paketine `golge` adıyla yalnız ilk 73.543 baytı girer (tablolar ve kareler). Zemin ve yamalar yazılımın içindedir: `tools/make_assets.py` onları 8×4'lük karolara böler, aynı karoyu bir kez yazar (`src/os/golge_veri.h`). Paket ~224 KB; sürüm değiştiği için kart yeniden indirir.

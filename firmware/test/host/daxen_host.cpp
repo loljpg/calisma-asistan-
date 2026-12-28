@@ -1,5 +1,6 @@
 // DAXEN VANE · Daxen: atölye (os/atolye.h), sohbet, ortak plan ve kart doktoru. Saat sahtedir.
 //   daxen test      bütün denetimler       daxen kare [ad]   görüntüler (out/x-*.ppm)
+#include <fstream>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -95,8 +96,11 @@ static void testDosya() {
   group("çizim dosyası: tablolar, yazılıma gömülenler");
   uint32_t off = 0, len = 0;
   CHECK(packFind("golge", off, len) && len == GOLGE_LEN);
-  golge.resize(len);
-  CHECK(packRead(off, golge.data(), len));
+  std::vector<uint8_t> pk0(len);
+  CHECK(packRead(off, pk0.data(), len));
+  std::ifstream dosya(std::string(__FILE__).substr(0, std::string(__FILE__).rfind('/')) + "/../../assets/golge/golge.bin", std::ios::binary);
+  golge.assign(std::istreambuf_iterator<char>(dosya), std::istreambuf_iterator<char>());
+  CHECK(golge.size() == 138521 && !memcmp(golge.data(), pk0.data(), len));  // pakette yalnız kareler
   ref::Golge g;
   CHECK(g.ac(golgeOku) && g.nHar == GA_N && g.nKare == 51 && g.nYama == GY_N && !memcmp(g.palet, GOLGE_PAL, 32));
   int buyuk = 0;
@@ -106,7 +110,26 @@ static void testDosya() {
     buyuk = std::max(buyuk, (k.w + 1) / 2 * k.h);
   }
   CHECK(buyuk <= (int)sizeof dxOn[0].b);
-  CHECK(!memcmp(golge.data() + GOLGE_IC_OFF, GOLGE_IC, sizeof GOLGE_IC) && GOLGE_IC_OFF + sizeof GOLGE_IC == len);
+  int karoKotu = 0, karoN = 0;  // karolardan açılan bütün yamalar asıl çizimle aynı
+  for (int i = 0; i < GY_N; i++) {
+    const uint8_t* t = golge.data() + 40 + g.nHar * 12 + g.nKare * 8 + i * 20;
+    const GolgeYama& v = GOLGE_YAMA[i];
+    uint32_t yer;
+    memcpy(&yer, t + 16, 4);
+    int s = (v.w + 1) / 2;
+    for (int b = 0; b < t[15]; b++)
+      for (int j = 0; j < v.h; j++) {
+        uint8_t r[330];
+        memset(r, 99, sizeof r);
+        dxYama(v, b, v.y + j, v.x, v.x + v.w, r);
+        for (int x = 0; x < v.w; x++, karoN++) {
+          uint8_t c = golge[yer + (b * v.h + j) * s + x / 2];
+          karoKotu += r[v.x + x] != (x & 1 ? c & 15 : c >> 4);
+        }
+        karoKotu += (v.x && r[v.x - 1] != 99) || r[v.x + v.w] != 99;
+      }
+  }
+  CHECK(karoKotu == 0 && karoN > 120000);
   for (int t = 0; t < 6; t++) CHECK(!memcmp(ref::GOLGE_TON[t], DX_TON[t], 16));
   for (const DxDizi& s : DX_DIZI)
     for (int i = 0; i < s.n; i++) CHECK(s.k[i] < GOLGE_ILK[s.an + 1] - GOLGE_ILK[s.an]);

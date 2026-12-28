@@ -82,13 +82,26 @@ def vlw_to_dxf(v):
     return bytes(out + recs)
 
 
-# Daxen ve atölyesi: tablolar, zemin ve yamalar ile bir tek kare (SD kart yokken) yazılımın içinde; öbür kareler pakette
+# Daxen ve atölyesi: tablolar, zemin ve yamalar ile bir tek kare (SD kart yokken) yazılımın içinde; öbür kareler pakette.
+# Zemin ve yamalar şeride hizalı 8×4'lük karolara bölünür, aynı karolar bir kez yazılır (65 KB → 26 KB; satırlar yine
+# doğrudan okunur, ara bellek istemez). Yamanın dışına taşan karo pikselleri gündüz zemininden doldurulur: daha çok karo ortak olur
 GOLGE_HDR = os.path.join(ROOT, "src", "os", "golge_veri.h")
-GOLGE_FLASH = "gun"  # bu yamadan dosyanın sonuna kadar yazılıma gömülür
+GOLGE_FLASH = "gun"  # bu yamadan dosyanın sonuna kadarı yazılıma gömülür, pakete girmez
+KARO_W, KARO_H = 8, 4
 
 
 def golge():
     return open(os.path.join(ROOT, "assets", "golge", "golge.bin"), "rb").read()
+
+
+def golge_yamalar(b):
+    for i in range(b[7]):
+        o = 40 + b[5] * 12 + b[6] * 8 + i * 20
+        yield (b[o:o + 8].rstrip(b"\0").decode(),) + struct.unpack_from("<HHHBBI", b, o + 8)
+
+
+def golge_kareler(b):  # pakete giren kısım: başlık, tablolar ve karakterin kareleri
+    return b[:next(y[6] for y in golge_yamalar(b) if y[0] == GOLGE_FLASH)]
 
 
 def golge_header():
@@ -98,10 +111,10 @@ def golge_header():
     ad = lambda o: b[o:o + 8].rstrip(b"\0").decode()
     out = ["// Bu dosya tools/make_assets.py ile assets/golge/golge.bin'den üretildi, elle değiştirme (biçim: docs/daxen/kart/BICIM.md).",
            "#pragma once", "#include <stdint.h>",
-           "#define GOLGE_LEN %du" % len(b),
+           "#define GOLGE_LEN %du  // paketteki boyu" % len(golge_kareler(b)),
            "static const uint16_t GOLGE_PAL[16] = {%s};" % ", ".join("0x%04x" % v for v in struct.unpack_from("<16H", b, 8)),
            "struct GolgeKare { uint8_t w, h; int8_t ox; uint8_t oy; uint32_t off; };",
-           "struct GolgeYama { uint16_t x; uint8_t y; uint16_t w; uint8_t h; uint32_t off; };"]
+           "struct GolgeYama { uint16_t x; uint8_t y; uint16_t w; uint8_t h; uint16_t dizi; };  // dizi: ilk karosunun GOLGE_DIZI'deki yeri"]
     adlar, ilk = [], []
     for i in range(na):
         o = 40 + i * 12
@@ -112,26 +125,32 @@ def golge_header():
     kare = [struct.unpack_from("<BBbBI", b, 40 + na * 12 + i * 8) for i in range(nk)]
     out.append("static const GolgeKare GOLGE_KARE[%d] = {\n    %s};" % (nk, ",\n    ".join(
         ", ".join("{%d, %d, %d, %d, %du}" % k for k in kare[i:i + 6]) for i in range(0, nk, 6))))
-    adlar, yama, bas = [], [], None
-    for i in range(ny):
-        o = 40 + na * 12 + nk * 8 + i * 20
-        x, y, w, h, n, off = struct.unpack_from("<HHHBBI", b, o + 8)
-        adlar.append("GY_" + ad(o).upper())
-        yama.append("{%d, %d, %d, %d, %du}" % (x, y, w, h, off))
-        if ad(o) == GOLGE_FLASH:
-            bas = off
+    adlar, yama, karo, sira = [], [], {}, []
+    renk = lambda off, w, x, y: b[off + y * ((w + 1) // 2) + x // 2] >> (0 if x & 1 else 4) & 15
+    gun = next(y for y in golge_yamalar(b) if y[0] == GOLGE_FLASH)
+    for a, x, y, w, h, n, off in golge_yamalar(b):
+        adlar.append("GY_" + a.upper())
+        yama.append("{%d, %d, %d, %d, %d}" % (x, y, w, h, len(sira)))
+        for k in range(n):
+            bas = off + k * h * ((w + 1) // 2)
+            for ky in range(y // KARO_H * KARO_H, y + h, KARO_H):
+                for kx in range(x // KARO_W * KARO_W, x + w, KARO_W):
+                    p = [renk(bas, w, i - x, j - y) if x <= i < x + w and y <= j < y + h else renk(gun[6], gun[3], i, j) if i < gun[3] and j < gun[4] else 0
+                         for j in range(ky, ky + KARO_H) for i in range(kx, kx + KARO_W)]
+                    sira.append(karo.setdefault(bytes(p[i] << 4 | p[i + 1] for i in range(0, len(p), 2)), len(karo)))
+    assert len(sira) < 65536
     out.append("enum GolgeYamaAd : uint8_t { %s, GY_N };" % ", ".join(adlar))
     out.append("static const GolgeYama GOLGE_YAMA[GY_N] = {%s};" % ", ".join(yama))
 
-    def dizi(ad, bas, son):
-        d = b[bas:son]
-        out.append("#define %s_OFF %du" % (ad, bas))
-        out.append("static const uint8_t %s[%d] = {\n%s};" % (ad, len(d), ",\n".join(
+    def dizi(ad, d, tur="uint8_t"):
+        out.append("static const %s %s[%d] = {\n%s};" % (tur, ad, len(d), ",\n".join(
             ",".join(map(str, d[i:i + 48])) for i in range(0, len(d), 48))))
 
     w, h, _, _, off = kare[0]
-    dizi("GOLGE_TEK", off, off + (w + 1) // 2 * h)
-    dizi("GOLGE_IC", bas, len(b))
+    out.append("#define GOLGE_TEK_OFF %du" % off)
+    dizi("GOLGE_TEK", b[off:off + (w + 1) // 2 * h])
+    dizi("GOLGE_KARO", b"".join(karo))  # 8×4 piksel = 16 bayt
+    dizi("GOLGE_DIZI", sira, "uint16_t")
     return "\n".join(out) + "\n"
 
 
@@ -146,7 +165,7 @@ def entries():
     # Satranç taşları (tools/chess_pieces.py): 12 × (16 renk + 29×29 bayt), apps/games/chess.h okur
     ents.append(("satranc/tas", open(os.path.join(ROOT, "assets", "chess", "pieces.bin"), "rb").read()))
     # Daxen ve atölyesi (docs/daxen/kart/BICIM.md): karakterin kareleri buradan okunur (os/atolye.h)
-    ents.append(("golge", golge()))
+    ents.append(("golge", golge_kareler(golge())))
     # Web paneli (sys/web.h → /gorunum): görünüm ayarları ve Wi-Fi ağları, tarayıcıdan
     ents.append(("web/panel", open(os.path.join(ROOT, "assets", "web", "panel.html"), "rb").read()))
     for name, rel in LUA:

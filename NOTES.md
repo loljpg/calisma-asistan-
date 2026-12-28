@@ -410,6 +410,8 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Bulut: `device/plan` (kart → telefon), `device/ajanda` (telefon → kart), `kart/sohbet|olcum|sina|cokme` (docs/firebase.md).
 - Telefon: takvim eklentisi `app/native/java/…`, `app/native/kur.mjs` Capacitor eşitlemesinden sonra kopyalar ve izinleri ekler.
 - Yayın notu artık `firmware/YAYIN-NOTU.md`: **her yayından önce yeniden yaz**, iş akışı genel kurulum metnini altına ekler.
+- **Flaş dar:** çalışma 221'de Araçlar 1.974.409 bayt oldu, 1.966.080'e sığmadı. Zemin ve yamalar karolara bölündü (−39 KB,
+  `tools/make_assets.py` golge_header). Bilgisayar testleri boyu görmez: Araçlar'a kod ekleyince CI'daki "Flash" satırına bak.
 - **Kartta denenmedi**, hiçbiri. İlk iş Ayarlar → Sistem → Kendini sına. Sınırlar: atölyenin adımı en çok 60 ms (aşarsa saniyede
   6 adım), SD'den kare 10 ms, en büyük parça 38 KB, dokunma 150 ms, Gemma'nın ilk sözü ortanca 3 sn. Gemma'nın kişilik metnine
   nasıl uyduğu da bilinmiyor; gerekiyorsa `core/kisilik.h` kısaltılır.
