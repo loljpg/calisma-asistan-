@@ -4,25 +4,24 @@ ESP32-2432S028R ("Cheap Yellow Display") için küçük bir işletim sistemi. Ek
 kart, USB kablosu ve powerbank yeterli. SD kart isteğe bağlıdır ama notlar, kitaplar, fotoğraflar
 ve kendi uygulamaların için gerekir.
 
-<img src="onizleme.png" width="880" alt="Ekranların önizlemesi: açılış, ana ekran, uygulamalar, YKS, hava, saat, notlar, satranç, kartlar, Lua uygulaması, ayarlar">
+<img src="onizleme.png" width="880" alt="Ekranların önizlemesi: açılış, atölyeli ana ekran, uygulamalar, Daxen ile sohbet, odak, hava, planlar, satranç, piyasa, Ağ Radarı, Kendini sına, ayarlar">
 
-Tasarım: "Obsidian Silver". Siyah zemin, grafit paneller, gümüş yazılar, tek vurgu rengi çelik
-mavisi. Yazılar Inter, simgeler çizgi tabanlı ve vektörel. Harf görüntüleri SD'deki varlık paketinden
+Tasarım: "Obsidian Silver". Geceye çalan siyah zemin, koyu lacivert paneller, gümüş yazılar, tek vurgu rengi mavi
+(müzik oturumunda eski gri tonlar). Yazılar Inter, simgeler çizgi tabanlı ve vektörel. Harf görüntüleri SD'deki varlık paketinden
 bir kez okunur, sonra bellekteki önbellekten çizilir.
 
 ## Oturumlar
 
 Kart açılışta iki oturumdan birini sorar (5 sn dokunmazsan son kullandığın açılır):
 **Araçlar** (bu belgedeki her şey: Wi-Fi, bulut, Piyasa, testler, Lua; Bluetooth yok) ve **Müzik**
-(SD karttaki şarkılar Bluetooth kulaklığa; YKS, oyunlar ve ortak uygulamalar da orada, Wi-Fi yok).
+(SD karttaki şarkılar Bluetooth kulaklığa; YKS, eski kahraman, oyunlar ve ortak uygulamalar da orada, Wi-Fi yok).
 İkisi aynı ayarları, notları ve kronometreyi paylaşır. Ayrıntılar: [docs/oturumlar.md](../docs/oturumlar.md).
 
 ## Ana ekran
 
 Üstte tarih ve sistem alanı: Wi-Fi (müzik oturumunda kulaklık) ve arka planda süren işler
-(Aktarım, arka plandaki Lua uygulaması, ağ taraması, kronometre, odak, çalan müzik). Ortada saat ve hava durumu, altında YKS'ye kalan
-gün ve seri (alev), ekranda yaşayan kahraman, şimdiki ya da sıradaki oturum kartı ve alt çubuk:
-YKS, Notlar, Ayarlar, Uygulamalar.
+(Aktarım, arka plandaki Lua uygulaması, ağ taraması, kronometre, odak, çalan müzik). Ortada saat ve hava durumu, altında
+sıradaki plan ya da süren odak, Daxen'in atölyesi ve alt çubuk: Notlar, Ayarlar, Daxen, Uygulamalar.
 
 Dokunma: dokun, **basılı tut** (bağlam menüsü), kaydır. Ekranın **sol kenarından sağa kaydırmak**
 ve başlıktaki sol ok her uygulamada geri gider. Dokunulan düğme vurgu rengiyle çerçevelenir; Görünüm'de
@@ -35,13 +34,12 @@ uygulamasının `sistem.kutucuk()` ile yazdığı), bekleme ekranı (büyük saa
 1-30 dk dokunulmazsa), renkli simgeler, geçiş efektleri, dokununca ışık. Ayar yedeğine girer.
 
 **Bildirimler:** üst kenarın solundan aşağı kaydır ya da durum çubuğundaki zile dokun. Nöbetçi, Radar,
-alarm, yeni sürüm, kahramanın seviyesi ve Lua'nın `sistem.bildir()`'i buraya düşer; son 40'ı
+alarm, plan hatırlatması, yeni sürüm ve Lua'nın `sistem.bildir()`'i buraya düşer; son 40'ı
 `/daxen/sys/bildirim.txt`'de kalır.
 
-**Kahraman:** ne yapacağını kendi seçen piksel karakter: parkur aşar, karda oynar, topuyla sana pas
-atar, akşam iglosunu yapıp uyur, oyunlarda kenardan destekler. Çalıştıkça (YKS kronometresi, dakikada 1 XP),
-Nöbetçi kuruluyken (saatte 5), Gölge Kılıcı'nda ve sevildikçe seviye atlar; yeni kıyafet ve hareketler açılır.
-Bir yere basılı tut: oraya koşar. Kahramana basılı tut: kimlik kartı (istersen ad verirsin; hazır adı yoktur). Ayrıntılar: [docs/kahraman.md](../docs/kahraman.md).
+**Daxen:** zırhlı bir karakter ve atölyesi. Gündüz kaynak yapar, 22:00'de zırhını asıp gider, 07:00'de döner; pomodoroda
+seninle çalışır, dokununca bakar, ısrar edersen cama yumruk atar. Google anahtarını girersen konuşur, plan ekler, kartın neden
+kastığını ölçümlerden anlatır; anahtarsız susar. Ayrıntılar: [docs/daxen.md](../docs/daxen.md).
 
 **Güvenlik:** Ayarlar → Güvenlik'te PIN, ekran kilidi, geliştirici seviyesi (Terminal'in
 yönetim komutları, 10 dk) ve ayar yedeği. Bulut girişi Google'ın kökleriyle doğrulanır, şifre
@@ -50,7 +48,7 @@ saklanmaz. Ayrıntılar ve sınırlar: [docs/guvenlik.md](../docs/guvenlik.md).
 **Sistem menüsü:** her ekranda üst kenarın ortasından ya da sağından aşağı kaydır ya da ana ekranın durum çubuğuna dokun.
 Saat ve boş bellek; Wi-Fi, oturum, SD kart ve bulut kutucukları (dokununca ilgili ayar sayfası ya da
 öteki oturumun ekranı); parlaklık; son kullanılan dört uygulama (hızlı geçiş) ve arka planda süren işler;
-kronometre (dokununca YKS) ve yanında ekran görüntüsü (`/daxen/foto/ekran-*.bmp`); Terminal, Görevler
+kronometre (dokununca Odak) ve yanında ekran görüntüsü (`/daxen/foto/ekran-*.bmp`); Terminal, Görevler
 ve onaylı yeniden başlatma. Yukarı kaydırınca, üst
 satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygulama çalışmaya devam eder.
 
@@ -58,14 +56,16 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 
 | Uygulama | Ne yapar |
 | --- | --- |
-| **YKS** | Plan (dokun: tamamlandı, basılı tut: başlat / ertele), Sayaç (Pomodoro ve odak modu dahil, telefondaki sayaçla ortak), Soru (günlük çözülen soru, derse göre, hedef, son 14 gün), Özet (Çalışma serisi → son 12 haftanın ısı haritası; Denemeler → TYT, AYT SAY/EA/SÖZ ve YDT deneme netleri: testlere göre doğru/yanlış, son 10 denemenin gidişi, ortalamaya göre fark; SD'de `/daxen/yks/denemeler.txt`, Mağaza'daki Deneme uygulamasının kayıtları bir kez aktarılır) |
+| **Odak** | Kronometre (telefondaki sayaçla ortak), Pomodoro ve odak modu |
+| **Daxen** | Sohbet ve planlar ([docs/daxen.md](../docs/daxen.md)) |
+| **YKS** | Yalnız müzik oturumunda: Plan (dokun: tamamlandı, basılı tut: başlat / ertele), Sayaç, Soru (günlük çözülen soru, derse göre, hedef, son 14 gün), Özet (çalışma serisi ve deneme netleri; SD'de `/daxen/yks/denemeler.txt`) |
 | **Notlar** | Klavyeyle metin notu ve parmakla el yazısı notu (`/daxen/notlar`) |
 | **Dosyalar** | SD kart: aç, yeniden adlandır, kopyala, kes, yapıştır, sil, klasör oluştur |
-| **Görünüm** | Tema, saat yüzü, kutucuk, resim seçici (`.jpg`, `.bmp`, `.gif`), bekleme ekranı, başlatıcı sırasını sıfırlama, web paneli adresi, tanıtım turu, kahramanın kimlik kartı |
-| **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı, hoparlör), Bulut hesabı, Depolama, Güncelleme, Sistem |
+| **Görünüm** | Tema, saat yüzü, kutucuk, resim seçici (`.jpg`, `.bmp`, `.gif`), bekleme ekranı, başlatıcı sırasını sıfırlama, web paneli adresi, tanıtım turu |
+| **Ayarlar** | Wi-Fi (ağ listesi, şifre, 5 kayıtlı ağ; güç simgesiyle tamamen kapatılabilir, belleği açılır), Oturum (öteki oturumun ekranı), Ekran (parlaklık, gece kısma, otomatik parlaklık, dokunmatik ayarı, hoparlör), Bulut hesabı, Depolama, Güncelleme, Sistem (Kendini sına burada), Güvenlik, Daxen (ad, uyku ve kalkış saati, yapay zekâ anahtarı, konuşmayı sil) |
 | **Klavye** | Karta elle çizilen harfler tablette ya da telefonda klavye yazısı olur (Bluetooth klavye, ayrı oturum; [docs/klavye.md](../docs/klavye.md)) |
 | **Müzik** | Araçlar'da müzik oturumuna geçiş ekranı; müzik oturumunda SD'den Bluetooth kulaklığa çalar ([docs/oturumlar.md](../docs/oturumlar.md)) |
-| **Odak** | Müzik oturumunda: kulaklıktan beyaz/pembe/kahverengi gürültü, yağmur, dalga; 25/50/90 dk sonra azalarak durur |
+| **Odak sesleri** | Müzik oturumunda: kulaklıktan beyaz/pembe/kahverengi gürültü, yağmur, dalga; 25/50/90 dk sonra azalarak durur |
 | **Stylophone** | Müzik oturumunda: asıl çalgı gibi 20 tuş (La2-Mi4, tuşlarda 1-12 numaraları), vızıltılı ses, titreşim, 3 oktav; kulaklıktan ya da hoparlörden |
 | **Hesap Mak.** | Bilimsel hesap makinesi: işlem önceliği, parantez, trigonometri (derece/radyan), Ans |
 | **Saat** | Alarm (günler, erteleme), geri sayım, kronometre (turlar), dünya saatleri |
@@ -78,7 +78,7 @@ satıra dokununca ya da BOOT'a basınca kapanır. Menü açıkken alttaki uygula
 | **Çizim** | Vektör çizim: kalem (titreme sabitleyicili), çizgi, dikdörtgen, elips (boş/dolu), yazı, silgi, damlalık; 20 renk, 1-20 px; geri al/yinele; ayna, kılavuz (şekiller ızgaraya yaslanır), kağıt rengi; resim olarak kaydetme (`/daxen/foto/*.bmp`); küçük resimli liste (`/daxen/cizim`) |
 | **Kartlar** | Aralıklı tekrarlı bilgi kartları: TYT matematik, geometri, fizik, kimya, edebiyat; kendi destelerin `/daxen/kartlar/*.txt` (`ön|arka` satırları) |
 | **Işık ölçer** | Ortam ışığı ve 1 dakikalık grafik |
-| **Mağaza** | Yazılımla gelen isteğe bağlı Lua uygulamaları (Deneme: net hesabı ve gelişim grafiği; Nefes: yönlendirmeli nefes; Mayın Tarlası; Pong). Varlık paketinde durur, flash'ta yer tutmaz; Kur / Güncelle, basılı tut: kaldır |
+| **Mağaza** | Yazılımla gelen isteğe bağlı Lua uygulamaları (Nefes: yönlendirmeli nefes; Mayın Tarlası; Pong). Varlık paketinde durur, flash'ta yer tutmaz; Kur / Güncelle, basılı tut: kaldır |
 | **Aktarım** | Tarayıcıdan SD karta dosya yükleme ve indirme (aynı Wi-Fi ağında, ekrandaki adresi aç ve ekrandaki 6 haneli kodla gir); sayfada ilerleme çubuğu, yükleme sürerken saat donmaz. Görünüm ve Wi-Fi paneli (`/gorunum`: tema, saat yüzü, kutucuk, bekleme ekranı, başlatıcı sırası, kayıtlı ağları ekle/sil); tarayıcıda metin dosyalarını düzenleme (`.txt`, `.md`, `.lua`, `.csv`, `.json`, `.ini`; 64 KB'a kadar, sistem klasörleri hariç), yeni metin dosyası, Yapılacaklar listesi (ekle, işaretle, sil) |
 | **Sistem** | Sürüm, çip, saat ve kaynağı (dokun: elle ayarla), pilli saat (DS3231), çalışma süresi, son açılış sebebi ve açılış süresi (önceki çökme kaydı varsa belirtilir), bellek (boş, en az, en büyük blok), Wi-Fi adresi ve sinyali |
 | **Görevler** | Çekirdeğin süreçleri: servisler ve görevler, işlemci payı, yığın, bellek; görevleri sonlandırma. Wi-Fi ve TCP/IP sistem görevleri de görünür (yığın ve durum; işlemci payı ölçülemez, "—") |
@@ -124,12 +124,11 @@ Ağır işler (Lua, web sunucusu, ağ aracı, satranç motoru) başlamadan önce
 bekçisine sorar: 18 KB taban korunur, aynı anda en çok 3 ağır iş çalışır. Ayrıntı ve sayılar:
 [docs/bellek.md](../docs/bellek.md).
 
-**Odak modu** (YKS → Sayaç): Oyunlar açılmaz; 3 saat sonra kendiliğinden biter. Sistem alanında "Odak" görünür.
+**Odak modu** (Odak uygulaması): Oyunlar açılmaz; 3 saat sonra kendiliğinden biter. Sistem alanında "Odak" görünür.
 
-**Soru sayacı** (YKS → Soru): +1/+5/+10/+20 ve −1 düzeltme; ders seçici (kronometredeki ders varsayılan).
-Sayılar NVS'de; her değişiklik birkaç saniye sonra `soru` olayı olarak buluta ve SD'deki kalıcı kayda
-gider; telefondaki uygulama İstatistik ekranında "Çözülen soru" olarak gösterir. Çalışma geçmişi SD'deki aylık kalıcı
-kayıttaki kronometre oturumlarından hesaplanır (telefonda tutulan süreler dahil değildir).
+**Soru sayacı** (müzik oturumunda YKS → Soru): +1/+5/+10/+20 ve −1 düzeltme; ders seçici (kronometredeki ders varsayılan).
+Sayılar NVS'de ve SD'deki kalıcı kayıtta; buluta Araçlar'a geçince gider, telefondaki uygulama İstatistik ekranında
+"Çözülen soru" olarak gösterir.
 
 ## Ses
 

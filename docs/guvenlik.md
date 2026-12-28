@@ -48,7 +48,8 @@ Kilit yalnızca ekranı korur: bulut eşitlemesi ve USB seri port çalışmaya d
 Ayarlar → Güvenlik → Ayarları yedekle: `/daxen/yedek/ayarlar.json`. Ekran, Pomodoro, ekran kilidi,
 hava konumu, dünya saatleri, bulut hesabı (adres, e-posta) ve kayıtlı Wi-Fi adları. **Şifreli**
 seçilirse (PIN varsa PIN ister) Wi-Fi şifreleri, Web API anahtarı ve bulut oturum anahtarı da
-girer: bu dosyayı paylaşma. PIN, dokunmatik ayarı ve oyun kayıtları yedeğe girmez.
+girer: bu dosyayı paylaşma. PIN, dokunmatik ayarı ve oyun kayıtları yedeğe girmez; Daxen'in yapay zekâ anahtarı
+**hiçbir** yedeğe girmez.
 
 Geri yükleme PIN (varsa) ve onay ister; yalnızca yedekte olanlar değişir. Terminal: `backup`
 (şifresiz), `restore` (geliştirici).
@@ -62,7 +63,8 @@ düz HTTP'dir: aynı ağdaki biri trafiği görebilir, Aktarım'ı yalnızca gü
 ## Sınırlar
 
 - **NVS şifrelenmemiş:** flash şifrelemesi kapalı. USB ile flash'ı okuyabilen biri NVS'yi de
-  okur: Wi-Fi şifreleri ve bulut oturum anahtarı oradadır. PIN'in kendisi değil, özeti durur;
+  okur: Wi-Fi şifreleri, bulut oturum anahtarı ve varsa yapay zekâ anahtarı oradadır (kart kaybolursa yapay zekâ
+  anahtarını Google AI Studio'dan sil). PIN'in kendisi değil, özeti durur;
   4–8 rakamlık PIN'in özeti bilgisayarda denenerek bulunabilir, yani PIN fiziksel erişime karşı
   koruma değildir. Flash şifrelemesi bölüm tablosu ve önyükleyici değişikliği ister; açılmadı.
 - **Güncellemeler** GitHub'dan sertifika doğrulamasıyla iner ve geri alma korumalıdır (yeni

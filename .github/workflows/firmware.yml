@@ -174,6 +174,37 @@ jobs:
           path: firmware/.pio/build/*/firmware.elf
           retention-days: 90
 
+      # Sürüme özgü kısım firmware/YAYIN-NOTU.md: her yayından önce yeniden yazılır
+      - name: Yayın metni
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        run: |
+          cat firmware/YAYIN-NOTU.md - > yayin.md <<'METIN'
+          **İlk yükleme:** ESPFlash ile **0x0** adresine yaz.
+          - Tek USB'li kart (sadece micro-USB): `ilk-kurulum-cyd.bin`
+          - İki USB'li kart (micro-USB + USB-C): `ilk-kurulum-cyd_st7789.bin`
+
+          İki ucu USB-C olan kablo iki USB'li kartta çalışmaz; micro-USB girişini ya da OTG çevirici + USB-A kablo kullan.
+
+          Sonraki sürümler kart Wi-Fi'ye bağlıyken kendiliğinden yüklenir
+          (`firmware-*.bin` dosyaları bunun içindir, elle yüklemene gerek yok).
+
+          `oturum-muzik-*.bin`: Müzik oturumu (Bluetooth kulaklıkla SD'den müzik). Açılışta "Müzik"
+          seçilince kart bunu kendisi indirir ve SD karta da saklar; elle yüklemene gerek yok.
+
+          `oturum-futbol-*.bin`: Futbol oturumu (11'e 11, telefon kumanda). Oyunlar → Futbol açılınca kart
+          bunu kendisi indirir; elle yüklemene gerek yok.
+
+          `oturum-klavye-*.bin`: Elle yazı klavyesi (karta çizilen harfler tablette yazılır). Uygulamalar →
+          Klavye açılınca kart bunu kendisi indirir; elle yüklemene gerek yok.
+
+          `dugum-esp32.bin`: isteğe bağlı ek düğüm (sıradan bir ESP32 geliştirme kartı, ekransız).
+          ESPFlash ile 0x0'a yaz; kurulum docs/dugum.md.
+
+          `varlik.bin`: yazı tipleri, logo ve Lua dosyaları. Kart bunu SD karta (`/daxen/sys/`) kendisi
+          indirir; SD kart takılı olmalı.
+          METIN
+
       - name: Yayınla
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -181,28 +212,5 @@ jobs:
           tag_name: fw-v${{ github.run_number }}
           name: DAXEN VANE fw-v${{ github.run_number }}
           make_latest: "false"
-          body: |
-            **İlk yükleme:** ESPFlash ile **0x0** adresine yaz.
-            - Tek USB'li kart (sadece micro-USB): `ilk-kurulum-cyd.bin`
-            - İki USB'li kart (micro-USB + USB-C): `ilk-kurulum-cyd_st7789.bin`
-
-            İki ucu USB-C olan kablo iki USB'li kartta çalışmaz; micro-USB girişini ya da OTG çevirici + USB-A kablo kullan.
-
-            Sonraki sürümler kart Wi-Fi'ye bağlıyken kendiliğinden yüklenir
-            (`firmware-*.bin` dosyaları bunun içindir, elle yüklemene gerek yok).
-
-            `oturum-muzik-*.bin`: Müzik oturumu (Bluetooth kulaklıkla SD'den müzik). Açılışta "Müzik"
-            seçilince kart bunu kendisi indirir ve SD karta da saklar; elle yüklemene gerek yok.
-
-            `oturum-futbol-*.bin`: Futbol oturumu (11'e 11, telefon kumanda). Oyunlar → Futbol açılınca kart
-            bunu kendisi indirir; elle yüklemene gerek yok.
-
-            `oturum-klavye-*.bin`: Elle yazı klavyesi (karta çizilen harfler tablette yazılır). Uygulamalar →
-            Klavye açılınca kart bunu kendisi indirir; elle yüklemene gerek yok.
-
-            `dugum-esp32.bin`: isteğe bağlı ek düğüm (sıradan bir ESP32 geliştirme kartı, ekransız).
-            ESPFlash ile 0x0'a yaz; kurulum docs/dugum.md.
-
-            `varlik.bin`: yazı tipleri, logo ve Lua dosyaları. Kart bunu SD karta (`/daxen/sys/`) kendisi
-            indirir; SD kart takılı olmalı.
+          body_path: yayin.md
           files: dist/*.bin

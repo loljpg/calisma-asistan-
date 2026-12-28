@@ -395,3 +395,23 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Ölçüm (bilgisayarda, ağın görmediği yazılar): kelime içinde harf %88, ilk üçte %97, tek başına harf %80, rakam %91;
   düzeltmelerle ~500 harften sonra benzetimde ~%96. Yazı tipleri yazılımın içinde (`kv_fonts.h`, make_assets.py üretir), SD şart değil.
 - Test: `test/host/klavye_host.cpp` (run.sh içinde). **Kartta denenmedi:** eşleşme, yeniden bağlanma, iPad, parmakla doğruluk.
+
+## Daxen (dev/daxen, 28.12.2026)
+- Kart onayıyla (Dec 28): 14a27b8 → **fw-v216** yayınlandı. Aynı kartla ana ekrandaki kahramanın yerine **Daxen ve atölyesi**
+  yapıldı; "bitince, testler ve CI yeşilse, yeniden sormadan main'e gönderip yayınla" dedi. Bu onay yalnız Daxen içindi,
+  sonraki işler için "yayınla" yine ayrı istenir. Bugünkü hal docs/daxen.md, tasarım ve gerekçe docs/daxen/plan.md.
+- Kurallar: müzik moduna dokunulmaz; ayarların düzeni kalır; YKS yalnız müzik oturumunda, kayıtları silinmez; akıcı olmayacak
+  animasyona girilmez; **yapay zekâ anahtarını yalnız kullanıcı kartta girer** (koda, nota, teste, günlüğe, buluta, yedeğe yazma,
+  sohbette isteme). Depo herkese açık: kişilik metninde ad yerine `{AD}`.
+- `DX_DAXEN` = Araçlar. `DX_ESKI` yalnız bilgisayar testinde: müzikteki kahraman ve YKS kodunu Araçlar ekranlarında koşturur.
+  Paylaşılan dosyalara eklenen her şey `#ifdef DX_DAXEN` altında; müzik yazılımının önişlenmiş kodu 14a27b8 ile aynı
+  (yalnız varlık paketinin boyu ve özeti değişir).
+- Kartın C++'ı gnu++11, testler C++17: genel lambda yazma. `core/` ArduinoJson kullanmaz, küçük okuyucu `core/jsmini.h`.
+- Bulut: `device/plan` (kart → telefon), `device/ajanda` (telefon → kart), `kart/sohbet|olcum|sina|cokme` (docs/firebase.md).
+- Telefon: takvim eklentisi `app/native/java/…`, `app/native/kur.mjs` Capacitor eşitlemesinden sonra kopyalar ve izinleri ekler.
+- Yayın notu artık `firmware/YAYIN-NOTU.md`: **her yayından önce yeniden yaz**, iş akışı genel kurulum metnini altına ekler.
+- **Kartta denenmedi**, hiçbiri. İlk iş Ayarlar → Sistem → Kendini sına. Sınırlar: atölyenin adımı en çok 60 ms (aşarsa saniyede
+  6 adım), SD'den kare 10 ms, en büyük parça 38 KB, dokunma 150 ms, Gemma'nın ilk sözü ortanca 3 sn. Gemma'nın kişilik metnine
+  nasıl uyduğu da bilinmiyor; gerekiyorsa `core/kisilik.h` kısaltılır.
+- Cevap beklenen: "Diğerlerini de ekle" dediği altı fikir (Lua paketi, deprem/uzay istasyonu kutucuğu, sinema, karta mesaj, mola
+  hareketleri, kumanda) için soru soruldu, cevap gelmedi: başlama.

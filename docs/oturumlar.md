@@ -15,8 +15,8 @@ açılınca Araçlar gelir. İşareti `DXKL:<model>:<sürüm>;`. Ayrıntı: [kla
 | | Araçlar | Müzik |
 | --- | --- | --- |
 | Yazılım | `src/main.cpp` | `src/music/music_main.cpp` (`DX_MUSIC`) |
-| Ortak | YKS (plan, kronometre, soru sayacı, odak), oyunlar, Notlar, Yapılacaklar, Saat, Ayarlar, Sistem bilgisi | aynı uygulamalar, aynı kod |
-| Yalnızca burada | Wi-Fi, bulut, hava durumu, Piyasa, Ağ araçları, Terminal, Lua uygulamaları ve Mağaza, dosya aktarımı, güncelleme; Hesap makinesi, Dosyalar, Fotoğraflar, Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Görevler, ekran görüntüsü | **Müzik**: SD karttaki MP3'ler Bluetooth kulaklığa |
+| Ortak | Kronometre ve odak (Araçlar'da *Odak*, Müzik'te *YKS* içinde), oyunlar, Notlar, Yapılacaklar, Saat, Ayarlar, Sistem bilgisi | aynı uygulamalar, aynı kod |
+| Yalnızca burada | [Daxen](daxen.md), planlar, Wi-Fi, bulut, hava durumu, Piyasa, Ağ araçları, Terminal, Lua uygulamaları ve Mağaza, dosya aktarımı, güncelleme; Hesap makinesi, Dosyalar, Fotoğraflar, Okuyucu, Çizim, Bilgi kartları, Işık ölçer, Görevler, ekran görüntüsü | **Müzik**: SD karttaki MP3'ler Bluetooth kulaklığa; YKS planı, soru sayacı, denemeler; eski kahraman |
 | Bluetooth | yok (belleği öteki işlere kalır) | klasik Bluetooth, yalnızca kulaklık |
 | Wi-Fi | var, kapatılabilir (Ayarlar → Wi-Fi, güç simgesi) | yok |
 | Ayarlar → Oturum | öteki oturumun ekranı | aynı |

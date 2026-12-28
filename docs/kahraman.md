@@ -1,5 +1,8 @@
 # Ana ekranın kahramanı
 
+> Artık yalnız **müzik oturumunda** ve bilgisayar testlerinde. Araçlar'da yerini Daxen ve atölyesi aldı:
+> [daxen.md](daxen.md). Aşağıda Araçlar'a özgü anlatılanlar (oyunlar, mevsimlik eşya, XP) şu an kartta görünmez.
+
 Ana ekranda yaşayan küçük piksel karakter. Şapkası çizgili bir rüzgâr tulumu (uçları gerçek zamanlı
 salınır), eşyası bir rüzgâr gülü. Eski kedinin yerini aldı; XP'si, yaşı ve sevilme sayısı ona geçti.
 Karakter ve çizimleri bu projeye özgüdür: piksel haritaları kodda durur (`src/os/hero/art.h`), dışarıdan

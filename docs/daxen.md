@@ -1,0 +1,106 @@
+# Daxen
+
+Araçlar oturumunun ana ekranında yaşayan zırhlı karakter ve atölyesi. Kendi işini yapar, dokununca karşılık
+verir, istersen konuşur. Tasarım ve gerekçeler: [daxen/plan.md](daxen/plan.md); çizimlerin biçimi ve sahne
+mantığı: `docs/daxen/kart/`. Müzik oturumunda yoktur, orada eski kahraman sürer ([kahraman.md](kahraman.md)).
+
+**Kartta denenmedi.** Aşağıdaki süre ve bellek sayıları bilgisayardaki testlerden ya da hesaptan. Kartta ilk iş:
+Ayarlar → Sistem → **Kendini sına**.
+
+## Atölye
+
+| Ne zaman | Ne yapar |
+| --- | --- |
+| Gündüz | Kaynak, çekiç, ambleme bakma, dolaşma; sırayla. Tezgâhtaki parça iş ilerledikçe büyür |
+| 22:00 | Zırhı yuvasına asar, siluet olarak çıkıp gider, lamba söner. 07:00'de döner. İki saat de Ayarlar → Daxen'den değişir |
+| Pomodoro sürerken | O da ara vermeden çalışır; gece de |
+| Bir odak bitince | Duvardaki amblemde bir tüy yanar (8 tüy, sonra baştan) |
+| Güncelleme inerken | Duvarda ilerleme çubuğu |
+| Wi-Fi koparsa, SD çıkarsa, cevap gelmezse | Işıkları titrer, eğilir; aynı neden 10 dakikada bir |
+| Yeniden başlatırken | Işıkları söner (~2 sn) |
+
+Dokun: işini bırakıp sana bakar. Art arda üç dokunuş ya da basılı tutup bırakma: ekrana yumruk, cam çatlar; ne kadar
+tutarsan o kadar büyük. Alttaki bilgi satırı süren odağı, güncellemeyi ya da 7 gün içindeki ilk planı gösterir.
+
+SD kart ya da varlık paketi yoksa atölye durağan kalır, Daxen tek karede durur; kartın geri kalanı etkilenmez.
+
+## Konuşma
+
+Uygulamalar → **Daxen** ya da alt çubuk. Yazarsın, dinler, düşünür, konuşur. Kart da birkaç olayda söz ister: yumruk,
+gece dokunuşu, biten odak, uzun kopmadan sonra gelen Wi-Fi, çıkan SD, yeni sürüm, çökme, plan vakti. Olaylarda ve hatalarda
+hazır cümle yoktur: söz o an üretilir, internet ya da anahtar yoksa susar.
+
+- Soru karttan doğrudan Google'a gider: `gemma-4-26b-a4b-it`, olmazsa `gemini-3.5-flash-lite`. İkisi de ücretsiz uçta;
+  sınırları garanti değil. **Google ücretsiz uçta yazılanları ürün geliştirmede kullanabilir:** şifre, kart numarası yazma.
+- Giden: kişilik metni (`src/core/kisilik.h`), son 8 mesaj, tarih ve saat, planlar, kartın durum satırı. Kartın kendisi
+  sorulunca ("neden kasıyor?") son ölçümlerin özeti. Ağ adı ve IP gitmez.
+- Son 24 mesaj SD'de (`/daxen/sys/sohbet.txt`) ve senin Firebase'inde (`kart/sohbet`) durur. *Konuşmayı sil* ikisini de siler.
+- Yanılabilir; ekranda da yazar. Kişilik metni Gemma ile denenmedi, yalnız başka bir modelle denendi.
+
+### Anahtar
+
+Ayarlar → Daxen → **Yapay zekâ**. Anahtar Google AI Studio'dan alınır. Üç giriş yolu:
+
+1. Kartın klavyesi.
+2. Telefonun tarayıcısı: karttaki adres (`/zeka`) ve 6 haneli kod. Sayfa şifresizdir, yalnız kendi ağında gir.
+3. SD kartın köküne `anahtar.txt`; kart okur ve dosyayı siler.
+
+Anahtar yalnız kartın kalıcı belleğinde (NVS) durur: geri gösterilmez, günlüğe, yedeğe, Firebase'e yazılmaz. Kart
+kaybolursa AI Studio'dan silmek yeter. CI, depoda anahtara benzeyen bir şey görürse derlemeyi durdurur.
+Anahtar yokken atölye, planlar ve hatırlatmalar eskisi gibi çalışır.
+
+## Planlar
+
+Daxen'e söyle ("yarın 18:30 dişçi") ya da sohbette **Planlar → Plan ekle**. Vakti gelince kart kendi saatinden
+bildirim verir, ses ve ışıkla; internet gerekmez.
+
+Telefonun takvimiyle ortak kullanmak için telefon uygulamasında Ayarlar → **Daxen ve takvim** açılır (kapalı gelir, takvim
+izni ister). O zaman:
+
+- Takvimin 7 günü karta gelir; bunlar 10 dakika önceden hatırlatılır.
+- Karttan eklenen plan takvime yazılır, karttan silinince takvimden de silinir.
+- Takvimde doğrudan açılmış bir plan karttan silinemez.
+- Uygulama kapalıyken Android en sık 15 dakikada bir eşitler.
+
+## Kart doktoru
+
+Kart 5 dakikada bir ve uygulama değişince bir satır ölçüm tutar: boş bellek, en büyük parça, saniyedeki tur, en uzun
+kare, Wi-Fi gücü ve kopmaları, açık uygulama. Son 200 satır senin Firebase'inde (`kart/olcum`).
+
+**Ayarlar → Sistem → Kendini sına** üç noktaya dokunmanı ister, sonra belleği, SD'yi, Wi-Fi'yi, bulutu ve ekranı dener:
+
+| Satır | İyi sayılan |
+| --- | --- |
+| Dokunma | en çok 14 piksel sapma |
+| Bellek | en büyük parça 38 KB ve üstü (şifreli bağlantı bunu ister) |
+| SD kart | en az 40 KB/sn yazma, 2 KB'lık kare okuması 10 ms'nin altında |
+| Wi-Fi | -70 dBm ve üstü |
+| Bulut | 5 saniyenin altında yanıt |
+| Ekran | tam ekran 40 ms'nin, atölyenin en uzun adımı 60 ms'nin altında |
+
+Rapor SD'ye (`/daxen/sys/sina.txt`) ve buluta yazılır. Telefon uygulamasında Ayarlar → **Kart raporu → Paylaş** raporu ve
+son ölçümleri düz metin olarak verir.
+
+## Araçlar'dan çıkanlar
+
+YKS (plan, soru sayacı, denemeler, geri sayım) ve eski kahraman Araçlar'da yok; ikisi de müzik oturumunda duruyor.
+**Kayıtlar silinmedi:** NVS'de, SD'de ve bulutta. Kronometre, Pomodoro ve odak modu ayrı uygulama oldu: **Odak**. İkinci
+odağın 25 dakikadan kısa sürmesi de düzeldi. Mağaza'daki Deneme uygulaması kalktı; SD'de kurulu olan silinmez.
+
+## Kod
+
+| Dosya | İş |
+| --- | --- |
+| `src/os/atolye.h`, `golge_veri.h` | Sahne ve çizici; zemin ve yamalar flaşta, kareler varlık paketinde |
+| `src/os/atolye_is.h` | Ne yapacağının sırası, dokunma, olaylar |
+| `src/os/soz.h`, `src/apps/daxen.h` | Sözü isteme ve yerine koyma; sohbet ve plan ekranları |
+| `src/core/zeka.h`, `kisilik.h`, `src/sys/zeka.h` | İstek ve cevap (saf), kişilik metni, ağ işleri |
+| `src/core/ajanda.h` | Planlar, hatırlatma, telefonla eşleşme |
+| `src/core/doktor.h`, `src/os/doktor.h` | Ölçümler ve Kendini sına |
+| `src/apps/settings_daxen.h`, `src/apps/odak.h` | Ayar satırları; Odak uygulaması |
+| `app/native/java/…/{Takvim,Esitle,DaxenPlugin}.java` | Telefonun takvimi |
+| `tools/make_assets.py` | `assets/golge/golge.bin` → varlık paketi ve `golge_veri.h` |
+
+Hepsi `DX_DAXEN` altındadır; müzik yazılımının kodu değişmez. Çizim: saniyede 8 adım, yalnız değişen kutular, var olan
+264×52'lik ara bellekte kurulup basılır. Benzetimde adım başına ortalama ~2.400 piksel, %95'i ~4.100'ün altında.
+Testler: `test/host/daxen_host.cpp`, `daxen_soz.h`; telefon tarafı `app/tests/takvim.test.mjs`.

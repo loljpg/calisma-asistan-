@@ -2,6 +2,11 @@
 
 Bu dosya tek başına yeter: kod oturumu buradan yapabilir. Kod dalı **dev/daxen** (okunan hali 14a27b8). Kartta hiçbir şey denenmedi; süre ve bellek sayıları ölçüldü denmedikçe hesaptır.
 
+**Durum:** yedi adım yapıldı; kartın bugünkü hali [../daxen.md](../daxen.md). Bu dosya tasarım ve gerekçe olarak durur.
+Plandan ayrılan yerler: ölçümler `device/olcum` yerine `kart/olcum`'da; plan ekleme ve silme `device/events` yerine
+`device/plan`'da; müzikte ölçüm tutulmaz (müziğe dokunulmadı); oyun köşesindeki kahraman, XP ve kimlik kartı önerildiği gibi
+Araçlar'da kalktı; kalın dar yazı tipi eklenmedi.
+
 ## Yetki
 - Sahibi yapımı ve yayını onayladı (28 Aralık 2026): kod dev/daxen'de yapılır; bitince, testler ve CI yeşilse yeniden sormadan main'e gönderilip yayınlanır. Öbür işler için "yayınla" gene ayrı istenir.
 - Yayın notunda kartta neyin denenmediği ve ilk neye bakılacağı yazar.

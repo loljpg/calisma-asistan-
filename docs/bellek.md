@@ -18,8 +18,11 @@ karşılaştırılır; her 1 KB düşüşte günlüğe yazılır (`/daxen/sys/gu
 | Durağan değişkenler (.data + .bss) | ~63 KB | ESP-IDF, Wi-Fi ve yazılım birlikte (Bluetooth yok; yerel derlemede 64,6 KB, önce 74,1 KB) |
 | Çekirdek görevi (arayüz, servisler) | 8 KB yığın | Arduino döngü görevi |
 | Ağ görevi | 12 KB yığın | Şifreli bağlantı el sıkışması burada (açılıştaki güncelleme denetimi dahil; ölçülen 6,4 KB) |
-| Ara bellek (büyük rakamlar, kahraman) | 6,9 KB | 4 bit, 16 renkli palet; 16 bit olsaydı 27,5 KB |
-| Ekranın doluluk haritası (kahraman) | 2,4 KB | Hangi 2 × 2 pikselde yazı ya da kutu var (`ui/occ.h`); kahraman oralara çizmez |
+| Ara bellek (büyük rakamlar, Daxen ya da kahraman) | 6,9 KB | 4 bit, 16 renkli palet; 16 bit olsaydı 27,5 KB |
+| Ekranın doluluk haritası (kahraman; yalnız müzik oturumunda) | 2,4 KB | Hangi 2 × 2 pikselde yazı ya da kutu var (`ui/occ.h`); kahraman oralara çizmez |
+| Atölye (`os/atolye.h`) | 2 KB kare + birkaç yüz bayt | Karakterin karesi SD'den tek okumayla gelir; zemin ve yamalar flaşta |
+| Konuşma ve planlar (`core/zeka.h`, `ajanda.h`) | en çok ~6 KB metin + ~2 KB | Son 24 mesaj, mesajların toplamı 6.000 baytla sınırlı |
+| Ölçümler (`core/doktor.h`) | ~0,5 KB | Son 12 satır; ötekiler bulutta |
 | Yazı tiplerinin karakter dizinleri | yaklaşık 4 KB | İlk kullanımda |
 | Glif önbelleği | 16 KB + 4 KB dizin (müzik oturumunda 8 + 2 KB) | Harf görüntüleri SD'den bir kez okunur, sonra buradan; dolunca en eskilerin üstüne yazılır (`ui/font.h`) |
 | Günlük halkası | 2 KB | Son satırlar, SD yokken de |
@@ -45,6 +48,7 @@ Kendi yığını ya da büyük tamponu olan işler başlamadan önce bellek bek�
 | Gözcü bağlantısı | UDP soketi + 1,5 KB tampon; harita gelirken parça birleştirici 1,3 KB | 1,5 KB | Wi-Fi bağlıyken soket açık; tampon ilk pakette alınır |
 | Oda Nöbetçisi | ~4 KB durağan (geçmiş, öğrenme tamponu, olaylar) | — | Hep (servis 40 ms); CSI yalnızca kurulu ya da uygulama açıkken |
 | Yön bul, düğümler, Bluetooth (fw-v146) | Yön bul halkası ~0,5 KB ve 8 dilim (durağan); düğüm tablosu 4 × ~40 B; düğüm soketi 1 KB alım tamponu (yalnız Radar listesi tutulurken); cihaz kaydı +22 B (düğüm sinyalleri, en çok 48 + 16 Bluetooth) | 1 KB | Radar açıkken ya da Gözcü bağlıyken |
+| Daxen'e soru | İkinci şifreli bağlantı ~38 KB + istek en çok ~7 KB | 38 KB | Soru sorulunca; en büyük parça 48 KB'ın altındaysa önce bulutun canlı akışı kapanır, sonra kendiliğinden açılır |
 | Satranç motoru | Konum tablosu ve hamle yığını tek blok: boş belleğe göre 59 KB'tan 13 KB'a (müzik oturumunda en çok 16 KB); 6 KB karma tablosu (sığarsa); süreç yığını 16 KB (müzik oturumunda 10 KB) | Blok kadar | Blok satranç açıkken; süreç DAXEN düşünürken, ipucu ve analizde, İmkansız'da sen düşünürken de |
 | Gölge Kılıcı | Çizici tabloları + 8 satırlık bant ~21,9 KB (en büyük parça), ekrandaki kol ve kılıç ~1,9 KB (ayrı blok; seçili kılıç ve piksel paletleri dahil), oyun ~2,3 KB, telefon bağlantısı ~1 KB (UDP soketi her karede okunur, ayrı görev yok) | 21,9 KB | Oyun ekranı açıkken (menü dahil); önce bulut akışı bırakılır, sığana dek 5 sn denenir. Kapanınca hepsi geri verilir |
 
