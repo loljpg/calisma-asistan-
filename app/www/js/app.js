@@ -196,12 +196,25 @@ function afterSync() {
   if (app.route === 'settings') settings.refreshSyncInfo();
   updateLive();
 }
+// Takvim paylaşımı (Ayarlar → Daxen ve takvim): açılışta, öne gelince ve kartta plan değişince bir tur
+let takvimTimer = null;
+function takvimTuru(delay = 0) {
+  if (!isSignedIn() || !native.takvimVar()) return;
+  clearTimeout(takvimTimer);
+  takvimTimer = setTimeout(async () => {
+    try {
+      settings.takvimGeldi(await native.takvimEsitle(store.state.settings.cloud));
+    } catch (e) {
+      console.warn('Takvim', e);
+    }
+  }, delay);
+}
 app.syncNow = (opts) => syncNow(opts).finally(afterSync);
 
 // Uygulama açıkken masa saatiyle canlı bağlantı; arka planda kapanır.
 let appActive = true;
 function updateLive() {
-  if (appActive && isSignedIn()) startLive({ onChange: afterSync, onEvents: () => scheduleSync(300) });
+  if (appActive && isSignedIn()) startLive({ onChange: afterSync, onEvents: () => scheduleSync(300), onPlan: () => takvimTuru(500) });
   else stopLive();
 }
 
@@ -237,10 +250,14 @@ render();
 refreshNotifications();
 scheduleSync(500);
 updateLive();
+takvimTuru(1500);
 native.onAppState((active) => {
   appActive = active;
   updateLive();
-  if (active) scheduleSync(0);
+  if (active) {
+    scheduleSync(0);
+    takvimTuru(1000);
+  }
   else if (isSignedIn()) runSync({ flush: true });
 });
 native.onBackButton(() => {

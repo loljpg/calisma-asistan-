@@ -42,6 +42,10 @@ users/{uid}/
     timer         Ortak kronometre: ikisi de yazar, ikisi de okur
     gesture       El Laboratuvarı (kamera) yazar, cihaz okur
     elab          Cihaz yazar: El Laboratuvarı'nın güncel kimlik belgesi
+    plan          Cihaz yazar: kartta eklenen (ve silinen) planlar; telefon takvime işler
+    ajanda        Telefon yazar: takvimin 7 günü; cihaz okur ve hatırlatır
+  kart/           Canlı akışın dışında: cihaz bağlanınca her seferinde inmesin
+    sohbet        Cihaz yazar: Daxen ile son konuşma (başka kartta ya da SD değişince sürer)
 ```
 
 İki taraf da `users/{uid}/device.json` adresini **canlı akışla** (REST streaming, `Accept: text/event-stream`)
@@ -102,6 +106,31 @@ Cihaz bunu dakikada bir yazar. Telefon son 3 dakikada haber alırsa "Masa saati 
   diğer taraf yalnızca kronometresini kapatır, böylece süre iki kez sayılmaz.
 - `rev`: değişiklik zamanı. Her taraf yalnızca gördüğü en yeni `rev`'den büyük olanı uygular;
   kendi yazdığının yankısını böylece yok sayar.
+
+### device/plan ve device/ajanda (ortak plan)
+
+Planların sahibi telefonun takvimidir. Uygulamada **Ayarlar → Daxen ve takvim → Takvimi kartla paylaş** açılınca
+Android eklentisi (`app/native/java`) ikisini eşler: uygulama açıkken hemen, kapalıyken en sık 15 dakikada bir.
+
+```json
+// device/plan (kart yazar; bekleyen yoksa yok)
+{ "k3": { "t": 1795580000000, "a": "Dişçi" }, "k2": { "t": 1795570000000, "a": "Kargo", "s": 1 } }
+// device/ajanda (telefon yazar)
+{ "p": [ { "t": 1795580000000, "a": "Dişçi", "k": 3 }, { "t": 1795600000000, "a": "Doğum günü", "g": 1 } ], "at": 1795500000000 }
+```
+
+- `t` ms, `a` ad (tek satır, en çok 60 bayt), `g: 1` bütün gün (`t` yerel gece yarısı), `s: 1` kartta silindi.
+- `k` kartta eklenen planın numarasıdır. Telefon planı takvime yazar ve ajandada numarasıyla geri bildirir; kart o
+  zaman bekleyen kaydı bırakır, sonrasını takvim belirler (telefonda saati değişirse kartta da değişir).
+- Kartta silinen numaralı plan `s: 1` ile bekler; telefon **yalnız kendi açtığı**, tekrarı olmayan ve vakti
+  geçmemiş etkinliği siler. Takvimde elle açılmış etkinlik karttan silinemez.
+- Paylaşım kapatılınca telefon `device/ajanda`'yı siler; kart takvimi unutur, karttan eklenmiş olanlar kartta kalır.
+- Numara hiç yeniden kullanılmaz; kart sıfırlanıp baştan sayarsa eşleme ad ve saatle ayırt edilir (`Esle.java`).
+
+### kart/sohbet
+
+`{ "m": [ { "k": 0, "r": 0, "at": 1795580000, "t": "…" } ] }`: `k` 0 kişi, 1 Daxen, 2 kart olayı, 3 bilgi; `r` ruh.
+Kartta konuşma yokken okunur. Ayarlar → Daxen → Konuşmayı sil ikisini de siler. Yapay zekâ anahtarı buluta **yazılmaz**.
 
 ### device/gesture
 

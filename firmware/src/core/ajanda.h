@@ -1,17 +1,18 @@
 #pragma once
-// Ortak plan (docs/daxen/plan.md "Ortak plan"). İki kaynak: kartta eklenenler (NVS "golge"/"plan") ve telefonun
-// takviminden gelen 7 gün (device/ajanda; SD'de saklanır, internetsiz de hatırlatılır). Kartta eklenen plan buluta
-// da yazılır (device/plan); telefon takvime ekler ve ajandada "k" ile geri bildirir, o zaman iki kez sayılmaz.
+// Ortak plan (docs/firebase.md "device/plan"). Planların sahibi telefonun takvimidir: 7 gün device/ajanda ile gelir,
+// SD'de saklanır, internetsiz de hatırlatılır. Kartta eklenen plan NVS'te ("golge"/"plan") ve device/plan'da bekler;
+// telefon takvime yazıp ajandada numarasıyla ("k") geri bildirince karttaki bekleyen kayıt düşer. Kartta silinen
+// numaralı plan "silindi" diye yazılır, telefon takvimden siler. Telefon uygulaması yoksa plan yalnız kartta yaşar.
 
 #include "jsmini.h"
 
 #define AJ_DOSYA "/daxen/sys/ajanda.json"
 static const int AJ_KART = 12, AJ_TAKVIM = 40;
-enum : uint8_t { AJ_K, AJ_T, AJ_G };  // kartta eklendi, takvimden, takvimden (bütün gün)
+enum : uint8_t { AJ_K, AJ_T, AJ_G, AJ_S };  // kartta bekliyor, takvimden, takvimden (bütün gün), kartta silindi
 struct Plan {
   uint32_t at = 0;  // Unix saniyesi
   uint8_t tur = AJ_K;
-  uint16_t kim = 0;  // kartta eklenenin numarası (takvimden gelirse karşılığı, yoksa 0)
+  uint16_t kim = 0;  // kartta eklenenin numarası; takvimde açılmış etkinlikte 0
   String ad;
 };
 static std::vector<Plan> ajKart, ajTakvim;  // Lock ile
@@ -53,7 +54,7 @@ static String ajAd(const String& s) {  // tek satır, en çok 60 bayt, harf orta
 
 static void ajKaydet() {  // NVS: her plan bir satır
   String s;
-  for (auto& p : ajKart) s += String(p.at) + "|" + String(p.kim) + "|" + p.ad + "\n";
+  for (auto& p : ajKart) s += String(p.at) + "|" + String(p.kim) + (p.tur == AJ_S ? "|1|" : "|0|") + p.ad + "\n";
   prefs.begin("golge", false);
   prefs.putString("plan", s);
   prefs.end();
@@ -84,14 +85,39 @@ static bool ajTakvimOku(const String& json) {  // device/ajanda: {"p":[{"t":ms,"
     if (!v[i].at || !v[i].ad.length() || (int)i >= AJ_TAKVIM) v.erase(v.begin() + i);
     else i++;
   Lock l;
+  bool dustu = false;
+  for (size_t i = 0; i < ajKart.size();) {
+    bool var = false;
+    for (size_t j = 0; j < v.size();) {
+      if (v[j].kim != ajKart[i].kim) {
+        j++;
+      } else if (ajKart[i].tur == AJ_S) {
+        v.erase(v.begin() + j);  // telefon henüz silmedi
+      } else {
+        var = true, j++;
+      }
+    }
+    if (var) ajKart.erase(ajKart.begin() + i), dustu = true;
+    else i++;
+  }
+  if (dustu) ajKaydet();
   ajTakvim.swap(v);
   ajTamam = true;
   return true;
 }
+static void ajTakvimBitti() {  // telefonda paylaşım kapatıldı: takvim gider, kartta eklenmiş olanlar kartta kalır
+  Lock l;
+  bool geldi = false;
+  for (auto& p : ajTakvim)
+    if (p.kim) p.tur = AJ_K, ajKart.push_back(p), geldi = true;
+  ajTakvim.clear();
+  ajTamam = false;
+  if (geldi) ajKaydet();
+}
 static void ajYukle() {
   if (ajYuklu) return;
-  ajYuklu = true;
   Lock l;
+  if (ajYuklu) return;
   prefs.begin("golge", true);
   String s = prefs.getString("plan", "");
   prefs.end();
@@ -102,16 +128,18 @@ static void ajYukle() {
     String r = s.substring(a, b);
     a = b + 1;
     int i = r.indexOf('|'), j = r.indexOf('|', i + 1);
-    if (i < 0 || j < 0) continue;
+    if (i < 0 || j < 0 || r[j + 1] == 0 || r[j + 2] != '|') continue;
     Plan p;
-    p.at = strtoul(r.c_str(), nullptr, 10), p.kim = r.substring(i + 1, j).toInt(), p.ad = r.substring(j + 1);
-    if (p.at && p.ad.length() && (int)ajKart.size() < AJ_KART) ajKart.push_back(p);
+    p.at = strtoul(r.c_str(), nullptr, 10), p.kim = r.substring(i + 1, j).toInt(), p.ad = r.substring(j + 3);
+    if (r[j + 1] == '1') p.tur = AJ_S;
+    if (p.at && p.kim && p.ad.length()) ajKart.push_back(p);
   }
   if (sdOk && SD.exists(AJ_DOSYA)) {
     File f = SD.open(AJ_DOSYA);
     if (f && f.size() < 8000) ajTakvimOku(f.readString());
     if (f) f.close();
   }
+  ajYuklu = true;
 }
 
 // Gelecek planlar, zamana göre. Bütün günlük takvim kayıtları o gün bitene kadar görünür
@@ -121,13 +149,9 @@ static std::vector<Plan> ajListe(uint32_t su = 0) {
   std::vector<Plan> v;
   Lock l;
   for (auto& p : ajKart)
-    if (p.at > su) v.push_back(p);
-  for (auto& p : ajTakvim) {
-    bool var = p.at + (p.tur == AJ_G ? 86400 : 0) > su;
-    for (auto& k : ajKart)
-      if (p.kim && p.kim == k.kim) var = false;  // kartta zaten var
-    if (var) v.push_back(p);
-  }
+    if (p.at > su && p.tur == AJ_K) v.push_back(p);
+  for (auto& p : ajTakvim)
+    if (p.at + (p.tur == AJ_G ? 86400 : 0) > su) v.push_back(p);
   std::stable_sort(v.begin(), v.end(), [](const Plan& a, const Plan& b) { return a.at < b.at; });
   return v;
 }
@@ -154,11 +178,17 @@ static bool ajEkle(uint32_t at, const String& ad) {
   Lock l;
   uint32_t su = time(nullptr);
   for (size_t i = 0; i < ajKart.size();)
-    if (ajKart[i].at + 86400 < su) ajKart.erase(ajKart.begin() + i);  // bir günden eskiler
+    if (ajKart[i].at + (ajKart[i].tur == AJ_S ? 0 : 86400) < su) ajKart.erase(ajKart.begin() + i);  // bir günden eskiler
     else i++;
-  for (auto& p : ajKart)
+  int n12 = 0;
+  for (auto& p : ajKart) {
+    if (p.tur != AJ_K) continue;
     if (p.at == at && p.ad == a) return true;  // aynısı var
-  if ((int)ajKart.size() >= AJ_KART) return false;
+    n12++;
+  }
+  for (auto& p : ajTakvim)
+    if (p.at == at && p.ad == a) return true;
+  if (n12 >= AJ_KART) return false;
   prefs.begin("golge", false);  // numara hiç yeniden kullanılmaz: telefon eşleştirmeyi onunla yapar
   uint16_t n = prefs.getUShort("planno", 0) + 1;
   prefs.putUShort("planno", n ? n : 1);
@@ -169,21 +199,30 @@ static bool ajEkle(uint32_t at, const String& ad) {
   ajKaydet();
   return true;
 }
-// Yalnız kartta eklenen silinir; takvimdeki kayıt telefondan silinir (yanlış anlaşılan bir söz randevuyu götürmesin)
+// Yalnız karttan eklenmiş plan silinir; takvimde açılmış etkinlik telefondan silinir (yanlış anlaşılan bir söz
+// randevuyu götürmesin). Silinen, vakti geçene kadar "silindi" diye durur: telefon görünce takvimden siler
 static bool ajSil(const Plan& q) {
+  if (!q.kim) return false;
   Lock l;
-  for (size_t i = 0; i < ajKart.size(); i++)
-    if (q.kim && ajKart[i].kim == q.kim) {
-      ajKart.erase(ajKart.begin() + i);
-      for (size_t j = 0; j < ajTakvim.size();)
-        if (ajTakvim[j].kim == q.kim) ajTakvim.erase(ajTakvim.begin() + j);
-        else j++;
-      ajKaydet();
-      return true;
-    }
-  return false;
+  bool var = false;
+  auto cik = [&](std::vector<Plan>& v) {
+    for (size_t i = 0; i < v.size();)
+      if (v[i].kim == q.kim && v[i].tur != AJ_S) v.erase(v.begin() + i), var = true;
+      else i++;
+  };
+  cik(ajKart), cik(ajTakvim);
+  if (!var) return false;
+  int s = 0, ilk = -1;
+  for (int i = 0; i < (int)ajKart.size(); i++)
+    if (ajKart[i].tur == AJ_S) s++, ilk = ilk < 0 ? i : ilk;
+  if (s >= AJ_KART) ajKart.erase(ajKart.begin() + ilk);
+  Plan p = q;
+  p.tur = AJ_S;
+  ajKart.push_back(p);
+  ajKaydet();
+  return true;
 }
-// device/plan: {"<numara>":{"t":ms,"a":"ad"}}; boşsa null
+// device/plan: {"k<numara>":{"t":ms,"a":"ad"[,"s":1]}}, s: silindi; boşsa null
 static String ajBulut() {
   Lock l;
   if (ajKart.empty()) return "null";
@@ -191,27 +230,24 @@ static String ajBulut() {
   for (auto& p : ajKart) {
     s += (s.length() > 1 ? ",\"k" : "\"k") + String(p.kim) + "\":{\"t\":" + String(p.at) + "000,\"a\":\"";
     zkKacis(s, p.ad.c_str());
-    s += "\"}";
+    s += p.tur == AJ_S ? "\",\"s\":1}" : "\"}";
   }
   return s + "}";
 }
 
-// Hatırlatma: kartta eklenen vaktinde, takvimdeki 10 dakika önce, bütün günlükler hatırlatılmaz. son: geçen
+// Hatırlatma: karttan eklenmiş olan vaktinde, takvimdeki 10 dakika önce, bütün günlükler hatırlatılmaz. son: geçen
 // denetimin anı; saat atlarsa (elle ayar, uzun bir iş) en çok 10 dakika geriye bakılır
 static std::vector<Plan> ajVakti(uint32_t& son, uint32_t su) {
   std::vector<Plan> v;
   if (!son || son > su) son = su - 1;
   if (su - son > 600) son = su - 600;
   Lock l;
-  auto bak = [&](const Plan& p, uint32_t once) {
-    if (p.at - once > son && p.at - once <= su) v.push_back(p);
+  auto bak = [&](const Plan& p) {
+    uint32_t t = p.at - (p.kim ? 0 : 600);
+    if (p.tur != AJ_G && p.tur != AJ_S && t > son && t <= su) v.push_back(p);
   };
-  for (auto& p : ajKart) bak(p, 0);
-  for (auto& p : ajTakvim) {
-    bool kart = p.tur == AJ_G;
-    for (auto& k : ajKart) kart |= p.kim && p.kim == k.kim;
-    if (!kart) bak(p, 600);
-  }
+  for (auto& p : ajKart) bak(p);
+  for (auto& p : ajTakvim) bak(p);
   son = su;
   return v;
 }

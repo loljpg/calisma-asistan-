@@ -147,7 +147,7 @@ static void sbDrawPlanlar() {
       const Plan& p = sbPl[sbIlk + r];
       Plan q = p;
       q.ad = "";
-      listRow(y, SBP_ROW, p.tur == AJ_K ? I_BELL : I_PHONE, p.ad, "", ajYaz(q), false);
+      listRow(y, SBP_ROW, p.kim ? I_BELL : I_PHONE, p.ad, "", ajYaz(q), false);
     }
     fillBg(0, HDR_H, SCR_W, 4);
     fillBg(0, HDR_H + 4 + SBP_N * SBP_ROW, SCR_W, SB_BAR - HDR_H - 4 - SBP_N * SBP_ROW);
@@ -173,8 +173,12 @@ static void sbPlanTap(int x, int y) {
   int i = sbIlk + (y - HDR_H - 4) / SBP_ROW;
   if (y < HDR_H + 4 || i >= sbIlk + SBP_N || i >= (int)sbPl.size()) return;
   Plan p = sbPl[i];
-  if (p.tur != AJ_K) return alertBox(p.ad, ajYaz(p) + ". Telefonun takviminden geliyor; oradan değiştirilir ve silinir.");
-  dialog(p.ad, ajYaz(p), {"Kapat", "Sil"}, [p](int c) {
+  Plan q = p;
+  q.ad = "";
+  String z = ajYaz(q);
+  z.trim();
+  if (!p.kim) return alertBox(p.ad, z + ". Telefonun takviminden geliyor; oradan değiştirilir ve silinir.");
+  dialog(p.ad, z + (p.tur == AJ_K ? "." : ". Silersen telefonun takviminden de silinir."), {"Kapat", "Sil"}, [p](int c) {
     if (c != 1) return;
     ajSil(p);
     dataDirty = true;

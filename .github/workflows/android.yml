@@ -52,6 +52,9 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Takvim eklentisi (native/java), izinler ve arka plan işi
+        run: node native/kur.mjs
+
       - name: İkonlar ve sürüm kodu
         run: |
           cp -r resources/android/res/. android/app/src/main/res/

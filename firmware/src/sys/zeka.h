@@ -46,6 +46,15 @@ static void zkNetPump() {
 // --- Ortak hafıza (Firebase) ---
 static void ajAjandaGeldi(const String& json) {  // telefonun takvimi: bellekte ve SD'de
   static uint32_t son = 0;
+  ajYukle();
+  if (json == "null") {  // telefonda paylaşım kapalı
+    if (!ajTamam) return;
+    ajTakvimBitti();
+    son = 0;
+    if (sdOk) SD.remove(AJ_DOSYA);
+    dataDirty = true;
+    return;
+  }
   uint32_t h = 2166136261u;
   for (size_t i = 0; i < json.length(); i++) h = (h ^ (uint8_t)json[i]) * 16777619u;
   if (h == son || !ajTakvimOku(json)) return;
@@ -84,7 +93,8 @@ static void zkBulutPump() {
     ajandaAt = millis() | 1;
     netPhase = "ajanda";
     String r = httpsRequest("GET", fbUrl("device/ajanda"), "", kod);
-    if (oldu() && r != "null") ajAjandaGeldi(r);
+    if (oldu()) ajAjandaGeldi(r);
+    else ajandaAt = 0;  // bir dakika sonra yeniden
     return;
   }
   if (!sordu && zkMYuklu && zkVar) {  // SD'de konuşma yoksa buluttaki sürer

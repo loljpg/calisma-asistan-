@@ -45,6 +45,32 @@ export function onAppState(handler) {
   }
 }
 
+// Takvim ve paylaşma eklentisi (native/java). Tarayıcıda ve eski kurulumda yok.
+let daxenPlugin = null;
+function daxen() {
+  if (daxenPlugin) return daxenPlugin;
+  const register = capExports()?.registerPlugin;
+  if (!register || !isNative() || !window.Capacitor?.isPluginAvailable?.('Daxen')) return null;
+  daxenPlugin = register('Daxen');
+  return daxenPlugin;
+}
+const oturum = (c) => ({ dbUrl: c?.dbUrl || '', apiKey: c?.apiKey || '', refreshToken: c?.refreshToken || '', uid: c?.uid || '' });
+
+export const takvimVar = () => !!daxen();
+export const takvimDurum = async () => daxen()?.durum() ?? null;
+export const takvimAc = async (cloud) => daxen()?.ac(oturum(cloud)) ?? null;
+export const takvimKapat = async () => daxen()?.kapat() ?? null;
+// Paylaşım açıksa bir tur yapar: karttaki planlar takvime, takvimin 7 günü karta. Kapalıysa bir şey yapmaz.
+export const takvimEsitle = async (cloud) => daxen()?.esitle(oturum(cloud)) ?? null;
+
+// Düz metni telefonun paylaşma penceresiyle verir; olmazsa panoya bırakılması için false döner.
+export async function metinPaylas(baslik, metin) {
+  const p = daxen();
+  if (!p) return false;
+  await p.paylas({ baslik, metin });
+  return true;
+}
+
 // dark: koyu arka plan, yani durum çubuğunda açık renkli simgeler.
 export async function setSystemBars(dark) {
   try {

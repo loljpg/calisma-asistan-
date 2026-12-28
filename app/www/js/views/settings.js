@@ -2,7 +2,7 @@
 import { store } from '../store.js';
 import { icon, esc, radio, openSheet, setSheet, closeSheet, sheetHead, toast, copyText } from '../ui.js';
 import { askClaude, MODELS } from '../ai.js';
-import { BUILD, ensureNotifPermission } from '../native.js';
+import { BUILD, ensureNotifPermission, takvimVar, takvimDurum, takvimAc, takvimKapat } from '../native.js';
 import * as L from '../logic.js';
 import { syncState, isSignedIn, connect, disconnect, restoreFromCloud, liveOpen } from '../sync.js';
 
@@ -62,6 +62,41 @@ function cloudSection(app) {
   </div>`;
 }
 
+// ---------- Daxen ve takvim ----------
+let takvim = null;  // eklentinin son durumu: { acik, izin, son, sayi, hata, takvim }
+
+export function takvimYazi(t, now = Date.now()) {
+  if (!t) return '…';
+  if (!t.acik) return 'Kapalı';
+  if (t.hata) return t.hata;
+  if (!t.son) return 'Henüz eşitlenmedi';
+  const dk = Math.round((now - t.son) / 60000);
+  return `${t.sayi} plan · ${dk < 1 ? 'az önce' : dk < 60 ? `${dk} dk önce` : new Date(t.son).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+}
+
+export function takvimGeldi(t) {
+  if (t) takvim = t;
+  const y = document.querySelector('[data-takvim-durum]');
+  const k = document.querySelector('[data-takvim-ac]');
+  const a = document.querySelector('[data-takvim-ad]');
+  if (y) y.textContent = takvimYazi(takvim);
+  if (k) k.checked = !!takvim?.acik;
+  if (a) a.textContent = takvim?.takvim || '—';
+}
+
+function daxenSection() {
+  if (!isSignedIn() || !takvimVar()) return '';
+  takvimDurum().then(takvimGeldi).catch(() => {});
+  return `
+  <h2 class="set-title">Daxen ve takvim</h2>
+  <div class="set-group surface">
+    <div class="set-row"><label for="takvim">Takvimi kartla paylaş</label><input class="toggle" id="takvim" type="checkbox" data-takvim-ac ${takvim?.acik ? 'checked' : ''} data-action="settings:takvimAc"></div>
+    <div class="set-row"><span class="lbl">Durum</span><span class="muted small" data-takvim-durum>${esc(takvimYazi(takvim))}</span></div>
+    <div class="set-row"><span class="lbl">Planların yazıldığı takvim</span><span class="muted small" data-takvim-ad>${esc(takvim?.takvim || '—')}</span></div>
+    <div class="set-row stack"><p class="hint">Önündeki 7 günün etkinlik adları ve saatleri kendi Firebase’ine yazılır, kart oradan okuyup hatırlatır. Daxen’e soru sorduğunda sıradaki planların Google’a da gider. Kartta eklediğin plan takvimine yazılır; kartta silersen yalnız o silinir. Uygulama kapalıyken en sık 15 dakikada bir güncellenir.</p></div>
+  </div>`;
+}
+
 export function render(app) {
   const st = app.s.settings;
   return `
@@ -116,6 +151,7 @@ export function render(app) {
   </div>
 
   ${cloudSection(app)}
+${daxenSection()}
 
   <h2 class="set-title">Veri</h2>
   <div class="set-group surface">
@@ -213,7 +249,21 @@ export const actions = {
     }
   },
 
-  cloudLogout(el, app) {
+  async takvimAc(el, app) {
+    const ac = !takvim?.acik;
+    el.disabled = true;
+    try {
+      takvimGeldi(await (ac ? takvimAc(app.s.settings.cloud) : takvimKapat()));
+      if (!ac) toast('Takvim paylaşımı kapandı. Takvimindeki etkinlikler duruyor.');
+      else if (!takvim?.hata) toast('Takvim kartla paylaşılıyor.');
+    } finally {
+      el.disabled = false;
+      setTimeout(() => takvimGeldi(null));  // tarayıcı, engellenen tıklamada kutuyu eski haline çeviriyor
+    }
+  },
+
+  async cloudLogout(el, app) {
+    if (takvim?.acik) takvim = await takvimKapat().catch(() => null);
     disconnect();
     app.render();
     toast('Bu telefonda buluttan çıkış yapıldı. Verilerin telefonda duruyor.');

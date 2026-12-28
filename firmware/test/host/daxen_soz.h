@@ -99,17 +99,34 @@ static void testPlan() {
   // yeniden başlayınca durur
   ajKart.clear(), ajYuklu = false;
   CHECK(ajListe().size() == 2);
-  // takvim: karttakinin karşılığı iki kez sayılmaz, bozuk veri eskisini bozmaz
+  // takvim: telefon numarasıyla geri bildirince bekleyen kayıt düşer; bozuk veri eskisini bozmaz
   auto ms = [](const char* z) { return String(ajCoz(z)) + "000"; };
   String j = "{\"at\":1,\"p\":[{\"t\":" + ms("2027-01-04 16:00") + ",\"a\":\"Ekmek al\",\"k\":2},{\"a\":\"Toplantı\",\"t\":" + ms("2027-01-07 09:00") +
              "},{\"t\":" + ms("2027-01-06 00:00") + ",\"a\":\"Doğum günü\",\"g\":1},{\"t\":0,\"a\":\"bozuk\"},{\"t\":" + ms("2027-01-04 09:00") + ",\"a\":\"geçti\"}]}";
   CHECK(ajTakvimOku(j) && ajListe().size() == 4 && !ajTakvimOku("{\"p\":[{\"t\":1") && !ajTakvimOku("[]") && !ajTakvimOku("null") && ajListe().size() == 4);
+  CHECK(ajKart.size() == 1 && ajKart[0].kim == 1 && ajGonder);
   L = ajListe();
   CHECK(L[2].ad == "Doğum günü" && ajYaz(L[2]) == "Çar Doğum günü" && ajYaz(L[3]) == "Per 09:00 Toplantı");
   String kart = zkKart();
   CHECK(kart == "KART: şu an 2027-01-04 14:00, Pazartesi. Planlar: 1) 2027-01-04 16:00 Ekmek al; 2) 2027-01-05 18:30 Dişçi / randevu saat; "
                 "3) 2027-01-06 bütün gün Doğum günü; 4) 2027-01-07 09:00 Toplantı.");
-  CHECK(!ajSil(L[3]) && ajSil(L[0]) && ajListe().size() == 3);  // takvimdeki karttan silinmez; karttaki eşiyle gider
+  CHECK(ajEkle(ajCoz("2027-01-04 16:00"), "Ekmek al") && ajKart.size() == 1);  // takvime yazılmış olan ikinci kez eklenmez
+  CHECK(!ajSil(L[3]) && ajSil(L[0]) && !ajSil(L[0]) && ajListe().size() == 3);  // takvimde açılmış olan karttan silinmez
+  String sil = "\"k2\":{\"t\":" + ms("2027-01-04 16:00") + ",\"a\":\"Ekmek al\",\"s\":1}";
+  CHECK(ajBulut().indexOf(sil) > 0);
+  CHECK(ajTakvimOku(j) && ajListe().size() == 3);  // telefon daha silmemiş: kartta geri gelmez
+  ajKart.clear(), ajTakvim.clear(), ajYuklu = false;
+  CHECK(ajListe().size() == 1 && ajKart.size() == 2 && ajBulut().indexOf(sil) > 0);  // yeniden başlayınca da silinmiş
+  CHECK(ajTakvimOku(j) && ajListe().size() == 3);
+  // telefonda saati ve adı değiştirilen karttaki eskisinin yerine geçer
+  CHECK(ajTakvimOku("{\"p\":[{\"t\":" + ms("2027-01-05 19:00") + ",\"a\":\"Dişçi, geç\",\"k\":1}]}") && ajListe().size() == 1 && ajListe()[0].ad == "Dişçi, geç");
+  // paylaşım kapanınca karttan eklenmiş olan kartta kalır
+  ajTakvimOku(j.substring(0, j.length() - 2) + ",{\"t\":" + ms("2027-01-05 18:30") + ",\"a\":\"Dişçi / randevu saat\",\"k\":1}]}");
+  CHECK(ajListe().size() == 3 && ajKart.size() == 1);
+  auto yedek = ajTakvim;
+  ajTakvimBitti();
+  CHECK(ajListe().size() == 1 && ajListe()[0].kim == 1 && !ajTamam && ajBulut().indexOf("\"k1\"") > 0);
+  ajKart.clear(), ajTakvim = yedek;
   // hatırlatma
   uint32_t son = 0;
   auto v = [&](const char* z) {
@@ -129,9 +146,12 @@ static void testPlan() {
   // dolu liste
   for (int i = 0; i < 20; i++) ajEkle(ajCoz("2027-01-10 10:00") + i * 60, "p" + String(i));
   CHECK((int)ajKart.size() == AJ_KART);
-  while (ajKart.size()) ajSil(ajKart[0]);
+  for (auto& p : ajListe()) ajSil(p);
+  CHECK(ajListe().size() == 2 && (int)ajKart.size() == AJ_KART);  // takvimdekiler durur; silinenlerin en eskisi düşer
+  setClock(2027, 1, 11, 10, 0);
+  CHECK(ajEkle(ajCoz("2027-01-12 10:00"), "yeni") && ajKart.size() == 1);  // vakti geçen silinmişler temizlenir
+  ajKart.clear(), ajTakvim.clear(), ajKaydet();
   CHECK(ajBulut() == "null");
-  ajTakvim.clear();
 }
 
 static void kapatPencere() { ov = Overlay(); }

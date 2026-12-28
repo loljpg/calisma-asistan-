@@ -6,6 +6,8 @@
 //   device/events     Masa saatinin gönderdiği olaylar; uygulama işleyip siler
 //   device/status     Masa saatinin son görülme zamanı ve sürümü
 //   device/timer      Ortak kronometre; telefon ve masa saati aynı kaydı okuyup yazar
+//   device/plan       Kartta eklenen planlar; takvime Android eklentisi yazar (native/java/…/Esitle.java)
+//   device/ajanda     Telefon takviminin 7 günü; aynı eklenti yazar, kart okur
 import { store } from './store.js';
 import * as L from './logic.js';
 import * as cloud from './cloud.js';
@@ -166,11 +168,12 @@ async function pullTimer() {
 // ---------- Canlı bağlantı ----------
 // Realtime Database'in REST akışı (Server-Sent Events): masa saatindeki değişiklikler
 // saniyesinde gelir. Bağlantı koparsa 30 saniyelik eşitleme yedekte çalışmaya devam eder.
-const live = { es: null, open: false, wanted: false, retry: null, delay: 5000, onChange: null, onEvents: null };
+const live = { es: null, open: false, wanted: false, retry: null, delay: 5000, onChange: null, onEvents: null, onPlan: null };
 
-export function startLive({ onChange, onEvents } = {}) {
+export function startLive({ onChange, onEvents, onPlan } = {}) {
   if (onChange) live.onChange = onChange;
   if (onEvents) live.onEvents = onEvents;
+  if (onPlan) live.onPlan = onPlan;
   live.wanted = true;
   if (live.es || live.retry || typeof EventSource === 'undefined' || !isSignedIn()) return;
   openLive();
@@ -252,6 +255,7 @@ function handleLive(type, path, data) {
     if (lastTimerSig !== L.timerSig(store.state.timer)) pushTimer();
     setStatus(all.status);
     if (all.events && Object.keys(all.events).length) live.onEvents?.();
+    if (all.plan) live.onPlan?.();
     return;
   }
   if (key === 'timer') {
@@ -263,6 +267,8 @@ function handleLive(type, path, data) {
       ? Object.values(data || {}).some((v) => v !== null)
       : data !== null;
     if (added) live.onEvents?.();
+  } else if (key === 'plan') {
+    live.onPlan?.();
   } else if (key === 'status') {
     if (parts.length === 1 && type === 'put') setStatus(data);
     else db.get(`${root()}/device/status`).then(setStatus).catch(() => {});

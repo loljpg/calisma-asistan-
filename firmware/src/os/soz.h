@@ -90,7 +90,7 @@ static void zkEmirler(const std::vector<ZkEmir>& e) {
       s = ajEkle(x.at, x.ad) ? "Plan eklendi: " + ajYaz(y) : x.at <= (uint32_t)time(nullptr) ? "Plan yazılmadı, vakti geçmiş: " + x.ad : "Plan yazılmadı, liste dolu: " + x.ad;
     } else if (x.no <= (int)p.size()) {
       const Plan& y = p[x.no - 1];
-      s = ajSil(y) ? "Plan silindi: " + y.ad : y.tur == AJ_K ? "Plan zaten yok: " + y.ad : "Takvimdeki plan telefondan silinir: " + y.ad;
+      s = ajSil(y) ? "Plan silindi: " + y.ad : y.kim ? "Plan zaten yok: " + y.ad : "Takvimdeki plan telefondan silinir: " + y.ad;
     }
     if (!s.length()) continue;
     zkMEkle(ZM_BILGI, s);
@@ -159,7 +159,7 @@ static void ajTick() {
   bak = ms;
   ajYukle();
   for (auto& p : ajVakti(son, (uint32_t)time(nullptr))) {
-    String s = (p.tur == AJ_K ? "Plan vakti: " : "10 dakika sonra: ") + ajSaat(p.at, "%H:%M") + " " + p.ad;
+    String s = (p.kim ? "Plan vakti: " : "10 dakika sonra: ") + ajSaat(p.at, "%H:%M") + " " + p.ad;
     notify(I_BELL, s);
     sysWake();
     uiToast(s);
