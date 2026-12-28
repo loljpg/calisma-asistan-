@@ -136,7 +136,9 @@ static void homeDrawInfo() {
   homeInfoKind = s.length() ? HI_ODAK : HI_BOS;
   if (!s.length()) {  // sıradaki plan (bir hafta içindeki)
     std::vector<Plan> p = ajListe();
-    if (p.size() && p[0].at < (uint32_t)time(nullptr) + 7 * 86400) s = fit(ajYaz(p[0]), F_SM, 198), homeInfoKind = HI_PLAN;
+    size_t i = 0;
+    while (i < p.size() && p[i].bitti) i++;
+    if (i < p.size() && p[i].at < (uint32_t)time(nullptr) + 7 * 86400) s = fit(ajYaz(p[i]), F_SM, 198), homeInfoKind = HI_PLAN;
   }
   if (otaProgress >= 0) s = "Güncelleniyor %" + String((int)otaProgress), act = true, homeInfoKind = HI_ISLEM;
   lineText(s, 12, 81, 200, 18, F_SM, act ? C_ACC : C_TEXT2, C_BG);

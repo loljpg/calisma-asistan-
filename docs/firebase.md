@@ -132,7 +132,8 @@ Android eklentisi (`app/native/java`) ikisini eşler: uygulama açıkken hemen, 
 
 ### kart/sohbet
 
-`{ "m": [ { "k": 0, "r": 0, "at": 1795580000, "t": "…" } ] }`: `k` 0 kişi, 1 Daxen, 2 kart olayı, 3 bilgi; `r` ruh.
+`{ "m": [ { "k": 0, "r": 0, "at": 1795580000, "t": "…" } ] }`: `k` 0 kişi, 1 Daxen, 2 kart olayı, 3 bilgi, 4 komut (ilk satırı komut, altı
+maskelenmiş çıktısı); `r` ruh.
 Kartta konuşma yokken okunur. Ayarlar → Daxen → Konuşmayı sil ikisini de siler. Yapay zekâ anahtarı buluta **yazılmaz**.
 
 ### kart/olcum, kart/sina, kart/cokme (kart doktoru)

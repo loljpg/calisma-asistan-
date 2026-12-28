@@ -9,8 +9,9 @@
 #define ZK_DOSYA "/daxen/sys/sohbet.txt"
 #define ZK_ANAHTAR_DOSYA "/anahtar.txt"
 static const int ZK_SAKLA = 24, ZK_GIDEN = 8, ZK_BOY = 900, ZK_TOPLAM = 6000;  // saklanan ve modele giden mesaj; mesajın ve hepsinin en çok baytı
-// olay: kartın fark ettiği şey, sohbette görünmez; bilgi: "plan eklendi" satırı, modele gitmez
-enum : uint8_t { ZM_BEN, ZM_DAXEN, ZM_OLAY, ZM_BILGI };
+// olay: kartın fark ettiği şey, sohbette görünmez; bilgi: "plan eklendi" satırı, modele gitmez; komut: Daxen'in
+// çalıştırdığı satır, altında maskelenmiş çıktısı (ikisi de modele gider)
+enum : uint8_t { ZM_BEN, ZM_DAXEN, ZM_OLAY, ZM_BILGI, ZM_KOMUT };
 enum : uint8_t { ZR_SAKIN, ZR_ALAY, ZR_KEYIF, ZR_KIZGIN, ZR_DUSUNCE, ZR_N };
 static const char* const ZR_AD[ZR_N] = {"sakin", "alay", "keyif", "kizgin", "dusunce"};
 struct ZkMesaj {
@@ -135,7 +136,7 @@ static void zkMOku() {
     String l = f.readStringUntil('\n');
     int a = l.indexOf('|'), b = l.indexOf('|', a + 1), c = l.indexOf('|', b + 1);
     if (a < 0 || b < 0 || c < 0) continue;
-    ZkMesaj m{(uint8_t)std::min<int>(ZM_BILGI, l.toInt()), (uint8_t)std::min<int>(ZR_N - 1, l.substring(a + 1, b).toInt()),
+    ZkMesaj m{(uint8_t)std::min<int>(ZM_KOMUT, l.toInt()), (uint8_t)std::min<int>(ZR_N - 1, l.substring(a + 1, b).toInt()),
               (uint32_t)strtoul(l.substring(b + 1, c).c_str(), nullptr, 10), l.substring(c + 1)};
     m.t.replace("\x01", "\n");
     if (!m.t.length()) continue;
@@ -198,7 +199,7 @@ static void zkBuluttan(const String& json) {  // SD boşsa (yeni kart, silinen S
     }
     ZkMesaj& m = v.back();
     String a = y.substring(y.lastIndexOf('.') + 1);
-    if (a == "k") m.kim = constrain(d.toInt(), 0, (long)ZM_BILGI);
+    if (a == "k") m.kim = constrain(d.toInt(), 0, (long)ZM_KOMUT);
     else if (a == "r") m.ruh = constrain(d.toInt(), 0, (long)ZR_N - 1);
     else if (a == "at") m.at = strtoul(d.c_str(), nullptr, 10);
     else if (a == "t") m.t = d.substring(0, ZK_BOY);
@@ -222,6 +223,7 @@ static bool zkKartSorusu(const String& s) {  // kartın kendisi soruluyor: ölç
     if (s.indexOf(k) >= 0) return true;
   return false;
 }
+static String zkIsler(int cok);  // apps/komut.h: bitmemiş yapılacaklar
 static String zkKart(const String& soru = "") {
   static const char* const G[7] = {"Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"};
   String s = "KART: ";
@@ -229,71 +231,139 @@ static String zkKart(const String& soru = "") {
   if (localNow(t)) s += "şu an " + ajSaat(time(nullptr)) + ", " + G[t.tm_wday] + ". ";
   else s += "saat bilinmiyor. ";
   s += "Planlar: ";
-  std::vector<Plan> v = ajListe();
+  std::vector<Plan> v = ajListe(true);
   if (v.size() > 8) v.resize(8);
   for (size_t i = 0; i < v.size(); i++)
-    s += (i ? "; " : "") + String(i + 1) + ") " + (v[i].tur == AJ_G ? ajSaat(v[i].at, "%Y-%m-%d bütün gün") : ajSaat(v[i].at)) + " " + v[i].ad;
+    s += (i ? "; " : "") + String(i + 1) + ") " + (v[i].tur == AJ_G ? ajSaat(v[i].at, "%Y-%m-%d bütün gün") : ajSaat(v[i].at)) + " " + v[i].ad + ajDurum(v[i]);
   s += v.empty() ? "yok." : ".";
+  String is = zkIsler(8);
+  if (is.length()) s += " Yapılacaklar: " + is + ".";
   Lock l;
   zkPlan.swap(v);
   if (zkOlcum && zkKartSorusu(soru)) s += " Kartın ölçümleri: " + zkOlcum() + " Kartla ilgili soruyu yalnız bu ölçümlere göre cevapla.";
   return s;
 }
-static String zkKisilik() {
+static String zkKisilik(bool eller) {
   String k = FPSTR(DX_KISILIK);
+  if (eller) k += FPSTR(DX_ELLER);
   Lock l;
   k.replace("{AD}", zkAd.length() ? zkAd : String("Usta"));
   return k;
 }
+// Komut çıktısı modele gitmeden: bilinen adlar (ağlar, e-posta), IP, MAC ve anahtara benzeyen uzun diziler düşer
+static String zkMaske(const String& s, const std::vector<String>& gizli) {
+  String o = s, r;
+  for (auto& g : gizli)
+    if (g.length() > 1) o.replace(g, "[gizli]");
+  r.reserve(o.length());
+  auto kelime = [](char c) { return isalnum((uint8_t)c) || c == '.' || c == ':' || c == '-' || c == '_'; };
+  for (int i = 0; i < (int)o.length();) {
+    if (!kelime(o[i])) {
+      r += o[i++];
+      continue;
+    }
+    int j = i, x[6], n = 0;
+    bool sayi = false;
+    while (j < (int)o.length() && kelime(o[j])) sayi |= isdigit((uint8_t)o[j++]) != 0;
+    String w = o.substring(i, j);
+    i = j;
+    if (sscanf(w.c_str(), "%2x%*1[:-]%2x%*1[:-]%2x%*1[:-]%2x%*1[:-]%2x%*1[:-]%2x%n", (unsigned*)x, (unsigned*)x + 1, (unsigned*)x + 2, (unsigned*)x + 3,
+               (unsigned*)x + 4, (unsigned*)x + 5, &n) == 6 && n >= 11)
+      r += "[mac]" + w.substring(n);
+    else if (n = 0, sscanf(w.c_str(), "%3d.%3d.%3d.%3d%n", x, x + 1, x + 2, x + 3, &n) == 4 && n >= 7)
+      r += "[ip]" + w.substring(n);
+    else r += sayi && w.length() >= 30 ? String("[gizli]") : w;
+  }
+  return r;
+}
+static const int ZK_TUR = 3;  // bir soruda komut çıktısı en çok kaç kez modele döner
+static uint8_t zkTurN = 0;
 static String zkGovde() {
-  String kart, k = zkKisilik();
+  String kart;
+  bool olay;
   {
     Lock l;
-    kart = zkM.size() ? zkM.back().t : String();
+    kart = zkM.size() && zkM.back().kim == ZM_BEN ? zkM.back().t : String();
+    olay = zkM.size() && zkM.back().kim == ZM_OLAY;
   }
+  String k = zkKisilik(!olay);
   kart = zkKart(kart);
   Lock l;
-  int n = zkM.size(), i0 = std::max(0, n - ZK_GIDEN);
-  while (i0 < n && zkM[i0].kim != ZM_BEN && zkM[i0].kim != ZM_OLAY) i0++;  // ilk söz kullanıcının olmalı
-  size_t boy = k.length() + kart.length() + 700;
-  for (int i = i0; i < n; i++) boy += zkM[i].t.length() + 80;
+  int n = zkM.size(), son = n - 1, i0 = n, say = 0;
+  size_t gecmis = 0;
+  auto soz = [](const ZkMesaj& m) { return m.kim == ZM_BEN || m.kim == ZM_OLAY; };
+  while (son > 0 && !soz(zkM[son])) son--;  // son soru ve ardındakiler her durumda gider
+  while (i0 > 0 && (i0 > son || (say < ZK_GIDEN && gecmis < 4500))) {
+    i0--;
+    if (zkM[i0].kim < ZM_BILGI) say++;
+    gecmis += zkM[i0].t.length() + 80;
+  }
+  while (i0 < son && !soz(zkM[i0])) i0++;  // ilk söz kullanıcının olmalı
   String o;
-  o.reserve(boy);
+  o.reserve(k.length() + kart.length() + 900 + gecmis);
   o += "{\"systemInstruction\":{\"parts\":[{\"text\":\"";
   zkKacis(o, k.c_str());
   k = String();
   o += "\"}]},\"contents\":[";
+  uint8_t rol = 0;  // açık olan konuşma parçası: 1 kullanıcı, 2 model. Art arda gelenler birleşir
+  auto ac = [&](uint8_t r) {
+    if (rol == r) {
+      o += "\\n";
+      return;
+    }
+    o += rol ? "\"}]},{\"role\":\"" : "{\"role\":\"";
+    o += r == 2 ? "model" : "user";
+    o += "\",\"parts\":[{\"text\":\"";
+    rol = r;
+  };
   for (int i = i0; i < n; i++) {
     const ZkMesaj& m = zkM[i];
     if (m.kim == ZM_BILGI) continue;
-    o += i > i0 ? ",{\"role\":\"" : "{\"role\":\"";
-    o += m.kim == ZM_DAXEN ? "model" : "user";
-    o += "\",\"parts\":[{\"text\":\"";
-    if (m.kim == ZM_DAXEN) o += String("ruh: ") + ZR_AD[m.ruh % ZR_N] + "\\n";
-    if (i == n - 1 && m.kim != ZM_DAXEN) zkKacis(o, kart.c_str()), o += "\\n";
-    if (m.kim == ZM_OLAY) o += "[KART OLAYI] ";
-    zkKacis(o, m.t.c_str());
-    o += "\"}]}";
+    if (m.kim == ZM_DAXEN) {
+      ac(2);
+      o += String("ruh: ") + ZR_AD[m.ruh % ZR_N] + "\\n";
+      zkKacis(o, m.t.c_str());
+    } else if (m.kim == ZM_KOMUT) {  // komutlar modelin sözü, çıktıları kullanıcının
+      int j = i;
+      bool yeni = rol != 2;
+      ac(2);
+      if (yeni) o += "ruh: sakin\\n";
+      for (; j < n && zkM[j].kim >= ZM_BILGI; j++)
+        if (zkM[j].kim == ZM_KOMUT) o += j > i ? "\\nKOMUT|" : "KOMUT|", zkKacis(o, zkM[j].t.substring(0, zkM[j].t.indexOf('\n')).c_str());
+      ac(1);
+      if (j == n) zkKacis(o, kart.c_str()), o += "\\n";
+      o += "[TERMİNAL]";
+      for (int q = i; q < j; q++)
+        if (zkM[q].kim == ZM_KOMUT) o += "\\n> ", zkKacis(o, zkM[q].t.c_str());
+      if (j == n && zkTurN >= ZK_TUR) o += "\\nBaşka komut çalışmaz, sözünü söyle.";
+      i = j - 1;
+    } else {
+      ac(1);
+      if (i == n - 1) zkKacis(o, kart.c_str()), o += "\\n";
+      if (m.kim == ZM_OLAY) o += "[KART OLAYI] ";
+      zkKacis(o, m.t.c_str());
+    }
   }
-  o += "],\"generationConfig\":{\"maxOutputTokens\":";
-  o += n && zkM[n - 1].kim == ZM_OLAY ? "120" : "400";
+  o += rol ? "\"}]}],\"generationConfig\":{\"maxOutputTokens\":" : "],\"generationConfig\":{\"maxOutputTokens\":";
+  o += olay ? "120" : "400";
   o += ",\"temperature\":1,\"thinkingConfig\":{\"thinkingLevel\":\"minimal\"}}}";
   return o;
 }
 
 // --- Cevap ---
+enum : uint8_t { ZE_PLAN, ZE_SIL, ZE_KOMUT };
 struct ZkEmir {
-  bool sil = false;
+  uint8_t tur = ZE_PLAN;
   int no = 0;       // sil: listedeki sırası (1'den)
   uint32_t at = 0;  // plan
-  String ad;
+  String ad;        // planın adı ya da komut satırı
 };
-// Modelin metni → görünen söz, ruh hali ve gizli satırlar (PLAN|…, SIL|…)
+// Modelin metni → görünen söz, ruh hali ve gizli satırlar (PLAN|…, SIL|…, KOMUT|…)
 static String zkAyikla(const String& ham, uint8_t& ruh, std::vector<ZkEmir>& emir) {
   String soz;
   ruh = ZR_SAKIN;
   bool ilk = true;
-  int a = 0;
+  int a = 0, komut = 0;
   while (a <= (int)ham.length()) {
     int b = ham.indexOf('\n', a);
     if (b < 0) b = ham.length();
@@ -333,9 +403,16 @@ static String zkAyikla(const String& ham, uint8_t& ruh, std::vector<ZkEmir>& emi
       if (e.at && e.ad.length()) emir.push_back(e);
     } else if (sil) {
       ZkEmir e;
-      e.sil = true;
+      e.tur = ZE_SIL;
       e.no = k.substring(k.indexOf('|') + 1).toInt();
       if (e.no > 0) emir.push_back(e);
+    } else if (k.startsWith("KOMUT|") || k.startsWith("KOMUT:")) {
+      ZkEmir e;
+      e.tur = ZE_KOMUT;
+      e.ad = zkHarf(k.substring(6));
+      if (e.ad.startsWith(">")) e.ad = e.ad.substring(1);
+      e.ad.trim();
+      if (e.ad.length() && e.ad.length() <= 200 && ++komut <= 3) emir.push_back(e);
     } else {
       soz += l + "\n";
     }

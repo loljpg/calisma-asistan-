@@ -32,10 +32,28 @@ hazır cümle yoktur: söz o an üretilir, internet ya da anahtar yoksa susar.
 
 - Soru karttan doğrudan Google'a gider: `gemma-4-26b-a4b-it`, olmazsa `gemini-3.5-flash-lite`. İkisi de ücretsiz uçta;
   sınırları garanti değil. **Google ücretsiz uçta yazılanları ürün geliştirmede kullanabilir:** şifre, kart numarası yazma.
-- Giden: kişilik metni (`src/core/kisilik.h`), son 8 mesaj, tarih ve saat, planlar, kartın durum satırı. Kartın kendisi
+- Giden: kişilik ve komut metni (`src/core/kisilik.h`), son 8 mesaj, tarih ve saat, bugünden sonraki planlar, bitmemiş ilk 8
+  yapılacak, çalıştırdığı komutların çıktısı. Kartın kendisi
   sorulunca ("neden kasıyor?") son ölçümlerin özeti. Ağ adı ve IP gitmez.
 - Son 24 mesaj SD'de (`/daxen/sys/sohbet.txt`) ve senin Firebase'inde (`kart/sohbet`) durur. *Konuşmayı sil* ikisini de siler.
 - Yanılabilir; ekranda da yazar. Kişilik metni Gemma ile denenmedi, yalnız başka bir modelle denendi.
+
+### Elleri
+
+Daxen kartın [terminalini](terminal.md) kullanır: "sabah yediye alarm kur", "fatura işini bitirdim", "dolar kaç", "internet
+neden yavaş" deyince komutu kendisi çalıştırır. Çalışan komut ve sonucunun ilk satırı sohbette görünür; Terminal'de `son`
+düğmesiyle de bulunur.
+
+- **Ne yapabilir:** tablodaki bütün komutlar. Alarm, sayaç, odak, yapılacaklar, planlar, not yazma, parlaklık, tema, hava,
+  piyasa, uygulama açma, ölçümler, günlük, Wi-Fi ve ağ testleri. Listede olmayan hiçbir şey çalışmaz.
+- **Önce ekranda sorar:** not okuma, yedek alma, bir adrese ping/DNS/TCP/traceroute ve ilk ağ aracı. Cevap verilmezse bir
+  dakikada vazgeçer.
+- **Geçemediği:** yeniden başlatma, geri yükleme, günlük silme ve uygulama kaldırma kartın kendi onay penceresini açar;
+  geliştirici komutları PIN ister. İkisine de yalnız sen basarsın.
+- **Kendiliğinden iş yapmaz:** komutlar yalnız sen yazınca çalışır. Kartın kendi olaylarında (yumruk, plan vakti) kapalıdır.
+- **Sınır:** bir cevapta en çok 3 komut, çıktılar modele en çok 3 kez döner. Her dönüş ücretsiz sınırdan bir istek yer.
+- **Google'a giden çıktı:** ağ adları, e-posta, IP, MAC ve anahtara benzeyen uzun diziler silinmiş olarak, komut başına en
+  çok 600 bayt. Yazdığın iş, plan ve alarm adları olduğu gibi gider.
 
 ### Anahtar
 
@@ -54,6 +72,11 @@ Anahtar yokken atölye, planlar ve hatırlatmalar eskisi gibi çalışır.
 Daxen'e söyle ("yarın 18:30 dişçi") ya da sohbette **Planlar → Plan ekle**. Vakti gelince kart kendi saatinden
 bildirim verir, ses ve ışıkla; internet gerekmez.
 
+**Telefon olmadan:** planlar ve yapılacaklar kartta durur. Bugünün listesi vakti geçenlerle birlikte görünür; plana dokun,
+**Bitti** de (hatırlatmaz, ana ekranda sıradaki diye durmaz) ya da sil. Yandaki **Yapılacaklar** düğmesi listeyi açar.
+İnternet yokken başlıkta "çevrimdışı, planlar çalışıyor" yazar: Daxen konuşamaz, elle ekleme ve hatırlatma sürer.
+"Bitti" işareti yalnız kartta durur, telefonun takvimi değişmez.
+
 Telefonun takvimiyle ortak kullanmak için telefon uygulamasında Ayarlar → **Daxen ve takvim** açılır (kapalı gelir, takvim
 izni ister). O zaman:
 
@@ -61,6 +84,8 @@ izni ister). O zaman:
 - Karttan eklenen plan takvime yazılır, karttan silinince takvimden de silinir.
 - Takvimde doğrudan açılmış bir plan karttan silinemez.
 - Uygulama kapalıyken Android en sık 15 dakikada bir eşitler.
+
+Google Takvim'le telefonsuz eşitleme henüz yok: hesabında bir kez kurulum ister, sonraki bir sürümün işi.
 
 ## Kart doktoru
 
@@ -93,7 +118,8 @@ odağın 25 dakikadan kısa sürmesi de düzeldi. Mağaza'daki Deneme uygulamas�
 | --- | --- |
 | `src/os/atolye.h`, `golge_veri.h` | Sahne ve çizici; zemin ve yamalar flaşta (8×4'lük ortak karolar, 65 KB yerine 26 KB), kareler varlık paketinde |
 | `src/os/atolye_is.h` | Ne yapacağının sırası, dokunma, olaylar |
-| `src/os/soz.h`, `src/apps/daxen.h` | Sözü isteme ve yerine koyma; sohbet ve plan ekranları |
+| `src/os/soz.h`, `src/apps/daxen.h` | Sözü isteme ve yerine koyma, komutları çalıştırma; sohbet ve plan ekranları |
+| `src/apps/komut.h`, `terminal.h`, `src/core/cmd.h` | Gündelik komutlar, komut tablosu, yorumlayıcı |
 | `src/core/zeka.h`, `kisilik.h`, `src/sys/zeka.h` | İstek ve cevap (saf), kişilik metni, ağ işleri |
 | `src/core/ajanda.h` | Planlar, hatırlatma, telefonla eşleşme |
 | `src/core/doktor.h`, `src/os/doktor.h` | Ölçümler ve Kendini sına |
@@ -103,4 +129,4 @@ odağın 25 dakikadan kısa sürmesi de düzeldi. Mağaza'daki Deneme uygulamas�
 
 Hepsi `DX_DAXEN` altındadır; müzik yazılımının kodu değişmez. Çizim: saniyede 8 adım, yalnız değişen kutular, var olan
 264×52'lik ara bellekte kurulup basılır. Benzetimde adım başına ortalama ~2.400 piksel, %95'i ~4.100'ün altında.
-Testler: `test/host/daxen_host.cpp`, `daxen_soz.h`; telefon tarafı `app/tests/takvim.test.mjs`.
+Testler: `test/host/daxen_host.cpp`, `daxen_soz.h`, `daxen_el.h`; telefon tarafı `app/tests/takvim.test.mjs`.

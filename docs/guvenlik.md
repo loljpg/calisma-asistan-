@@ -23,6 +23,10 @@ Geliştirici seviyesi 10 dk sonra, `dev off` ile ya da ekran kilitlenince kapan�
 `dev` yazılınca PIN kartın ekranında sorulur. Kritik işlemler (yeniden başlatma, silme, geri
 yükleme, günlüğü silme) seviyeden bağımsız olarak kartta onay ister.
 
+[Daxen](daxen.md#elleri) terminal komutlarını o anki seviyeyle çalıştırır: PIN giremez, onay penceresine basamaz. Geliştirici
+seviyesi açıkken onun komutları da o seviyede sayılır. Komut çıktısı Google'a gitmeden ağ adı, e-posta, IP, MAC ve anahtara
+benzeyen diziler silinir (`zkMaske`, `core/zeka.h`).
+
 ## Ekran kilidi
 
 Ayarlar → Güvenlik → Ekran kilidi (PIN gerekir). Açılışta ve 5 dk dokunulmayınca ana ekran

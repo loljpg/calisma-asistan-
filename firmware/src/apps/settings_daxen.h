@@ -22,7 +22,7 @@ static void setDrawDaxen() {
   listRow(y += SDX_ROW, SDX_ROW, I_LOCK, "Yapay zekâ", zkVar ? "Yalnız bu kartta saklı" : "Anahtarsız Daxen susar",
           zkVar ? "Anahtar kayıtlı" : "Anahtar yok", true);
   listRow(y += SDX_ROW, SDX_ROW, I_TRASH, "Konuşmayı sil", "Karttan ve buluttan", "", true);
-  text("Yazdıkların Google'a gider, şifre yazma", 12, SDX_Y + SDX_ROW * 5 + 1, F_XS, C_TEXT3, C_BG);
+  text("Yazdıkların ve komut çıktıları Google'a gider, şifre yazma", 12, SDX_Y + SDX_ROW * 5 + 1, F_XS, C_TEXT3, C_BG);
 }
 static void setDaxenYenile() {
   if (shScreen == SH_APP && curApp && setPage == SP_DAXEN && !ov.kind && !kbm.active && !strcmp(curApp->name, "Ayarlar")) setDrawDaxen();

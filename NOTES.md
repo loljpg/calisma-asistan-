@@ -410,6 +410,15 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Bulut: `device/plan` (kart → telefon), `device/ajanda` (telefon → kart), `kart/sohbet|olcum|sina|cokme` (docs/firebase.md).
 - Telefon: takvim eklentisi `app/native/java/…`, `app/native/kur.mjs` Capacitor eşitlemesinden sonra kopyalar ve izinleri ekler.
 - Yayın notu artık `firmware/YAYIN-NOTU.md`: **her yayından önce yeniden yaz**, iş akışı genel kurulum metnini altına ekler.
+- İlk Daxen sürümü 2367242 ile main'e gönderildi (çalışma 224); kartın verdiği izin onunla bitti.
+- **İkinci sürüm (dev/daxen, yayın için ayrıca "yayınla" gerekir):** Daxen'in terminal erişimi ve telefonsuz plan. Kullanıcının sözü: "terminale
+  doğrudan erişimi olsun", "telefonum olmasa da planlamamı her şeyimi onunla yapabileyim". Model gizli `KOMUT|` satırı yazar
+  (`core/zeka.h` zkAyikla), `os/soz.h` zkElTick `termExec` ile çalıştırır, çıktı `zkMaske`'den geçip modele döner (en çok 3
+  komut, 3 tur). Gündelik komutlar `apps/komut.h`, tablo `apps/terminal.h`. İzin isteyenler `CB_SOR`/`CB_AG` ile işaretli. İstem
+  metni `core/kisilik.h` DX_ELLER; yeni komut eklersen oraya da yaz (test denetler). PIN ve onay pencerelerini Daxen geçemez.
+- Sonraya kalan: telefonsuz Google Takvim eşitlemesi (hesapta bir kez kurulum ister; gizli adres koda, nota, günlüğe yazılmaz).
+- "Eski YKS verilerini kaldırabiliriz" dedi; silinmedi: karttaki üç kaydı da müzik oturumundaki YKS okuyor. Silmek istenirse
+  neyin silineceği tek tek yazılıp onay alınır.
 - **Flaş dar:** çalışma 221'de Araçlar 1.974.409 bayt oldu, 1.966.080'e sığmadı. Zemin ve yamalar karolara bölündü (−39 KB,
   `tools/make_assets.py` golge_header). Bilgisayar testleri boyu görmez: Araçlar'a kod ekleyince CI'daki "Flash" satırına bak.
 - **Kartta denenmedi**, hiçbiri. İlk iş Ayarlar → Sistem → Kendini sına. Sınırlar: atölyenin adımı en çok 60 ms (aşarsa saniyede

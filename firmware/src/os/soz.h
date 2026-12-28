@@ -8,6 +8,20 @@ static uint32_t zkOlayAt = 0;
 static bool dxSohbette();     // apps/daxen.h: sohbet ekranı açık
 static void setDaxenYenile();  // apps/settings.h
 
+// Daxen'in eli: cevaptaki komutlar sırayla terminalde çalışır (apps/terminal.h, aynı yetki ve onaylar). Çıktısını
+// modelin de görmesi gerekiyorsa konuşma onunla sürer
+enum : uint8_t { EL_SIRA, EL_SORU, EL_IZIN, EL_RED, EL_AG };
+struct ZkEl {
+  std::vector<String> k;
+  size_t i = 0;
+  uint8_t d = EL_SIRA;
+  uint32_t bas = 0;
+  bool don = false;  // çıktı modele dönecek
+  CmdOut o;
+};
+static ZkEl zkE;
+static bool zkMesgul() { return zkI.d != ZK_BOS || !zkE.k.empty(); }
+
 static void zkGonderSon() {  // geçmişteki son mesajı sorar
   zkSonHata = "";
   if (!wifiConnected()) {
@@ -22,10 +36,11 @@ static bool zkSor(const String& m) {
   String t = m;
   t.trim();
   if (!t.length() || !zkVar) return false;
-  if (zkI.d != ZK_BOS) {
+  if (zkMesgul()) {
     toast("Önceki cevap bekleniyor");
     return false;
   }
+  zkTurN = 0;
   zkMEkle(ZM_BEN, t);
   zkGonderSon();
   return true;
@@ -33,7 +48,7 @@ static bool zkSor(const String& m) {
 // Kartın fark ettiği şey: sözü model üretir. Aynı anda soru varsa, bağlantı yoksa ya da az önce konuştuysa geçilir
 static bool zkOlay(const String& o, bool acil = false) {
   uint32_t ms = millis();
-  if (!zkVar || zkI.d != ZK_BOS || !wifiConnected() || !timeOk() || netHold) return false;
+  if (!zkVar || zkMesgul() || !wifiConnected() || !timeOk() || netHold) return false;
   if (!acil && (!dxVar || shScreen != SH_HOME || ov.kind || kbm.active || scrOff || (zkOlayAt && ms - zkOlayAt < 300000UL))) return false;
   zkOlayAt = ms | 1;
   zkAcil = acil;
@@ -82,9 +97,12 @@ static void zkEmirler(const std::vector<ZkEmir>& e) {
     Lock l;
     p = zkPlan;
   }
+  bool plan = false;
   for (auto& x : e) {
     String s;
-    if (!x.sil) {
+    if (x.tur == ZE_KOMUT) continue;
+    plan = true;
+    if (x.tur == ZE_PLAN) {
       Plan y;
       y.at = x.at, y.ad = x.ad;
       s = ajEkle(x.at, x.ad) ? "Plan eklendi: " + ajYaz(y) : x.at <= (uint32_t)time(nullptr) ? "Plan yazılmadı, vakti geçmiş: " + x.ad : "Plan yazılmadı, liste dolu: " + x.ad;
@@ -96,12 +114,105 @@ static void zkEmirler(const std::vector<ZkEmir>& e) {
     zkMEkle(ZM_BILGI, s);
     if (!dxSohbette()) uiToast(s);
   }
-  if (e.size() && shScreen == SH_HOME) dataDirty = true;  // bilgi satırındaki sıradaki plan
+  if (plan && shScreen == SH_HOME) dataDirty = true;  // bilgi satırındaki sıradaki plan
+}
+
+static std::vector<String> zkGizli() {  // komut çıktısından modele gitmeyecekler
+  std::vector<String> v = {cfg.email, cfg.dbUrl, webCode(), wifiSsid()};
+  Lock l;
+  for (auto& w : wifiKnown) v.push_back(w.ssid), v.push_back(w.pass);
+  for (auto& w : wifiNets) v.push_back(w.ssid);
+  for (auto& w : wifiAps) v.push_back(w.ssid);
+  for (size_t i = 1; i < v.size(); i++)  // uzun ad önce: kısası içinden geçebilir
+    for (size_t j = i; j && v[j].length() > v[j - 1].length(); j--) std::swap(v[j], v[j - 1]);
+  return v;
+}
+static void zkElBitti(const CmdOut& o) {  // sıradaki komut bitti: konuşmaya komut ve çıktısı yazılır
+  String s;
+  for (auto& l : o.lines) {
+    s += "\n" + l;
+    if (s.length() > 1500) break;
+  }
+  s = zkMaske(zkHarf(s), zkGizli());
+  unsigned cok = zkTurN ? 400 : 600;
+  if (s.length() > cok) {
+    while (s.length() > cok) s = utf8Pop(s.substring(0, cok + 1));
+    s += "...";
+  }
+  if (!s.length()) s = "çıktı yok";
+  if (!dxSohbette() && o.oldu && o.lines.size()) uiToast(o.lines[0]);
+  if (!o.oldu) zkE.don = true;
+  zkMEkle(ZM_KOMUT, zkE.k[zkE.i] + "\n" + s);
+  zkE.o = CmdOut();
+  zkE.d = EL_SIRA;
+  zkE.bas = millis();
+  if (++zkE.i < zkE.k.size()) return;
+  zkE.k.clear(), zkE.i = 0;
+  if (zkE.don && zkTurN < ZK_TUR && wifiConnected() && zkBasla(ZT_SOHBET)) {
+    zkTurN++;
+    dxSozAyar(DZ_DUSUN);
+  } else if (dxSozMod == DZ_DUSUN) {
+    dxSozAyar(DZ_YOK);
+  }
+  zkSur++;
+}
+static void zkElTick() {
+  if (zkE.k.empty()) return;
+  uint32_t ms = millis(), gecen = ms - zkE.bas;
+  String s = zkE.k[zkE.i], ad;
+  int son;
+  bool var;
+  const Cmd* c = cmdBul(TL_CMDS, sizeof TL_CMDS / sizeof TL_CMDS[0], s, son, ad, var);
+  static const char BASLIK[] = "Daxen çalıştırsın mı?";
+  CmdOut o;
+  if (zkE.d == EL_AG) {  // ağ aracı sürüyor, çıktısı geldikçe toplanır
+    ndDrain(zkE.o.lines);
+    if (ndBusy() && gecen < 30000) return;
+    if (ndBusy()) ndCancel(), zkE.o.add("Yarıda kesildi, çok sürdü");
+    ndDrain(zkE.o.lines);
+    o = zkE.o;
+    return zkElBitti(o);
+  }
+  if (zkE.d == EL_SIRA && c && ((c->bay & CB_SOR) || ((c->bay & CB_AG) && !ndConsented))) {
+    if (!dxSohbette() && shScreen != SH_HOME) zkE.d = EL_RED;  // başka işin üstüne pencere açılmaz
+    else if (!ov.kind && !kbm.active && !ringOn) {
+      zkE.d = EL_SORU, zkE.bas = ms;
+      dialog(BASLIK, s + (c->bay & CB_AG ? " · Ağ araçları yalnız kullanma iznin olan ağda teşhis içindir." : " · " + String(c->help) + ".") + " Çıktısı Google'a gider.",
+             {"Hayır", "Çalıştır"}, [](int r) {
+               if (zkE.d == EL_SORU) zkE.d = r == 1 ? EL_IZIN : EL_RED;
+             }, 1);
+      return;
+    } else if (gecen < 20000) return;
+    else zkE.d = EL_RED;
+  }
+  if (zkE.d == EL_SORU) {
+    bool bizim = ov.kind == OV_DIALOG && ov.title == BASLIK;
+    if (bizim && gecen < 60000) return;
+    if (bizim) ov = Overlay(), shellRedraw(true);
+    zkE.d = EL_RED;
+  }
+  if (zkE.d == EL_RED) {
+    o.add("Ekranda izin verilmedi, çalışmadı");
+    return zkElBitti(o);
+  }
+  if (c && (c->bay & CB_AG)) {
+    ndConsented = true;  // az önce ya da daha önce ekranda onaylandı
+    std::vector<String> eski;
+    ndDrain(eski);
+  }
+  sysLog("daxen", "komut: " + ad + (c && c->sub ? " " + String(c->sub) : String()));  // argümanı yazılmaz
+  o = termExec(s);
+  if (c && (c->bay & CB_AG) && ndBusy()) {
+    zkE.o = o, zkE.d = EL_AG, zkE.bas = ms;
+    return;
+  }
+  zkElBitti(o);
 }
 
 static void zkTick() {
   uint32_t ms = millis();
   zkOlayTick();
+  zkElTick();
   if (zkI.d == ZK_BEKLER && ms - zkI.bas > 25000) {  // ağ görevi alamadı (bağlantı koptu, uzun bir iş)
     Lock l;
     if (zkI.d == ZK_BEKLER) zkI.metin = "", zkI.hata = ZH_MESGUL, zkI.d = ZK_GELDI;
@@ -143,6 +254,21 @@ static void zkTick() {
   zkSina = 1;
   if (soz.length()) zkMEkle(ZM_DAXEN, soz, ruh);
   zkEmirler(emir);
+  if (tur == ZT_SOHBET && zkTurN < ZK_TUR)  // kartın kendi olaylarında komut çalışmaz: kimse istemedi
+    for (auto& e : emir)
+      if (e.tur == ZE_KOMUT) zkE.k.push_back(e.ad);
+  if (zkE.k.size()) {
+    zkE.i = 0, zkE.d = EL_SIRA, zkE.bas = ms, zkE.don = !soz.length();
+    if (!soz.length()) {  // söz çıktıdan sonra
+      zkSur++;
+      return;
+    }
+  } else if (zkTurN) {  // çıktıların işi bitti: konuşmada ve buluttaki kopyada başı kalır
+    Lock l;
+    for (auto& m : zkM)
+      if (m.kim == ZM_KOMUT)
+        while (m.t.length() > 160) m.t = utf8Pop(m.t.substring(0, 161));
+  }
   dxSozSon = ruh == ZR_KIZGIN ? SQ_DIKDIK : ruh == ZR_DUSUNCE ? SQ_DUSUN : SQ_NEFES;
   if (dxVar && soz.length()) dxSozAyar(DZ_BITTI, soz);
   else {

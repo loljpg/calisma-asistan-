@@ -188,7 +188,7 @@ static void satStop() { g_satOn = false; }
 static bool satRunning() { return g_satOn; }
 static void satSaveCfg() {}
 // Ağ teşhisi: bilgisayarda gerçek ağ yok; işler anında biter ve sabit, gerçekçi çıktı üretir
-static bool g_ndBusy = false;
+static bool g_ndBusy = false, g_ndYavas = false;  // yavas: iş hemen bitmez, sınama bitirir
 static String g_ndErr;
 static bool ndBusy() { return g_ndBusy; }
 static void ndPoll() {}
@@ -200,6 +200,7 @@ static bool ndStart(uint8_t job, const String& host, int arg) {
     ndEmit("Wi-Fi'ye bağlı değil");
     return true;
   }
+  g_ndBusy = g_ndYavas;
   switch (job) {
     case ND_SCAN: {
       hostSampleAps();

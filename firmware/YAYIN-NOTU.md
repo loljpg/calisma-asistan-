@@ -1,23 +1,25 @@
-## Daxen (28 Aralık 2026)
+## Daxen'in elleri (28 Aralık 2026)
 
-Ana ekrandaki kahramanın yerinde artık konuşan zırhlı karakter **Daxen** ve atölyesi var. Ayrıntı: [docs/daxen.md](https://github.com/loljpg/calisma-asistan-/blob/main/docs/daxen.md)
+Daxen artık kartın terminalini kendisi kullanıyor. Ayrıntı: [docs/daxen.md](https://github.com/loljpg/calisma-asistan-/blob/main/docs/daxen.md)
 
-- **Atölye:** gündüz çalışır, 22:00'de zırhını asıp gider, 07:00'de döner, pomodoroda seninle çalışır. Cama yumruk atabilir.
-- **Sohbet:** Ayarlar → Daxen → Yapay zekâ'dan Google anahtarını sen girersin. Anahtar yokken kart aynı çalışır, Daxen susar.
-- **Planlar:** kart kendi saatinden hatırlatır. Telefonun takvimiyle ortak kullanım telefon uygulamasında açılır (Ayarlar → Daxen ve takvim).
-- **Kart doktoru:** Ayarlar → Sistem → Kendini sına. Raporu telefon uygulamasında Ayarlar → Kart raporu'ndan paylaşırsın.
-- **Renkler** biraz değişti, düzen aynı.
-- **YKS Araçlar'dan çıktı,** müzik oturumunda duruyor. Kayıtların silinmedi. Kronometre ve pomodoro: **Odak** uygulaması.
-- Müzik oturumunun kodu değişmedi.
+- **İşini söyle, yapsın:** "sabah yediye alarm kur", "10 dakika say", "fatura işini bitirdim", "not al: …", "dolar kaç", "internet neden
+  yavaş". Çalışan komut ve sonucu sohbette görünür.
+- **Senin onayın kalır:** not okuma, yedek alma ve bir adrese ping gibi işlerde önce ekranda sorar. Yeniden başlatma, silme ve PIN
+  isteyen işleri Daxen kendi başına geçemez.
+- **Google'a giden çıktıda** ağ adı, e-posta, IP, MAC ve anahtar silinir.
+- **Telefonsuz plan:** planlara dokunup **Bitti** diyebilirsin, vakti geçenler o gün listede kalır, Yapılacaklar aynı ekranda. İnternet
+  yokken başlıkta "çevrimdışı" yazar, planlar çalışır.
+- Terminal'e aynı gündelik komutlar geldi (`help`). `screenshot 5` artık gerçekten 5 saniye bekliyor.
+- Müzik oturumunun çalışan kodu değişmedi.
 
 ### Kartta denenmedi
-Bunların hiçbiri gerçek kartta çalıştırılmadı; yalnız bilgisayar testlerinden geçti: atölyenin akıcılığı, koyu renklerin görünürlüğü, dokunma, bellek, Google'a gerçek bir soru, Daxen'in dilinin yeni modelle nasıl çıkacağı, takvim eşitlemesi.
+Hiçbiri gerçek kartta çalıştırılmadı. Google'a gerçek bir soru da sorulmadı: modelin komutları doğru yazıp yazmadığı ancak senin
+anahtarınla anlaşılır.
 
 ### İlk neye bakılacak
-1. SD kart takılı ve Wi-Fi bağlı açılsın: çizimler SD'deki pakette, kart onu bir kez yeniden indirir. O bitene kadar Daxen kıpırdamaz.
-2. **Ayarlar → Sistem → Kendini sına.** En büyük bellek parçası 38 KB'ın altında, kare okuma 10 ms'nin üstünde ya da Daxen'in ikinci sayısı 60 ms'nin üstündeyse raporu gönder.
-3. Ana ekranda iki dakika izle: takılma ya da yırtılma var mı, parlaklık %30'dayken atölyenin zemini seçiliyor mu, dokununca hemen dönüyor mu.
-4. Anahtarı girince "Anahtar çalışıyor" yazmalı. Sonra bir soru sor: ilk söz kaç saniyede geliyor?
+1. Anahtar girili, Wi-Fi bağlıyken "10 dakikalık sayaç kur" yaz: altta mavi `> sayac kur 10 dk` satırı çıkmalı ve Saat'te sayaç işlemeli.
+2. "Hava nasıl" yaz: önce `> hava`, birkaç saniye sonra Daxen'in sözü gelmeli. İki istek attığı için ilk cevaptan yavaştır.
+3. "Yeniden başlat" yaz: kart kendi onay penceresini açmalı.
+4. Komut yerine yalnız laf ediyorsa ya da ekranda `KOMUT` yazısı görünüyorsa ekran görüntüsünü gönder.
 
 ---
-

@@ -11,6 +11,24 @@ Yukarı/aşağı kaydırarak eski çıktı okunur.
 
 USB seri porttan: 115200 baud, her komut bir satır (`\n`). Çıktı aynı porta yazılır.
 
+Aynı komutları [Daxen](daxen.md#elleri) de çalıştırır.
+
+Gündelik komutlar (Türkçe harfle de yazılır: `yapılacak`, `sayaç`). `no` listedeki numaradır:
+
+| Komut | Ne yapar |
+| --- | --- |
+| `plan`, `plan ekle [29.12\|yarın] <SS:DD> <ad>`, `plan bitir <no>`, `plan sil <no>` | Planlar |
+| `yapilacak`, `yapilacak ekle <iş>`, `yapilacak bitir <no>`, `yapilacak sil <no>` | Yapılacaklar |
+| `alarm`, `alarm kur <SS:DD> [günler]`, `alarm ac\|kapat\|sil <no>` | Alarmlar. Günler: `her gün`, `hafta içi`, `hafta sonu`, gün adları; yazılmazsa bir kez |
+| `sayac`, `sayac kur <süre>`, `sayac dur` | Geri sayım: `10 dk`, `90 sn`, `1 saat 30 dk` |
+| `odak`, `odak basla [pomodoro\|kronometre]`, `odak dur\|bitir`, `odak sessiz ac\|kapat` | Odak süresi; bildirimleri ve oyunları kapatma |
+| `not`, `not ekle <metin>`, `not oku <no>` | Notlar (son 12); okuma ilk 400 baytı verir |
+| `parlaklik [0–100]`, `tema [ad]` | Ekran |
+| `hava`, `piyasa [ad]` | Kartta kayıtlı son veriler; eskiyse piyasa yeniden istenir |
+| `olcum`, `bildirim` | Kart doktorunun özeti; son 8 bildirim |
+
+Sistem komutları:
+
 | Komut | Ne yapar |
 | --- | --- |
 | `help` | Komutları listeler |
@@ -23,7 +41,7 @@ USB seri porttan: 115200 baud, her komut bir satır (`\n`). Çıktı aynı porta
 | `memory` | Boş bellek, açılıştan beri en az (18 KB tabanıyla karşılaştırılır), en büyük blok |
 | `tasks` | Servisler ve görevler: durum, işlemci payı (ölçülmüyorsa `—`), yığın boşluğu |
 | `apps` | Yerleşik ve Lua uygulamaları |
-| `app launch <ad>` | Uygulamayı açar (ad başlatıcıdaki gibi; boşluk varsa tırnak içinde) |
+| `app launch <ad>` | Uygulamayı açar (ad başlatıcıdaki gibi) |
 | `storage` | SD kart dolu/boş, yazılım yuvası, günlük dosyası |
 | `logs [satır]` | Sistem günlüğünün son satırları (varsayılan 20) |
 | `wifi status` | Bağlı ağ, sinyal (dBm, yüzde), BSSID, kanal, adres ve alt ağ maskesi, ağ geçidi, DNS sunucuları, kartın MAC adresi |
@@ -47,7 +65,7 @@ USB seri porttan: 115200 baud, her komut bir satır (`\n`). Çıktı aynı porta
 | `lua stop` | Geliştirici: çalışan (arka plandaki) Lua uygulamasını durdurur |
 | `reboot` | Kartta onay penceresi açar, onaylanırsa yeniden başlatır |
 
-Sınırlar: satır en fazla 96 karakter, en fazla 6 argüman, çift tırnak içi tek argüman. Çıktı ve
+Sınırlar: satır en fazla 200 bayt, en fazla 6 argüman, çift tırnak içi tek argüman (metin alan komutlarda satırın kalanı). Çıktı ve
 geçmiş yalnızca Terminal açıkken bellekte tutulur (en fazla 120 satır).
 
 Sistem günlüğü (`logs`) açılışı, önceki çökmenin özetini (çekirdek dökümünden), Wi-Fi bağlantısını, güncellemeleri, web sunucusunu ve en düşük boş belleğin her 1 KB düşüşünü yazar.

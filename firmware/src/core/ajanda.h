@@ -14,6 +14,7 @@ struct Plan {
   uint8_t tur = AJ_K;
   uint16_t kim = 0;  // kartta eklenenin numarası; takvimde açılmış etkinlikte 0
   String ad;
+  bool bitti = false;  // yalnız ajListe doldurur
 };
 static std::vector<Plan> ajKart, ajTakvim;  // Lock ile
 static bool ajYuklu = false;
@@ -60,6 +61,15 @@ static void ajKaydet() {  // NVS: her plan bir satır
   prefs.end();
   ajGonder = true;
 }
+// "Bitirildi" işareti yalnız karttadır (NVS "golge"/"bitti"): zamanın ve adın özeti, plan takvime geçince de tutar
+static std::vector<uint32_t> ajBitik;
+static uint32_t ajOz(const Plan& p) {
+  uint32_t h = 2166136261u ^ p.at;
+  for (size_t i = 0; i < p.ad.length(); i++) h = (h ^ (uint8_t)p.ad[i]) * 16777619u;
+  return h;
+}
+static bool ajBittiMi(const Plan& p) { return std::find(ajBitik.begin(), ajBitik.end(), ajOz(p)) != ajBitik.end(); }
+
 static bool ajTakvimOku(const String& json) {  // device/ajanda: {"p":[{"t":ms,"a":"ad","g":1,"k":3}]}
   std::vector<Plan> v;
   int son = -1;
@@ -120,6 +130,8 @@ static void ajYukle() {
   if (ajYuklu) return;
   prefs.begin("golge", true);
   String s = prefs.getString("plan", "");
+  ajBitik.resize(std::min<size_t>(prefs.getBytesLength("bitti") / 4, 32));
+  if (ajBitik.size()) prefs.getBytes("bitti", ajBitik.data(), ajBitik.size() * 4);
   prefs.end();
   int a = 0;
   while (a < (int)s.length()) {
@@ -142,16 +154,23 @@ static void ajYukle() {
   ajYuklu = true;
 }
 
-// Gelecek planlar, zamana göre. Bütün günlük takvim kayıtları o gün bitene kadar görünür
-static std::vector<Plan> ajListe(uint32_t su = 0) {
+// Gelecek planlar, zamana göre. Bütün günlük takvim kayıtları o gün bitene kadar görünür. gecen: bugün vakti geçenler de
+static std::vector<Plan> ajListe(bool gecen = false) {
   ajYukle();
-  if (!su) su = timeOk() ? (uint32_t)time(nullptr) : 0;
+  uint32_t su = timeOk() ? (uint32_t)time(nullptr) : 0;
+  if (gecen && su) {
+    time_t t = su;
+    struct tm m;
+    localtime_r(&t, &m);
+    su -= m.tm_hour * 3600 + m.tm_min * 60 + m.tm_sec + 1;
+  }
   std::vector<Plan> v;
   Lock l;
   for (auto& p : ajKart)
     if (p.at > su && p.tur == AJ_K) v.push_back(p);
   for (auto& p : ajTakvim)
-    if (p.at + (p.tur == AJ_G ? 86400 : 0) > su) v.push_back(p);
+    if (p.at + (p.tur == AJ_G ? 86400 : 0) > su + (gecen && p.tur == AJ_G ? 1 : 0)) v.push_back(p);
+  for (auto& p : v) p.bitti = ajBittiMi(p);
   for (size_t i = 1; i < v.size(); i++)  // araya sokarak sırala: liste kısa, std::stable_sort ~3 KB flaş
     for (size_t j = i; j && v[j].at < v[j - 1].at; j--) std::swap(v[j], v[j - 1]);
   return v;
@@ -171,6 +190,23 @@ static String ajYaz(const Plan& p) {
   return s + " " + p.ad;
 }
 
+static String ajDurum(const Plan& p) {
+  return p.bitti ? " (bitti)" : p.tur != AJ_G && timeOk() && p.at <= (uint32_t)time(nullptr) ? " (vakti geçti)" : "";
+}
+static void ajBitir(const Plan& q, bool b = true) {
+  Lock l;
+  std::vector<uint32_t> v;  // listeden düşenler unutulur
+  for (auto* L : {&ajKart, &ajTakvim})
+    for (auto& p : *L)
+      if (ajBittiMi(p) && ajOz(p) != ajOz(q)) v.push_back(ajOz(p));
+  if (b) v.push_back(ajOz(q));
+  if (v.size() > 32) v.erase(v.begin(), v.end() - 32);
+  ajBitik.swap(v);
+  prefs.begin("golge", false);
+  if (ajBitik.size()) prefs.putBytes("bitti", ajBitik.data(), ajBitik.size() * 4);
+  else prefs.remove("bitti");
+  prefs.end();
+}
 // false: geçmişte, yer yok ya da ad boş
 static bool ajEkle(uint32_t at, const String& ad) {
   ajYukle();
@@ -196,6 +232,7 @@ static bool ajEkle(uint32_t at, const String& ad) {
   prefs.end();
   Plan p;
   p.at = at, p.kim = n ? n : 1, p.ad = a;
+  if (ajBittiMi(p)) ajBitir(p, false);  // aynısı daha önce bitirilip silinmişti
   ajKart.push_back(p);
   ajKaydet();
   return true;
@@ -245,10 +282,47 @@ static std::vector<Plan> ajVakti(uint32_t& son, uint32_t su) {
   Lock l;
   auto bak = [&](const Plan& p) {
     uint32_t t = p.at - (p.kim ? 0 : 600);
-    if (p.tur != AJ_G && p.tur != AJ_S && t > son && t <= su) v.push_back(p);
+    if (p.tur != AJ_G && p.tur != AJ_S && t > son && t <= su && !ajBittiMi(p)) v.push_back(p);
   };
   for (auto& p : ajKart) bak(p);
   for (auto& p : ajTakvim) bak(p);
   son = su;
   return v;
+}
+
+// Elle plan: "29.12 18:30 Dişçi", "18:30 Dişçi" (bugün, geçtiyse yarın), "yarın 9:00 Dişçi", "2026-12-29 18:30 Dişçi"
+static uint32_t ajElle(const String& s, String& ad) {
+  struct tm t;
+  if (!localNow(t)) return 0;
+  String r = s;
+  r.trim();
+  if (uint32_t tam = ajCoz(r.substring(0, 16))) {
+    ad = ajAd(r.substring(16));
+    return ad.length() ? tam : 0;
+  }
+  int g = t.tm_mday, a = t.tm_mon + 1, sa, dk, n = 0;
+  bool gunVar = false;
+  String k = r.substring(0, 6);
+  if (k.startsWith("yarın") || k.startsWith("Yarın")) {
+    time_t y = time(nullptr) + 86400;
+    struct tm q;
+    localtime_r(&y, &q);
+    t.tm_year = q.tm_year, g = q.tm_mday, a = q.tm_mon + 1, gunVar = true;
+    r = r.substring(6);
+  } else if (sscanf(r.c_str(), "%d.%d%n", &g, &a, &n) == 2 && r.length() > (unsigned)n && r[n] == ' ') {
+    gunVar = true;
+    if (a < t.tm_mon + 1 || (a == t.tm_mon + 1 && g < t.tm_mday)) t.tm_year++;  // geçen bir gün: seneye
+    r = r.substring(n);
+  } else {
+    g = t.tm_mday, a = t.tm_mon + 1;
+  }
+  r.trim();
+  n = 0;
+  if (sscanf(r.c_str(), "%d:%d%n", &sa, &dk, &n) != 2 || g < 1 || g > 31 || a < 1 || a > 12 || sa < 0 || sa > 23 || dk < 0 || dk > 59) return 0;
+  char b[24];
+  snprintf(b, sizeof b, "%04d-%02d-%02d %02d:%02d", t.tm_year + 1900, a, g, sa, dk);
+  uint32_t at = ajCoz(b);
+  if (at && !gunVar && at <= (uint32_t)time(nullptr)) at += 86400;
+  ad = ajAd(r.substring(n));
+  return ad.length() ? at : 0;
 }

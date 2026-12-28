@@ -7,6 +7,9 @@
 #include "../os/kernel.h"
 #include "../core/cmd.h"
 #include "taskman.h"
+#ifdef DX_DAXEN
+#include "komut.h"  // gündelik komutlar
+#endif
 
 static std::vector<String> tlOut;  // ekrandaki satırlar
 static CmdHistory tlHist;
@@ -48,9 +51,9 @@ static void cHistory(const std::vector<String>&, CmdOut& o) {
 
 static void cUptime(const std::vector<String>&, CmdOut& o) { o.add(tlUptime()); }
 static void cShot(const std::vector<String>& a, CmdOut& o) {  // screenshot [saniye]
-  int s = a.size() > 1 ? constrain(a[1].toInt(), 0, 30) : 0;
+  int s = a.size() ? constrain(a[0].toInt(), 0, 30) : 0;
   shotAt = millis() + 300 + s * 1000;
-  o.add(s ? "ekran görüntüsü " + String(s) + " sn sonra alınır (/daxen/foto)" : String("ekran görüntüsü alınıyor (/daxen/foto)"));
+  o.ok(s ? "ekran görüntüsü " + String(s) + " sn sonra alınır (/daxen/foto)" : String("ekran görüntüsü alınıyor (/daxen/foto)"));
 }
 
 static void cMemory(const std::vector<String>&, CmdOut& o) {
@@ -113,16 +116,18 @@ static void cApps(const std::vector<String>&, CmdOut& o) {
 }
 
 static void cAppLaunch(const std::vector<String>& a, CmdOut& o) {
-  String want = trLower(a[0]);
+  String want = a[0];
+  want.replace("\"", "");
+  want = cmdAd(want);
   for (int i = 0; i < AID_PLAYER; i++)
-    if (trLower(appTable()[i]->label) == want || trLower(appTable()[i]->name) == want) {
-      o.add("Açılıyor: " + String(appTable()[i]->label));
+    if (cmdAd(appTable()[i]->label) == want || cmdAd(appTable()[i]->name) == want) {
+      o.ok("Açılıyor: " + String(appTable()[i]->label));
       appOpen(appTable()[i]);
       return;
     }
   for (int i = 0; i < luaAppCount(); i++)
-    if (trLower(luaAppLabel(i)) == want) {
-      o.add("Açılıyor: " + luaAppLabel(i));
+    if (cmdAd(luaAppLabel(i)) == want) {
+      o.ok("Açılıyor: " + luaAppLabel(i));
       luaAppOpen(i);
       return;
     }
@@ -153,7 +158,7 @@ static void cLogs(const std::vector<String>& a, CmdOut& o) {
 }
 
 static void cReboot(const std::vector<String>&, CmdOut& o) {
-  o.add("Onay penceresi ekranda");
+  o.ok("Onay penceresi ekranda");
   dialog("Yeniden başlatılsın mı?", "Kaydedilmemiş veriler kaybolabilir.", {"Vazgeç", "Başlat"}, [](int c) {
     if (c == 1) sysRestart();
   }, 1);
@@ -224,7 +229,7 @@ static void cStop(const std::vector<String>&, CmdOut& o) {
 static void cDev(const std::vector<String>& a, CmdOut& o) {
   if (a.size() && a[0] == "off") {
     authDevOff();
-    o.add("Geliştirici seviyesi kapandı");
+    o.ok("Geliştirici seviyesi kapandı");
     return;
   }
   if (authLevel() == CL_DEV) {
@@ -239,7 +244,7 @@ static void cDev(const std::vector<String>& a, CmdOut& o) {
     pushf(o.lines, "Çok fazla yanlış PIN: %u sn bekle", (unsigned)authWaitSec());
     return;
   }
-  o.add("PIN'i kartın ekranında gir (seri porta yazılmaz)");
+  o.ok("PIN'i kartın ekranında gir (seri porta yazılmaz)");
   authAsk("Geliştirici seviyesi için PIN", []() {
     authDevOn();
     toast("Geliştirici seviyesi 10 dk açık");
@@ -248,7 +253,7 @@ static void cDev(const std::vector<String>& a, CmdOut& o) {
 }
 
 static void cLogsClear(const std::vector<String>&, CmdOut& o) {
-  o.add("Onay penceresi ekranda");
+  o.ok("Onay penceresi ekranda");
   dialog("Günlük silinsin mi?", "Bellekteki ve SD karttaki sistem günlüğü silinir.", {"Vazgeç", "Sil"}, [](int c) {
     if (c != 1) return;
     {
@@ -271,7 +276,7 @@ static void cBackup(const std::vector<String>&, CmdOut& o) {
 }
 
 static void cRestore(const std::vector<String>&, CmdOut& o) {
-  o.add("Onay penceresi ekranda");
+  o.ok("Onay penceresi ekranda");
   dialog("Yedekten geri yüklensin mi?", "Ekran, hava, Wi-Fi ve bulut ayarları yedektekiyle değişir.", {"Vazgeç", "Geri yükle"}, [](int c) {
     if (c != 1) return;
     String m;
@@ -361,7 +366,7 @@ static void cLuaLog(const std::vector<String>& a, CmdOut& o) {
 static void cLuaRemove(const std::vector<String>& a, CmdOut& o) {
   int i = tlLuaArg(a, o);
   if (i < 0) return;
-  o.add("Onay penceresi ekranda");
+  o.ok("Onay penceresi ekranda");
   luaRemoveAsk(i);
 }
 
@@ -375,6 +380,38 @@ static void cLuaStop(const std::vector<String>&, CmdOut& o) {
 }
 
 static const Cmd TL_CMDS[] = {
+#ifdef DX_DAXEN
+    {"plan", "ekle", CL_USER, 1, CMD_METIN, cPlanEkle, "[29.12|yarın] <SS:DD> <ad>", "plan ekler, vakti gelince hatırlatır"},
+    {"plan", "bitir", CL_USER, 1, 1, cPlanBitir, "<no>", "planı bitti sayar, hatırlatmaz"},
+    {"plan", "sil", CL_USER, 1, 1, cPlanSil, "<no>", "planı siler"},
+    {"plan", nullptr, CL_USER, 0, 0, cPlan, "", "planlar"},
+    {"yapilacak", "ekle", CL_USER, 1, CMD_METIN, cYapEkle, "<iş>", "yapılacaklara ekler"},
+    {"yapilacak", "bitir", CL_USER, 1, 1, cYapBitir, "<no>", "işi bitti diye işaretler"},
+    {"yapilacak", "sil", CL_USER, 1, 1, cYapSil, "<no>", "işi listeden siler"},
+    {"yapilacak", nullptr, CL_USER, 0, 0, cYap, "", "yapılacaklar"},
+    {"alarm", "kur", CL_USER, 1, CMD_METIN, cAlarmKur, "<SS:DD> [her gün|hafta içi|hafta sonu|gün adları]", "alarm kurar"},
+    {"alarm", "ac", CL_USER, 1, 1, cAlarmAc, "<no>", "alarmı açar"},
+    {"alarm", "kapat", CL_USER, 1, 1, cAlarmKapat, "<no>", "alarmı kapatır"},
+    {"alarm", "sil", CL_USER, 1, 1, cAlarmSil, "<no>", "alarmı siler"},
+    {"alarm", nullptr, CL_USER, 0, 0, cAlarm, "", "alarmlar"},
+    {"sayac", "kur", CL_USER, 1, CMD_METIN, cSayacKur, "<süre: 10 dk>", "geri sayımı başlatır"},
+    {"sayac", "dur", CL_USER, 0, 0, cSayacDur, "", "geri sayımı durdurur"},
+    {"sayac", nullptr, CL_USER, 0, 0, cSayac, "", "geri sayımda kalan"},
+    {"odak", "basla", CL_USER, 0, 1, cOdakBasla, "[pomodoro|kronometre]", "odak süresini başlatır ya da sürdürür"},
+    {"odak", "dur", CL_USER, 0, 0, cOdakDur, "", "duraklatır"},
+    {"odak", "bitir", CL_USER, 0, 0, cOdakBitir, "", "bitirir ve kaydeder"},
+    {"odak", "sessiz", CL_USER, 1, 1, cOdakSessiz, "<ac|kapat>", "bildirimleri ve oyunları 3 saat kapatır"},
+    {"odak", nullptr, CL_USER, 0, 0, cOdak, "", "odak süresi"},
+    {"not", "ekle", CL_USER, 1, CMD_METIN, cNotEkle, "<metin>", "yeni not yazar"},
+    {"not", "oku", CL_USER, 1, 1, cNotOku, "<no>", "notun başını gösterir", CB_SOR},
+    {"not", nullptr, CL_USER, 0, 0, cNot, "", "son notlar"},
+    {"parlaklik", nullptr, CL_USER, 0, 1, cParlaklik, "[0–100]", "ekran parlaklığı"},
+    {"tema", nullptr, CL_USER, 0, 1, cTema, "[ad]", "vurgu rengi"},
+    {"hava", nullptr, CL_USER, 0, 0, cHava, "", "şimdiki hava ve dört gün"},
+    {"piyasa", nullptr, CL_USER, 0, CMD_METIN, cPiyasa, "[ad]", "döviz, altın, borsa, kripto, fonlar"},
+    {"olcum", nullptr, CL_USER, 0, 0, cOlcum, "", "kartın hızı, belleği, Wi-Fi'si"},
+    {"bildirim", nullptr, CL_USER, 0, 0, cBildirim, "", "son bildirimler"},
+#endif
     {"help", nullptr, CL_USER, 0, 0, cHelp, "", "komutları listeler"},
     {"clear", nullptr, CL_USER, 0, 0, cClear, "", "ekranı temizler"},
     {"history", nullptr, CL_USER, 0, 0, cHistory, "", "son komutlar"},
@@ -385,25 +422,25 @@ static const Cmd TL_CMDS[] = {
     {"memory", nullptr, CL_USER, 0, 0, cMemory, "", "bellek durumu"},
     {"tasks", nullptr, CL_USER, 0, 0, cTasks, "", "süreçler ve servisler"},
     {"apps", nullptr, CL_USER, 0, 0, cApps, "", "uygulamalar"},
-    {"app", "launch", CL_USER, 1, 1, cAppLaunch, "<ad>", "uygulamayı açar"},
+    {"app", "launch", CL_USER, 1, CMD_METIN, cAppLaunch, "<ad>", "uygulamayı açar"},
     {"storage", nullptr, CL_USER, 0, 0, cStorage, "", "SD kart ve yazılım alanı"},
     {"logs", "clear", CL_DEV, 0, 0, cLogsClear, "", "sistem günlüğünü siler (onaylı)"},
     {"logs", nullptr, CL_USER, 0, 1, cLogs, "[satır]", "sistem günlüğü"},
     {"wifi", "status", CL_USER, 0, 0, cWifiStatus, "", "bağlı ağın ayrıntıları"},
     {"wifi", "ip", CL_USER, 0, 0, cWifiIp, "", "adres, ağ geçidi, DNS"},
     {"wifi", "saved", CL_USER, 0, 0, cWifiSaved, "", "kayıtlı ağlar"},
-    {"wifi", "scan", CL_USER, 0, 0, cWifiScan, "", "çevredeki ağlar (BSSID, kanal, güvenlik)"},
-    {"wifi", "ping", CL_USER, 1, 2, cWifiPing, "<adres> [adet]", "ICMP yankı, gecikme ve kayıp"},
-    {"wifi", "dns", CL_USER, 1, 1, cWifiDns, "<ad>", "DNS sorgusu ve süresi"},
-    {"wifi", "tcp", CL_USER, 2, 2, cWifiTcp, "<adres> <port>", "TCP bağlantı testi"},
-    {"wifi", "traceroute", CL_USER, 1, 1, cWifiTrace, "<adres>", "yol üzerindeki yönlendiriciler"},
-    {"wifi", "test", CL_USER, 0, 0, cWifiTest, "", "ağ geçidi, DNS ve internet testi"},
+    {"wifi", "scan", CL_USER, 0, 0, cWifiScan, "", "çevredeki ağlar (BSSID, kanal, güvenlik)", CB_AG},
+    {"wifi", "ping", CL_USER, 1, 2, cWifiPing, "<adres> [adet]", "ICMP yankı, gecikme ve kayıp", CB_AG | CB_SOR},
+    {"wifi", "dns", CL_USER, 1, 1, cWifiDns, "<ad>", "DNS sorgusu ve süresi", CB_AG | CB_SOR},
+    {"wifi", "tcp", CL_USER, 2, 2, cWifiTcp, "<adres> <port>", "TCP bağlantı testi", CB_AG | CB_SOR},
+    {"wifi", "traceroute", CL_USER, 1, 1, cWifiTrace, "<adres>", "yol üzerindeki yönlendiriciler", CB_AG | CB_SOR},
+    {"wifi", "test", CL_USER, 0, 0, cWifiTest, "", "ağ geçidi, DNS ve internet testi", CB_AG},
     {"stop", nullptr, CL_USER, 0, 0, cStop, "", "süren ağ işini durdurur"},
     {"dev", nullptr, CL_USER, 0, 1, cDev, "[off]", "geliştirici seviyesi (PIN, 10 dk)"},
     {"ghost", nullptr, CL_USER, 0, 0, cGhost, "", ""},
     {"radar", nullptr, CL_USER, 0, 0, cRadar, "", ""},
     {"awaken", nullptr, CL_DEV, 0, 0, cAwaken, "", ""},
-    {"backup", nullptr, CL_USER, 0, 0, cBackup, "", "ayarları SD'ye yedekler (şifresiz)"},
+    {"backup", nullptr, CL_USER, 0, 0, cBackup, "", "ayarları SD'ye yedekler (şifresiz)", CB_SOR},
     {"restore", nullptr, CL_DEV, 0, 0, cRestore, "", "yedekten geri yükler (onaylı)"},
     {"lua", "list", CL_USER, 0, 0, cLuaList, "", "Lua uygulamaları, sürüm, izinler"},
     {"lua", "info", CL_USER, 1, 1, cLuaInfo, "<ad>", "izinler, onay, günlük"},

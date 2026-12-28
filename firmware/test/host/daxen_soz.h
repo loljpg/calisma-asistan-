@@ -73,7 +73,7 @@ static void testSozCekirdek() {
   CHECK(a("ruh: düşünce. İki kere iki dört.") == "İki kere iki dört." && r == ZR_DUSUNCE);
   CHECK(a("Ruhu yok bu işin.") == "Ruhu yok bu işin." || r == ZR_SAKIN);
   CHECK(a("ruh: keyif\nTamam lan, yazdım.\nPLAN|2026-12-29 18:30|Dişçi randevusu\nSİL|2\nSIL|0\nPLAN|yarın|x\nPLAN|2026-02-31 10:00|x") == "Tamam lan, yazdım.");
-  CHECK(e.size() == 2 && !e[0].sil && e[0].ad == "Dişçi randevusu" && ajSaat(e[0].at) == "2026-12-29 18:30" && e[1].sil && e[1].no == 2);
+  CHECK(e.size() == 2 && e[0].tur == ZE_PLAN && e[0].ad == "Dişçi randevusu" && ajSaat(e[0].at) == "2026-12-29 18:30" && e[1].tur == ZE_SIL && e[1].no == 2);
   CHECK(a("") == "" && a("ruh: sakin") == "" && a("\n\n") == "" && a("PLAN|") == "");
   for (int i = 0; i < 3000; i++) {  // rastgele çöp
     static const char* const P[] = {"ruh", ":", "\n", "PLAN|", "SIL|", "2026-12-29 18:30", "|", " ", "ş", "\xC5", "\xF0\x9F", "*", "x", "\"", "\\"};
@@ -108,8 +108,8 @@ static void testPlan() {
   L = ajListe();
   CHECK(L[2].ad == "Doğum günü" && ajYaz(L[2]) == "Çar Doğum günü" && ajYaz(L[3]) == "Per 09:00 Toplantı");
   String kart = zkKart();
-  CHECK(kart == "KART: şu an 2027-01-04 14:00, Pazartesi. Planlar: 1) 2027-01-04 16:00 Ekmek al; 2) 2027-01-05 18:30 Dişçi / randevu saat; "
-                "3) 2027-01-06 bütün gün Doğum günü; 4) 2027-01-07 09:00 Toplantı.");
+  CHECK(kart.startsWith("KART: şu an 2027-01-04 14:00, Pazartesi. Planlar: 1) 2027-01-04 09:00 geçti (vakti geçti); 2) 2027-01-04 16:00 Ekmek al; "
+                        "3) 2027-01-05 18:30 Dişçi / randevu saat; 4) 2027-01-06 bütün gün Doğum günü; 5) 2027-01-07 09:00 Toplantı."));
   CHECK(ajEkle(ajCoz("2027-01-04 16:00"), "Ekmek al") && ajKart.size() == 1);  // takvime yazılmış olan ikinci kez eklenmez
   CHECK(!ajSil(L[3]) && ajSil(L[0]) && !ajSil(L[0]) && ajListe().size() == 3);  // takvimde açılmış olan karttan silinmez
   String sil = "\"k2\":{\"t\":" + ms("2027-01-04 16:00") + ",\"a\":\"Ekmek al\",\"s\":1}";
@@ -422,19 +422,41 @@ static void testSohbet() {
   CHECK(sbPlan);
   tap(160, 220);
   yaz("18:30 Dişçi");
-  CHECK(ajListe().size() == 1);
+  CHECK(ajListe().size() == 1 && ajListe(true).size() == 3);  // bugün vakti geçen iki plan da listede
   kabuk(3000);
-  tap(100, HDR_H + 20);
-  CHECK(ov.kind == OV_DIALOG);
-  shot("x-plan-sil");
-  cb = ov.cb;
-  kapatPencere();
-  cb(1);
-  CHECK(ajListe().empty());
+  auto sec = [&](int y, int c) {  // satıra dokun, penceredeki düğme
+    tap(100, HDR_H + 20 + y * SBP_ROW);
+    CHECK(ov.kind == OV_DIALOG);
+    if (c == 2) shot("x-plan-sil");
+    cb = ov.cb;
+    kapatPencere();
+    cb(c);
+  };
+  sec(0, 1);
+  CHECK(ajListe(true)[0].bitti && ajListe(true)[0].ad == "Ekmek al");
+  sbDraw(true);
+  shot("x-plan-bitti");
+  sec(0, 1);
+  CHECK(!ajListe(true)[0].bitti);
+  sec(2, 1);
+  homeShow();
+  CHECK(homeInfoKind != HI_PLAN);  // biten plan ana ekranda sıradaki diye durmaz
+  openApp(AID_DAXEN);
+  g_wifi = false;
+  kabuk(50);
+  shot("x-sohbet-cevrimdisi");
+  CHECK(!sbBagli);
+  g_wifi = true;
+  tap(280, 220), tap(250, 220);
+  CHECK(curApp == appTable()[AID_TODO]);
+  openApp(AID_DAXEN);
+  tap(280, 220);
+  sec(2, 2), sec(1, 2), sec(0, 2);
+  CHECK(ajListe(true).empty());
   ajTakvimOku("{\"p\":[{\"t\":" + String(ajCoz("2027-01-07 09:00")) + "000,\"a\":\"Toplantı\"}]}");
   sbDraw(true);
   tap(100, HDR_H + 20);
-  CHECK(ov.kind == OV_DIALOG && ov.opts.size() == 1);
+  CHECK(ov.kind == OV_DIALOG && ov.opts.size() == 2);  // takvimdeki yalnız bitti sayılır
   kapatPencere();
   ajTakvim.clear();
   CHECK(olc.fark == 0 && olc.sizan == 0);
