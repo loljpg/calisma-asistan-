@@ -1,6 +1,7 @@
 #pragma once
 // DAXEN VANE tasarım sistemi: renkler, yazı tipleri, yazı ve temel şekiller.
-// Obsidyen siyah zemin, grafit yüzeyler, gümüş yazı; tek vurgu rengi çelik mavisi.
+// Gece mavisi zemin ve yüzeyler, gümüş yazı; tek vurgu rengi mavi. Müzik oturumunda Obsidian Silver: siyah,
+// grafit, çelik mavisi.
 #include <TFT_eSPI.h>
 #include "logo.h"
 #include "occ.h"  // doluluk haritası (kahramanın geçemeyeceği yerler)
@@ -18,6 +19,18 @@ static constexpr int cG6n(int v) {
 }
 static constexpr uint16_t grayn(uint8_t v) { return (uint16_t)((cR5(v) << 11) | (cG6n(v) << 5) | cR5(v)); }
 
+#ifndef DX_MUSIC
+// --- Renk paleti (Gölge: gece mavisi, docs/daxen/plan.md) ---
+static const uint16_t C_BG = rgbn(0x04, 0x06, 0x0D);     // #04060D ana arka plan
+static const uint16_t C_SURF = rgbn(0x0D, 0x14, 0x24);   // #0D1424 kart ve panel
+static const uint16_t C_SURF2 = rgbn(0x09, 0x0E, 0x1A);  // #090E1A ikincil yüzey
+static const uint16_t C_TEXT = rgbn(0xDF, 0xE7, 0xF6);   // #DFE7F6 ana metin
+static const uint16_t C_TEXT2 = rgbn(0x8D, 0x9B, 0xB8);  // #8D9BB8 ikincil metin
+static const uint16_t C_TEXT3 = rgbn(0x56, 0x65, 0x82);  // #566582 pasif metin
+static const uint16_t C_LINE = rgbn(0x25, 0x36, 0x5A);   // #25365A kenarlık
+static const uint16_t C_ACC0 = rgbn(0x4E, 0x92, 0xF0);   // #4E92F0 vurgu (zırhın ışığı)
+static const uint16_t C_PRESS = rgbn(0x17, 0x23, 0x3C);  // basılı / seçili satır
+#else
 // --- Renk paleti (DAXEN VANE · Obsidian Silver) ---
 static const uint16_t C_BG = grayn(0x05);                // #050505 ana arka plan
 static const uint16_t C_SURF = grayn(0x15);              // #151515 kart ve panel
@@ -28,6 +41,7 @@ static const uint16_t C_TEXT3 = rgbn(0x55, 0x5B, 0x60);  // #555B60 pasif metin
 static const uint16_t C_LINE = rgbn(0x30, 0x35, 0x3A);   // #30353A kenarlık
 static const uint16_t C_ACC0 = rgbn(0x78, 0x92, 0xA5);   // #7892A5 vurgu (çelik mavisi)
 static const uint16_t C_PRESS = grayn(0x22);             // basılı / seçili satır
+#endif
 
 static uint16_t C_ACC = C_ACC0;
 static uint16_t C_ACCBG = 0;  // vurgulu yüzey (vurgu, grafitin üstünde %20)
