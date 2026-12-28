@@ -49,6 +49,8 @@ $CXX $CXXF $INC "$HERE/preview.cpp" $COMMON $LUAOBJ -o "$BUILD/preview"
 $CXX $CXXF -DDX_ESKI=1 $INC "$HERE/hero_host.cpp" $COMMON $LUAOBJ -o "$BUILD/hero"
 # Müzik oturumu: aynı arayüz DX_MUSIC ile (Wi-Fi'li uygulamalar yok, çalar var); kulaklık ve MP3 çözücü taklit
 $CXX $CXXF -DDX_MUSIC=1 -I"$HERE/mshim" $INC "$HERE/music_host.cpp" $COMMON -o "$BUILD/music"
+# Daxen: atölye, sohbet, ortak plan, kart doktoru
+$CXX $CXXF $INC "$HERE/daxen_host.cpp" $COMMON $LUAOBJ -o "$BUILD/daxen"
 # Futbol oturumu: oyun akışı, telefon paketleri, motor (donanımsız; test/futbol/app.cpp)
 $CXX $CXXF -I"$SRC/apps/games/futbol" "$HERE/../futbol/app.cpp" -o "$BUILD/futbol"
 # Elle yazı klavyesi oturumu: tanıma, yazma ve düzeltme, ekranlar (Bluetooth taklit)
@@ -76,6 +78,8 @@ if [ "$MODE" = test ]; then
   "$BUILD/preview" >/dev/null
   echo "kahraman ve oyunlar…"
   UZUN="${UZUN:-3}" "$BUILD/hero" test
+  echo "Daxen…"
+  "$BUILD/daxen" test
   echo "müzik oturumu…"
   "$BUILD/music" | grep -v "^·"
   echo "futbol oturumu…"
@@ -86,7 +90,7 @@ if [ "$MODE" = test ]; then
   echo "hepsi geçti"
 else
   "$BUILD/preview" $ONLY >/dev/null
-  [ -z "$ONLY" ] && "$BUILD/hero" kare >/dev/null && "$BUILD/music" >/dev/null && "$BUILD/futbol" "$OUT" >/dev/null && "$BUILD/klavye" >/dev/null
+  [ -z "$ONLY" ] && "$BUILD/hero" kare >/dev/null && "$BUILD/daxen" kare >/dev/null && "$BUILD/music" >/dev/null && "$BUILD/futbol" "$OUT" >/dev/null && "$BUILD/klavye" >/dev/null
   python3 "$HERE/topng.py" "$OUT"
   echo "görüntüler: $OUT"
 fi

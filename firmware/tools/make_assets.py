@@ -8,7 +8,7 @@ Yalnızca Python'un kendi kitaplığını kullanır (CI'da ek kurulum yok).
 
 Kaynaklar: assets/fonts/*.vlw (tools/make_fonts.py), assets/logo/*.bin (tools/make_logo.py),
 assets/oui/oui.bin (tools/make_oui.py, Ağ Radarı'nın üretici tablosu), assets/chess/pieces.bin
-(tools/chess_pieces.py, satranç taşları), assets/web/panel.html (web paneli), lua/ (örnek uygulamalar, rehber, gizli özellikler).
+(tools/chess_pieces.py, satranç taşları), assets/golge/golge.bin (Daxen: docs/daxen/zirh/uretim.py), assets/web/panel.html (web paneli), lua/ (örnek uygulamalar, rehber, gizli özellikler).
 
 Paket: "DXV1" | u32 sürüm (= CRC32, 8. bayttan sona) | u32 öğe sayısı |
        öğeler: ad[24] (NUL ile dolu) u32 başlangıç u32 uzunluk | veriler. Hepsi küçük uçlu.
@@ -82,6 +82,59 @@ def vlw_to_dxf(v):
     return bytes(out + recs)
 
 
+# Daxen ve atölyesi: tablolar, zemin ve yamalar ile bir tek kare (SD kart yokken) yazılımın içinde; öbür kareler pakette
+GOLGE_HDR = os.path.join(ROOT, "src", "os", "golge_veri.h")
+GOLGE_FLASH = "gun"  # bu yamadan dosyanın sonuna kadar yazılıma gömülür
+
+
+def golge():
+    return open(os.path.join(ROOT, "assets", "golge", "golge.bin"), "rb").read()
+
+
+def golge_header():
+    b = golge()
+    assert b[:5] == b"DXG1\x01"
+    na, nk, ny = b[5], b[6], b[7]
+    ad = lambda o: b[o:o + 8].rstrip(b"\0").decode()
+    out = ["// Bu dosya tools/make_assets.py ile assets/golge/golge.bin'den üretildi, elle değiştirme (biçim: docs/daxen/kart/BICIM.md).",
+           "#pragma once", "#include <stdint.h>",
+           "#define GOLGE_LEN %du" % len(b),
+           "static const uint16_t GOLGE_PAL[16] = {%s};" % ", ".join("0x%04x" % v for v in struct.unpack_from("<16H", b, 8)),
+           "struct GolgeKare { uint8_t w, h; int8_t ox; uint8_t oy; uint32_t off; };",
+           "struct GolgeYama { uint16_t x; uint8_t y; uint16_t w; uint8_t h; uint32_t off; };"]
+    adlar, ilk = [], []
+    for i in range(na):
+        o = 40 + i * 12
+        adlar.append("GA_" + ad(o).upper())
+        ilk.append(struct.unpack_from("<H", b, o + 8)[0])
+    out.append("enum GolgeAn : uint8_t { %s, GA_N };" % ", ".join(adlar))
+    out.append("static const uint8_t GOLGE_ILK[GA_N + 1] = {%s, %d};  // hareketin ilk karesi" % (", ".join(map(str, ilk)), nk))
+    kare = [struct.unpack_from("<BBbBI", b, 40 + na * 12 + i * 8) for i in range(nk)]
+    out.append("static const GolgeKare GOLGE_KARE[%d] = {\n    %s};" % (nk, ",\n    ".join(
+        ", ".join("{%d, %d, %d, %d, %du}" % k for k in kare[i:i + 6]) for i in range(0, nk, 6))))
+    adlar, yama, bas = [], [], None
+    for i in range(ny):
+        o = 40 + na * 12 + nk * 8 + i * 20
+        x, y, w, h, n, off = struct.unpack_from("<HHHBBI", b, o + 8)
+        adlar.append("GY_" + ad(o).upper())
+        yama.append("{%d, %d, %d, %d, %du}" % (x, y, w, h, off))
+        if ad(o) == GOLGE_FLASH:
+            bas = off
+    out.append("enum GolgeYamaAd : uint8_t { %s, GY_N };" % ", ".join(adlar))
+    out.append("static const GolgeYama GOLGE_YAMA[GY_N] = {%s};" % ", ".join(yama))
+
+    def dizi(ad, bas, son):
+        d = b[bas:son]
+        out.append("#define %s_OFF %du" % (ad, bas))
+        out.append("static const uint8_t %s[%d] = {\n%s};" % (ad, len(d), ",\n".join(
+            ",".join(map(str, d[i:i + 48])) for i in range(0, len(d), 48))))
+
+    w, h, _, _, off = kare[0]
+    dizi("GOLGE_TEK", off, off + (w + 1) // 2 * h)
+    dizi("GOLGE_IC", bas, len(b))
+    return "\n".join(out) + "\n"
+
+
 def entries():
     ents = []
     for f in FONTS:
@@ -92,6 +145,8 @@ def entries():
     ents.append(("oui", open(os.path.join(ROOT, "assets", "oui", "oui.bin"), "rb").read()))
     # Satranç taşları (tools/chess_pieces.py): 12 × (16 renk + 29×29 bayt), apps/games/chess.h okur
     ents.append(("satranc/tas", open(os.path.join(ROOT, "assets", "chess", "pieces.bin"), "rb").read()))
+    # Daxen ve atölyesi (docs/daxen/kart/BICIM.md): karakterin kareleri buradan okunur (os/atolye.h)
+    ents.append(("golge", golge()))
     # Web paneli (sys/web.h → /gorunum): görünüm ayarları ve Wi-Fi ağları, tarayıcıdan
     ents.append(("web/panel", open(os.path.join(ROOT, "assets", "web", "panel.html"), "rb").read()))
     for name, rel in LUA:
@@ -166,10 +221,15 @@ def main():
             sys.exit("src/core/varlik.h varlıklarla uyuşmuyor: python3 tools/make_assets.py --out /tmp/varlik.bin")
         if open(KV_HDR, encoding="utf-8").read() != klavye_header():
             sys.exit("src/klavye/kv_fonts.h yazı tipleriyle uyuşmuyor: python3 tools/make_assets.py --out /tmp/varlik.bin")
+        if open(GOLGE_HDR, encoding="utf-8").read() != golge_header():
+            sys.exit("src/os/golge_veri.h assets/golge/golge.bin ile uyuşmuyor: python3 tools/make_assets.py --out /tmp/varlik.bin")
         print("varlik.h güncel (%d bayt, sürüm %08x)" % (len(pack), ver))
         return
     out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else None
     open(HDR, "w", encoding="utf-8").write(text)
+    gh = golge_header()
+    if not os.path.exists(GOLGE_HDR) or open(GOLGE_HDR, encoding="utf-8").read() != gh:
+        open(GOLGE_HDR, "w", encoding="utf-8").write(gh)
     kv = klavye_header()
     if not os.path.exists(KV_HDR) or open(KV_HDR, encoding="utf-8").read() != kv:  # her derlemede yeniden derlenmesin
         open(KV_HDR, "w", encoding="utf-8").write(kv)

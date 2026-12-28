@@ -58,6 +58,9 @@ static void sysRequestOta() {
 }
 
 static void sysRestart() {
+#ifdef DX_DAXEN
+  dxKapan();
+#endif
   uiSplash("Yeniden başlatılıyor…");
   sysLog("açılış", "kullanıcı yeniden başlattı");
   delay(500);

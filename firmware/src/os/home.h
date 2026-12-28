@@ -123,13 +123,23 @@ static void homeDrawWeather(bool full = true) {
 #endif
 
 #ifdef DX_DAXEN
-// Bilgi satırı: süren odak ya da sıradaki plan
-static uint8_t homeInfoKind = 0;  // 0 boş, 1 odak, 2 plan
+// Bilgi satırı: güncelleme, süren odak ya da sıradaki plan
+enum : uint8_t { HI_BOS, HI_ODAK, HI_PLAN, HI_ISLEM };
+static uint8_t homeInfoKind = HI_BOS;
 static void homeDrawInfo() {
   String s = odakLine();
-  bool act = s.length();
-  homeInfoKind = act ? 1 : 0;
-  lineText(s, 12, 81, 200, 18, F_SM, act && swRunning ? C_ACC : C_TEXT2, C_BG);
+  bool act = s.length() && swRunning;
+  homeInfoKind = s.length() ? HI_ODAK : HI_BOS;
+  if (otaProgress >= 0) s = "Güncelleniyor %" + String((int)otaProgress), act = true, homeInfoKind = HI_ISLEM;
+  lineText(s, 12, 81, 200, 18, F_SM, act ? C_ACC : C_TEXT2, C_BG);
+}
+// Güncelleme sürerken döngü yalnız ilerlemeyi gösterir (main.cpp); ana ekran görünüyorsa atölyede. false: tam ekran sayfa
+static bool dxIslemTick() {
+  static int son = -1;
+  if (!sprOk || !dxVar || !D.var || D.asili || shScreen != SH_HOME || ov.kind || kbm.active || ringOn || saverOn || lockActive) return false;
+  if (otaProgress != son) son = otaProgress, homeDrawInfo();
+  dxTick();
+  return true;
 }
 static void homeDrawNow() { homeDrawInfo(); }
 #else
@@ -201,7 +211,7 @@ static void homeTap(int x, int y) {
     return;
   }
 #ifdef DX_DAXEN
-  if (y >= 80 && y < AT_Y && x < 210 && homeInfoKind) return homeInfoTap();
+  if (y >= 80 && y < AT_Y && x < 210 && homeInfoKind != HI_BOS) return homeInfoTap();
   if (y >= AT_Y && y < DOCK_Y) return;  // atölye dokunuşlarını kendisi alır (dxTouch)
 #endif
   if (y < 100) {

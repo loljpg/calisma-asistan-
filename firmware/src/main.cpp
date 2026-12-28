@@ -441,6 +441,11 @@ static void svcLight() {  // 50 ms: RGB ışık ve ekran parlaklığı
 }
 
 void loop() {
+  if (otaProgress >= 0 && dxIslemTick()) {  // ana ekrandayken ilerlemeyi atölyede Daxen gösterir
+    updateLeds();
+    delay(20);
+    return;
+  }
   if (otaProgress >= 0) {  // SD'den güncelleme sürerken yalnızca ilerleme
     uiOtaProgress();
     updateLeds();

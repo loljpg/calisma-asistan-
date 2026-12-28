@@ -52,6 +52,7 @@ static bool sysLedBusy();  // bir ışık (alarm, Radar…) şu an yanıyor
 static void notify(uint8_t icon, const String& msg);  // bildirim çekmecesine ekler (os/notify.h; her görevden)
 #ifdef DX_DAXEN
 static void heroAddXp(int, const char*) {}  // deneyim yalnız müzik oturumunun kahramanında; kayıt (NVS "kedi") durur
+static void dxKapan();                      // Daxen'in kapanma hareketi (os/atolye_is.h)
 #else
 static void heroAddXp(int xp, const char* why);      // kahramanın deneyimi (os/hero/life.h; her görevden)
 #endif
