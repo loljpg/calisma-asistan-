@@ -521,3 +521,25 @@ export function notificationsFor(state, now = new Date(), beforeMin = 5) {
   }
   return out;
 }
+
+// ---------- Kart raporu ----------
+// Kartın ölçümleri (kart/olcum), son "Kendini sına" (kart/sina) ve son çökme (kart/cokme) düz metin olur.
+// Ağ adı ve IP zaten yazılmaz; paylaşılacak metinde hesap bilgisi de yok.
+export function kartRaporu({ sina, olcum, cokme } = {}) {
+  const z = (t) => {
+    const d = new Date(Number(t) * 1000);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const satirlar = Object.values(olcum || {})
+    .filter((o) => o && Number(o.t) > 0)
+    .sort((a, b) => a.t - b.t);
+  const out = [];
+  if (sina?.m) out.push(String(sina.m).trim());
+  if (cokme?.m) out.push(`Son çökme: ${z(cokme.t)}, fw-${cokme.v}: ${cokme.m}`);
+  if (satirlar.length) {
+    out.push(`Ölçümler (${satirlar.length}): zaman, sürüm, açık dk, boş/parça/en az KB, tur/sn, en uzun ms, dBm, kopma, uygulama`);
+    out.push(satirlar.map((o) => [z(o.t), `fw-${o.v}`, o.up, `${o.b}/${o.m}/${o.e}`, o.f, o.u, o.r, o.w, o.a].join(', ')).join('\n'));
+  }
+  return out.join('\n\n');
+}

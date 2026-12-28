@@ -397,6 +397,7 @@ static void testSohbet() {
   tap(12, 12), tap(12, 12);
   CHECK(shScreen == SH_HOME && homeInfoKind == HI_PLAN);
   openApp(AID_CALC);
+  notices.clear();  // önceki sınamaların SD'de bıraktığı liste dolu olabilir
   size_t bn = notices.size();
   setClock(2027, 1, 4, 16, 0);
   kabuk(1100);
@@ -439,5 +440,90 @@ static void testSohbet() {
   zkMSil();
   zkAdYaz("");
   cfg.speaker = 0;
+  homeShow();
+}
+
+static void testDoktor() {
+  group("kart doktoru: ölçüm, özet, Kendini sına");
+  setClock(2027, 1, 5, 12, 0);
+  g_wifi = true, sdOk = true;
+  homeShow();
+  dkN = dkI = dkBek = 0;
+  openApp(AID_CALC);
+  kabuk(301000);
+  CHECK(dkN >= 1 && dkBek == dkN);
+  int n0 = dkN;
+  kabuk(280000);
+  g_ms += 700;  // ekran 700 ms dondu
+  g_wifi = false;
+  kabuk(100);
+  g_wifi = true;
+  kabuk(25000);
+  CHECK(dkN == n0 + 1 && !strcmp(dkAl(0).app, "Hesap makinesi") && dkAl(0).uzun >= 700 && dkAl(0).uzun < 800 && dkAl(0).kop == 1);
+  CHECK(dkAl(0).blok == g_heapMax / 1024 && dkAl(0).rssi < 0 && dkAl(0).kare >= 20);
+  kabuk(20000);
+  homeShow();  // 20 saniyeden uzun kullanılmış ekrandan çıkınca satır
+  kabuk(100);
+  CHECK(dkN == n0 + 2 && !strcmp(dkAl(0).app, "Hesap makinesi"));
+  kabuk(5000);
+  openApp(AID_NOTES);  // kısa uğrama sonrakine eklenir
+  kabuk(100);
+  CHECK(dkN == n0 + 2);
+  kabuk(25000);
+  homeShow();
+  kabuk(100);
+  CHECK(dkN == n0 + 3 && !strcmp(dkAl(0).app, "Notlar"));
+  String o = dkOzet();
+  printf("    %s\n", o.c_str());
+  CHECK(o.indexOf("en uzun takılma 7") > 0 && o.indexOf("(Hesap makinesi)") > 0 && o.indexOf("kopma 1") > 0 && o.indexOf("EvAgi") < 0 && o.indexOf("192.168") < 0);
+  CHECK(zkKart("kart neden kasıyor").indexOf("Kartın ölçümleri: son") > 0 && zkKart("hava nasıl").indexOf("ölçüm") < 0);
+  uint16_t no = 199;
+  int n = 0;
+  String g = dkBulutGovde(no, n);
+  std::set<std::string> yer;
+  CHECK(jsGez(g, [&](const String& y, const String&) { yer.insert(y.substring(0, y.indexOf('.')).c_str()); }));
+  CHECK(n == dkBek && (int)yer.size() == n && yer.count("o199") && yer.count("o0") && no == n - 1);
+  for (int i = 0; i < 40; i++) dkEkle(dkAl(0));
+  CHECK(dkN == DK_RAM && dkBek == DK_RAM && dkOzet().length() < 500);
+
+  openApp(AID_SETTINGS);
+  setGo(SP_SYSTEM);
+  shot("x-sistem");
+  tap(80, 224);
+  CHECK(!strcmp(curApp->name, "Kendini sına"));
+  shot("x-sina-dokun");
+  for (auto& p : SINA_NOKTA) tap(p[0] + 4, p[1] - 3);
+  CHECK(sinaAdim > SINA_DOKUN && sinaS[SINA_DOKUN].d == KS_IYI && sinaSapma == 5);
+  for (int i = 0; i < 200 && sinaAdim < SINA_BULUT; i++) kabuk(25);
+  CHECK(sinaAdim == SINA_BULUT);
+  kabuk(400);
+  CHECK(dkBulut == 1);
+  dkBulutMs = 840, dkBulut = 2;
+  kabuk(1000);
+  CHECK(sinaAdim == SINA_N && sinaS[SINA_SD].d == KS_IYI && sinaS[SINA_BULUT].t == "840 ms" && !SD.exists("/daxen/sys/sina.tmp"));
+  shot("x-sina");
+  CHECK(dkSinaGonder && dkRapor.indexOf("Bulut: iyi, 840 ms") > 0 && dkRapor.indexOf("EvAgi") < 0 && dkRapor.indexOf("192.168") < 0 && SD.exists("/daxen/sys/sina.txt"));
+  // kötü günler: dokunulmaz, bellek az, SD yok, internet yok, çökme kaydı
+  tap(12, 12);
+  CHECK(!strcmp(curApp->name, "Ayarlar") && setPage == SP_SYSTEM);
+  uint32_t hm = g_heapMax;
+  g_heapMax = 20 * 1024, sdOk = false, g_wifi = false;
+  diagLastCrash = "görev net, PC 0x400d1234, neden 28";
+  tap(80, 224);
+  kabuk(21000);
+  kabuk(4000);
+  CHECK(sinaAdim == SINA_N && sinaS[SINA_DOKUN].d == KS_YOK && sinaS[SINA_BELLEK].d == KS_KOTU && sinaS[SINA_SD].d == KS_YOK && sinaS[SINA_WIFI].d == KS_YOK && sinaS[SINA_BULUT].d == KS_YOK);
+  CHECK(dkRapor.indexOf("Çökme: görev net") > 0 && dkOzet().indexOf("çöktü") > 0);
+  shot("x-sina-kotu");
+  g_wifi = true;
+  tap(12, 12);
+  tap(80, 224);
+  for (int i = 0; i < 3; i++) tap(160, 100);
+  CHECK(sinaS[SINA_DOKUN].d == KS_KOTU);
+  kabuk(23000);  // ağ görevi hiç yanıt vermez
+  CHECK(sinaAdim == SINA_N && sinaS[SINA_BULUT].d == KS_KOTU);
+  g_heapMax = hm, sdOk = true;
+  diagLastCrash = "";
+  dkBulut = 0, dkSinaGonder = dkCokmeGonder = false;
   homeShow();
 }

@@ -70,9 +70,15 @@ static void ajAjandaGeldi(const String& json) {  // telefonun takvimi: bellekte 
 static void zkBulutPump() {
   static uint32_t sonra = 0, ajandaAt = 0;
   static bool sordu = false;
+  int kod = 0;
+  if (dkBulut == 1) {  // Kendini sına: küçük bir okuma ne kadar sürüyor
+    uint32_t t0 = millis();
+    httpsRequest("GET", fbUrl("device/timer/rev"), "", kod);
+    dkBulutMs = kod == 200 ? (int32_t)(millis() - t0) : -std::max(1, abs(kod));
+    dkBulut = 2;
+  }
   if (sonra && (int32_t)(millis() - sonra) < 0) return;
   sonra = 0;
-  int kod = 0;
   auto oldu = [&]() {
     if (kod == 200) return true;
     if (kod == 401) idToken = "";
@@ -115,5 +121,42 @@ static void zkBulutPump() {
     netPhase = "konuşma";
     httpsRequest("PUT", fbUrl("kart/sohbet"), zkBulut(), kod);
     if (!oldu()) zkGonder = true;
+    return;
+  }
+  // Kart doktoru: rapor ve çökme hemen, ölçümler üçer üçer ya da 15 dakikada bir
+  static uint32_t olcumAt = 0;
+  if (dkSinaGonder || (dkCokmeGonder && timeOk())) {
+    bool sina = dkSinaGonder;
+    String m;
+    {
+      Lock l;
+      m = sina ? dkRapor : diagLastCrash;
+    }
+    String g = "{\"t\":" + String((uint32_t)time(nullptr)) + ",\"v\":" + String(FW_BUILD) + ",\"m\":\"";
+    zkKacis(g, m.c_str());
+    netPhase = "kart raporu";
+    httpsRequest("PUT", fbUrl(sina ? "kart/sina" : "kart/cokme"), g + "\"}", kod);
+    if (oldu()) (sina ? dkSinaGonder : dkCokmeGonder) = false;
+    return;
+  }
+  if (dkBek >= 3 || (dkBek && millis() - olcumAt > 900000UL)) {
+    olcumAt = millis();
+    uint16_t no;
+    {
+      Lock l;
+      prefs.begin("golge", true);
+      no = prefs.getUShort("olcno", 0) % DK_BULUT;
+      prefs.end();
+    }
+    int n = 0;
+    String g = dkBulutGovde(no, n);
+    netPhase = "ölçüm";
+    httpsRequest("PATCH", fbUrl("kart/olcum"), g, kod);
+    if (!oldu()) return;
+    Lock l;
+    dkBek -= std::min<int>(n, dkBek);
+    prefs.begin("golge", false);
+    prefs.putUShort("olcno", no);
+    prefs.end();
   }
 }

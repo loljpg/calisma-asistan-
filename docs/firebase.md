@@ -46,6 +46,9 @@ users/{uid}/
     ajanda        Telefon yazar: takvimin 7 günü; cihaz okur ve hatırlatır
   kart/           Canlı akışın dışında: cihaz bağlanınca her seferinde inmesin
     sohbet        Cihaz yazar: Daxen ile son konuşma (başka kartta ya da SD değişince sürer)
+    olcum/o{0-199} Cihaz yazar: 5 dakikada bir ve uygulama değişince bir satır ölçüm; son 200
+    sina          Cihaz yazar: Ayarlar → Sistem → Kendini sına'nın son raporu
+    cokme         Cihaz yazar: önceki açılışın çökme özeti
 ```
 
 İki taraf da `users/{uid}/device.json` adresini **canlı akışla** (REST streaming, `Accept: text/event-stream`)
@@ -131,6 +134,19 @@ Android eklentisi (`app/native/java`) ikisini eşler: uygulama açıkken hemen, 
 
 `{ "m": [ { "k": 0, "r": 0, "at": 1795580000, "t": "…" } ] }`: `k` 0 kişi, 1 Daxen, 2 kart olayı, 3 bilgi; `r` ruh.
 Kartta konuşma yokken okunur. Ayarlar → Daxen → Konuşmayı sil ikisini de siler. Yapay zekâ anahtarı buluta **yazılmaz**.
+
+### kart/olcum, kart/sina, kart/cokme (kart doktoru)
+
+```json
+// kart/olcum/o12
+{ "t": 1795580000, "v": 220, "up": 312, "b": 96, "m": 52, "e": 61, "f": 39, "u": 240, "r": -61, "w": 0, "a": "Ana ekran" }
+```
+
+`t` Unix saniyesi, `v` sürüm, `up` açık dakika; `b` boş bellek, `m` en büyük parça, `e` açılıştan beri en az (KB);
+`f` saniyede kabuk turu, `u` en uzun kare aralığı (ms), `r` dBm (0: bağlı değil), `w` bu arada Wi-Fi kopması, `a` uygulama.
+`kart/sina` ve `kart/cokme`: `{ "t", "v", "m": "düz metin" }`. Ağ adı ve IP yazılmaz. Üçer üçer ya da 15 dakikada bir
+gider. Uygulamada Ayarlar → Kart raporu → Paylaş hepsini düz metin olarak verir. Kart kendisi sorulunca
+("neden kasıyor?") son bir saatin özeti Daxen'e gider (`core/doktor.h` `dkOzet`).
 
 ### device/gesture
 

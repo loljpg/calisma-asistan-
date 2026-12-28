@@ -496,6 +496,7 @@ int main(int argc, char** argv) {
   testSozCekirdek();
   testPlan();
   testSohbet();
+  testDoktor();
   testUzun(getenv("UZUN") ? atoi(getenv("UZUN")) : 10);
   printf("%d geçti, %d başarısız\n", g_pass, g_fail);
   return g_fail ? 1 : 0;

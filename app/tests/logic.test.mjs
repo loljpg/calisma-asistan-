@@ -136,3 +136,15 @@ test('yedek: API anahtarı dışa aktarılmaz, içe aktarınca korunur', () => {
   assert.equal(store.state.settings.apiKey, 'sk-gizli');
   assert.throws(() => store.importJSON('{"a":1}'), /yedek değil/);
 });
+
+test('kart raporu: ölçümler zamana göre, eksik parçalar atlanır', () => {
+  assert.equal(L.kartRaporu({}), '');
+  assert.equal(L.kartRaporu({ sina: null, olcum: null, cokme: null }), '');
+  const o = (t, a) => ({ t, v: 220, up: 5, b: 90, m: 52, e: 60, f: 39, u: 120, r: -60, w: 0, a });
+  const r = L.kartRaporu({ sina: { m: 'Kart raporu\nBellek: iyi\n' }, olcum: { o199: o(1800000000, 'Notlar'), o0: o(1800000300, 'Ana ekran'), o5: null }, cokme: { t: 1800000000, v: 219, m: 'görev net' } });
+  assert.match(r, /^Kart raporu\nBellek: iyi\n\nSon çökme: .*fw-219: görev net\n\nÖlçümler \(2\)/);
+  assert.ok(r.indexOf('Notlar') < r.indexOf('Ana ekran'));
+  assert.match(r, /90\/52\/60, 39, 120, -60, 0, Ana ekran$/);
+  // Firebase ardışık anahtarları diziye çevirebilir
+  assert.match(L.kartRaporu({ olcum: [null, o(1800000000, 'x')] }), /Ölçümler \(1\)/);
+});

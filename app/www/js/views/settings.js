@@ -2,9 +2,9 @@
 import { store } from '../store.js';
 import { icon, esc, radio, openSheet, setSheet, closeSheet, sheetHead, toast, copyText } from '../ui.js';
 import { askClaude, MODELS } from '../ai.js';
-import { BUILD, ensureNotifPermission, takvimVar, takvimDurum, takvimAc, takvimKapat } from '../native.js';
+import { BUILD, ensureNotifPermission, takvimVar, takvimDurum, takvimAc, takvimKapat, metinPaylas } from '../native.js';
 import * as L from '../logic.js';
-import { syncState, isSignedIn, connect, disconnect, restoreFromCloud, liveOpen } from '../sync.js';
+import { syncState, isSignedIn, connect, disconnect, restoreFromCloud, liveOpen, kartRaporu } from '../sync.js';
 
 const THEMES = [
   ['auto', 'Otomatik'],
@@ -57,6 +57,7 @@ function cloudSection(app) {
     <div class="set-row"><span class="lbl">Son eşitleme</span><span class="muted small" data-sync-status>${esc(syncText())}</span></div>
     <div class="set-row"><span class="lbl">Masa saati</span><span class="muted small" data-device-status>${esc(deviceText())}</span></div>
     <div class="set-row"><span class="lbl">Eşitle</span><button class="btn surface" data-action="settings:syncNow">${icon('refresh', 16)} Şimdi</button></div>
+    <div class="set-row"><span class="lbl">Kart raporu</span><button class="btn surface" data-action="settings:kartRaporu">Paylaş</button></div>
     <div class="set-row"><span class="lbl">Buluttan geri yükle</span><button class="btn surface" data-action="settings:restoreSheet">${icon('download', 16)} Yükle</button></div>
     <div class="set-row"><span class="lbl">Bu telefonda</span><button class="btn danger" data-action="settings:cloudLogout">Çıkış yap</button></div>
   </div>`;
@@ -221,6 +222,20 @@ export const actions = {
     try {
       await app.syncNow({ force: true });
       toast(syncState.applied ? `Eşitlendi. Masa saatinden ${syncState.applied} kayıt alındı.` : 'Eşitlendi.');
+    } finally {
+      el.disabled = false;
+    }
+  },
+
+  // Kartta Ayarlar → Sistem → Kendini sına'nın sonucu ve son ölçümler
+  async kartRaporu(el) {
+    el.disabled = true;
+    try {
+      const metin = await kartRaporu();
+      if (!metin) throw new Error('Kart henüz ölçüm yazmadı. Kartta Ayarlar → Sistem → Kendini sına’yı çalıştır.');
+      if (await metinPaylas('Kart raporu', metin)) return;
+      const ok = await copyText(metin);
+      toast(ok ? 'Rapor panoya kopyalandı.' : 'Kopyalanamadı.', ok ? 'info' : 'error');
     } finally {
       el.disabled = false;
     }

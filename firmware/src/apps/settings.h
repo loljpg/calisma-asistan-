@@ -439,7 +439,12 @@ static void setDrawSystem() {
     text(fit(rows[i][1], F_XS, tap ? 176 : 190), tap ? 292 : 308, y + 11, F_XS, tap && !hm[0] ? C_ACC : C_TEXT2, C_BG, MR_DATUM);
     if (tap) drawIcon(I_RIGHT, 296, y + 4, 14, C_TEXT3, C_BG);
   }
+#ifdef DX_DAXEN
+  button(12, 210, 142, 28, "Kendini sına", B_NORMAL, I_PULSE);
+  button(166, 210, 142, 28, "Yeniden başlat", B_NORMAL, I_POWER);
+#else
   button(12, 210, 296, 28, "Yeniden başlat", B_NORMAL, I_POWER);
+#endif
 }
 
 // --- Güvenlik: PIN, ekran kilidi, geliştirici seviyesi, ayar yedeği ---
@@ -717,6 +722,12 @@ static void setTap(int x, int y) {
         clkAskSet();
         break;
       }
+#ifdef DX_DAXEN
+      if (y >= 206 && x < 160) {
+        sinaAc();
+        break;
+      }
+#endif
       if (y >= 206)
         dialog("Yeniden başlatılsın mı?", "Kronometre ve kayıtlar korunur.", {"Vazgeç", "Başlat"}, [](int c) {
           if (c == 1) sysRestart();

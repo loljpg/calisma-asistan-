@@ -33,6 +33,7 @@ static void prepOpen(uint8_t kind);  // apps/prep.h: oturum yazılımını indir
 #endif
 #ifdef DX_DAXEN
 #include "core/zeka.h"  // Daxen'in sözü: konuşma, plan, istek ve cevap (docs/daxen)
+#include "core/doktor.h"  // kartın kendi ölçümleri
 #include "apps/odak.h"  // kronometre, Pomodoro, odak modu (YKS yalnız müzik oturumunda)
 #else
 #include "apps/yks.h"
@@ -91,5 +92,6 @@ static void prepOpen(uint8_t kind);  // apps/prep.h: oturum yazılımını indir
 #include "os/home.h"
 #ifdef DX_DAXEN
 #include "apps/daxen.h"  // Daxen'le sohbet, planlar
+#include "os/doktor.h"   // ölçüm, Kendini sına
 #endif
 #include "os/registry.h"

@@ -1017,8 +1017,14 @@ static void shellBoot(int stage) {
 }
 
 // Her döngüde
+#ifdef DX_DAXEN
+static void dkTick();  // os/doktor.h: kare aralığı, bellek, bağlantı ölçümü
+#endif
 static void shellTick() {
   uint32_t ms = millis();
+#ifdef DX_DAXEN
+  dkTick();
+#endif
   clockBgTick();
   if (focusOn && (int32_t)(ms - focusUntil) >= 0) {
     focusOn = false;

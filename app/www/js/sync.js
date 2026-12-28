@@ -8,6 +8,7 @@
 //   device/timer      Ortak kronometre; telefon ve masa saati aynı kaydı okuyup yazar
 //   device/plan       Kartta eklenen planlar; takvime Android eklentisi yazar (native/java/…/Esitle.java)
 //   device/ajanda     Telefon takviminin 7 günü; aynı eklenti yazar, kart okur
+//   kart/…            Kartın yazdıkları (konuşma, ölçümler, rapor); canlı akışın dışında
 import { store } from './store.js';
 import * as L from './logic.js';
 import * as cloud from './cloud.js';
@@ -307,6 +308,12 @@ export function disconnect() {
     s.settings.cloud = { dbUrl: c.dbUrl, apiKey: c.apiKey, email: c.email };
   });
   resetSyncMemory();
+}
+
+// Kart doktorunun yazdıkları; paylaşılacak düz metin (boşsa '')
+export async function kartRaporu() {
+  const [sina, olcum, cokme] = await Promise.all(['sina', 'olcum', 'cokme'].map((k) => db.get(`${root()}/kart/${k}`)));
+  return L.kartRaporu({ sina, olcum, cokme });
 }
 
 export async function restoreFromCloud() {
