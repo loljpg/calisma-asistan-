@@ -34,6 +34,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # Yapay zekâ anahtarı yalnız kartın NVS'inde durur (core/zeka.h). Dosya adı yazılır, eşleşen metin yazılmaz
+      - name: Depoda yapay zekâ anahtarı var mı
+        run: |
+          if git grep -lE 'AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_-]{20,}' -- .; then
+            echo "::error::Yukarıdaki dosyalarda Google anahtarına benzeyen metin var: anahtarı AI Studio'dan sil, dosyadan çıkar"
+            exit 1
+          fi
       - run: pip install cryptography
       - name: Kök paketi (sys/ota_roots.h) certs/ota-roots.pem ile aynı mı
         run: python3 firmware/tools/make_ota_roots.py --check
@@ -51,7 +58,7 @@ jobs:
           echo "Denenecek: $hosts"
           python3 firmware/tools/check_ota_chains.py $hosts
       - name: Firebase sunucularının zincirleri kartın Google kökleriyle doğrulanıyor mu
-        run: python3 firmware/tools/check_ota_chains.py --ca firmware/certs/google-roots.pem identitytoolkit.googleapis.com securetoken.googleapis.com docs-examples.firebaseio.com
+        run: python3 firmware/tools/check_ota_chains.py --ca firmware/certs/google-roots.pem identitytoolkit.googleapis.com securetoken.googleapis.com docs-examples.firebaseio.com generativelanguage.googleapis.com
       # Piyasa geçidi (gateway/piyasa, Vercel; *.vercel.app sertifikası Google Trust Services'ten):
       # kart Wi-Fi'den bağlanırken Google kökleriyle doğrular, olmazsa güncellemenin kökleriyle dener
       - name: Piyasa geçidinin zinciri kartın kökleriyle doğrulanıyor mu

@@ -10,7 +10,11 @@ static const App* const APP_TABLE[AID_COUNT] = {
     &APP_YKS,    &APP_NOTES,   &APP_FILES,  &APP_SETTINGS, &APP_TERMINAL, &APP_NETWORK, &APP_SYSINFO, &APP_TASKS,
     &APP_TRANSFER, &APP_CALC,  &APP_CLOCK,  &APP_WEATHER,  &APP_TODO,     &APP_GAMES,   &APP_PHOTOS,  &APP_READER,
     &APP_DRAW,   &APP_CARDS,   &APP_LIGHT,  &APP_STORE,    &APP_MARKET,  &APP_SENTRY,  &APP_RADAR,  &APP_SATOSHI,
-    &APP_LOOK,   &APP_KLAVYE,  &APP_SESSION, &APP_SESSION, &APP_SESSION, &APP_SESSION,  // Stylophone, Odak sesleri: müzik oturumunda (kulaklık)
+    &APP_LOOK,   &APP_KLAVYE,
+#ifdef DX_DAXEN
+    &APP_DAXEN,
+#endif
+    &APP_SESSION, &APP_SESSION, &APP_SESSION, &APP_SESSION,  // Stylophone, Odak sesleri: müzik oturumunda (kulaklık)
 };
 #else
 // Müzik oturumu: yalnızca dinlerken gerekenler (çalar, YKS, notlar, yapılacaklar, saat, oyunlar, ayarlar).

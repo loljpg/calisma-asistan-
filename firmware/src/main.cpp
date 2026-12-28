@@ -58,6 +58,7 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/market.h"  // piyasa verisi (Wi-Fi'den)
 #include "sys/local.h"   // ağsız ortak işler (iki oturumda da)
 #include "sys/net.h"
+#include "sys/zeka.h"  // Daxen: soru, ortak hafıza
 #include "sys/sdupdate.h"
 #include "sys/events.h"
 #include "os/calibrate.h"  // dokunmatik ayarı (9 nokta, doğrulama)

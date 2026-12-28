@@ -27,7 +27,11 @@ static void launcherEnter(int dir);
 // ============================================================================
 static const int DOCK_Y = 192, NOW_Y = 134, NOW_H = 52;
 #ifndef DX_MUSIC
+#ifdef DX_DAXEN
+static const uint8_t DOCK[] = {AID_NOTES, AID_SETTINGS, AID_DAXEN};
+#else
 static const uint8_t DOCK[] = {AID_YKS, AID_NOTES, AID_SETTINGS};
+#endif
 #else
 static const uint8_t DOCK[] = {AID_PLAYER, AID_YKS, AID_GAMES};  // Müzik oturumu: çalar, YKS, oyunlar
 #endif
@@ -130,6 +134,10 @@ static void homeDrawInfo() {
   String s = odakLine();
   bool act = s.length() && swRunning;
   homeInfoKind = s.length() ? HI_ODAK : HI_BOS;
+  if (!s.length()) {  // sıradaki plan (bir hafta içindeki)
+    std::vector<Plan> p = ajListe();
+    if (p.size() && p[0].at < (uint32_t)time(nullptr) + 7 * 86400) s = fit(ajYaz(p[0]), F_SM, 198), homeInfoKind = HI_PLAN;
+  }
   if (otaProgress >= 0) s = "Güncelleniyor %" + String((int)otaProgress), act = true, homeInfoKind = HI_ISLEM;
   lineText(s, 12, 81, 200, 18, F_SM, act ? C_ACC : C_TEXT2, C_BG);
 }
@@ -201,7 +209,8 @@ static void homeDraw(bool full) {
 }
 
 #ifdef DX_DAXEN
-static void homeInfoTap() { openApp(AID_YKS); }
+static void dxPlanlar();  // apps/daxen.h
+static void homeInfoTap() { homeInfoKind == HI_PLAN ? dxPlanlar() : openApp(AID_YKS); }
 #endif
 static void homeTap(int x, int y) {
   if (y < 24) {  // durum çubuğu: sistem menüsü; zil: bildirimler; saat yoksa soldaki yazı elle ayarı açar
@@ -289,6 +298,9 @@ static uint8_t lnCat(int i) {
       if (id < appTableCount() && t[id] == a) return true;
     return false;
   };
+#ifdef DX_DAXEN
+  if (is({AID_DAXEN})) return 1;
+#endif
   if (is({AID_YKS, AID_NOTES, AID_TODO, AID_CARDS, AID_READER, AID_CALC, AID_CLOCK, AID_FOCUS, AID_KLAVYE})) return 1;
   if (is({AID_NETWORK, AID_TRANSFER, AID_WEATHER, AID_STORE, AID_MARKET, AID_SENTRY, AID_RADAR, AID_SATOSHI})) return 2;
   if (is({AID_GAMES, AID_DRAW, AID_PHOTOS, AID_PLAYER, AID_STYLO, AID_LIGHT})) return 3;
@@ -1027,6 +1039,10 @@ static void shellTick() {
   }
   if (cfg.lockOn && !lockActive && !ringOn && ms - lastInteract > 300000UL) lockNow();  // 5 dk dokunulmadı
   noticeTick();
+#ifdef DX_DAXEN
+  zkTick();  // Daxen'in cevabı, plan hatırlatma (os/soz.h)
+  ajTick();
+#endif
 #ifndef DX_MUSIC
 #ifndef DX_DAXEN
   heroSentryTick(nbGet().armed);

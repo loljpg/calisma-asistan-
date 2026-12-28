@@ -23,8 +23,9 @@ static void tlsTrust(WiFiClientSecure& c, const String& url) {
   else c.setCACertBundle(OTA_ROOTS);
 }
 
+// baslik/deger: isteğe eklenen tek başlık (Daxen'in anahtarı böyle gider: adrese ve günlüğe girmez)
 static String httpsRequest(const char* method, const String& url, const String& body, int& code,
-                           const char* contentType = "application/json") {
+                           const char* contentType = "application/json", const char* baslik = nullptr, const String* deger = nullptr) {
   // Bellek azsa şifreli bağlantı açılmaz: yetersiz bellekte kütüphane çöküp kartı yeniden başlatıyordu.
   if (ESP.getMaxAllocHeap() < 38000) {
     code = -2;
@@ -41,6 +42,7 @@ static String httpsRequest(const char* method, const String& url, const String& 
     return resp;
   }
   http.setUserAgent("calisma-saati/" + String(FW_BUILD));
+  if (baslik) http.addHeader(baslik, *deger);
   if (strcmp(method, "GET") == 0) {
     code = http.GET();
   } else {
@@ -492,6 +494,7 @@ static bool liveConnect() {
 // El hareketi (El Laboratuvarı sitesi device/gesture'a {g, x?, y?, at, rev, src} yazar). Akış açılınca gelen
 // ilk anlık görüntüdeki hareket eskidir: yalnız sırası (rev) alınır, uygulanmaz. Saat biliniyorsa 15 sn'den
 // eski hareket de atlanır (kopukken birikenler).
+static void ajAjandaGeldi(const String& json);  // sys/zeka.h
 static void takeGesture(JsonVariantConst v, bool snapshot) {
   if (!v.is<JsonObjectConst>()) return;
   gestPush(v["g"] | "", v["rev"] | 0LL, v["at"] | 0LL, snapshot, v["x"] | -1.0f, v["y"] | -1.0f);
@@ -520,6 +523,12 @@ static void liveApply(bool patch, const String& path, JsonVariantConst v) {
     wantTimer = true;
   } else if (path == "/gesture" && !patch) {
     takeGesture(v, false);
+  } else if (path == "/ajanda" && !patch) {  // telefonun takvimi (sys/zeka.h)
+    String s;
+    serializeJson(v, s);
+    ajAjandaGeldi(s);
+  } else if (path.startsWith("/ajanda")) {
+    ajIste = true;
   }
   // events ve status bizim yazdıklarımız; yok sayılır.
 }
@@ -550,7 +559,7 @@ static void liveDispatch() {
     setNet("Bağlı", true);
   }
   if (overflow) {  // çok büyük mesaj: ayrı ayrı sorulur
-    wantView = wantTimer = true;
+    wantView = wantTimer = ajIste = true;
     return;
   }
   JsonDocument d;
@@ -732,6 +741,8 @@ static void setOtaMsg(const String& m) {
 
 static bool ftOtaRun(int build, String& err);  // sys/fetch.h
 static bool ftPump();
+static void zkNetPump();  // Daxen'in sorusu (sys/zeka.h)
+static void zkBulutPump();
 static void ftOffline();
 
 // Sürüm listesinin tamamı (her sürümle büyüyor, 70 KB'ı geçti) yerine yalnızca fw-v etiketleri
@@ -1007,6 +1018,7 @@ static void netTask(void*) {
       live.retryAt = 0;
     }
     livePump();
+    zkNetPump();
     const uint32_t now = millis();
     if (wantWeather) {
       wantWeather = false;
@@ -1057,6 +1069,7 @@ static void netTask(void*) {
           fbPushStatus();
         }
         elabPublish();
+        zkBulutPump();
         if (!live.c && idToken.length() && (int32_t)(millis() - live.retryAt) >= 0) {
           netPhase = "canlı akış bağlanıyor";
           liveConnect();

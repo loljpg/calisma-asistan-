@@ -4,7 +4,6 @@
 
 // Saklananlar (NVS "golge"): yanan tüy, uyku ve kalkış saati (dakika). Eski "kedi" alanına dokunulmaz (müzik kullanıyor)
 static uint8_t dxTuy = 0;
-static uint16_t dxUyku = 1320, dxKalk = 420;
 static bool dxYuklu = false;
 static void dxYukle() {
   if (dxYuklu) return;
@@ -40,9 +39,17 @@ static uint8_t dxGunI = 0;        // gündüz işlerinin sırası
 static bool dxSelamli = false;    // açılış selamı verildi
 static bool dxOdulBek = false, dxHataBek = false;
 static uint8_t dxDokBek = 0;      // 1 dokunuş, 2 yumruk
+enum { DE_YUMRUK = 1, DE_GECE, DE_ODAK, DE_WIFI, DE_SD, DE_FW, DE_COKME };
+static uint8_t dxOlay = 0;        // Daxen'in fark ettiği şey; sözü os/soz.h ister (anahtar yoksa hiçbir şey olmaz)
+static uint32_t dxOlayAt = 0;
+static void dxOlayYaz(uint8_t o) {
+  if (dxOlay && dxOlay > o) return;  // daha önemlisi bekliyor
+  dxOlay = o, dxOlayAt = millis();
+}
 static uint8_t dxYumruk = 0;      // yumruğun gücü
 enum : uint8_t { DZ_YOK, DZ_DINLE, DZ_DUSUN, DZ_KONUS, DZ_BITTI };
 static uint8_t dxSozMod = DZ_YOK;
+static uint8_t dxSozSon = SQ_NEFES;  // söz bittikten sonraki duruş (cevabın ruh hali)
 static uint32_t dxBasili = 0;     // şeride basılı tutuluyor (başladığı an)
 static uint8_t dxSarj = 0;
 static uint32_t dxDok[3];
@@ -112,7 +119,7 @@ static void dxBasla(uint8_t p) {  // sıradaki işler
       }
       if (dxSozMod == DZ_BITTI) {  // söz okunacak kadar durur
         dxQn = 0;
-        if (D.var) dxPoz(SQ_KONUS, std::min<int>(40, 8 + dxSoz.length() / 4)), dxPoz(SQ_NEFES, std::min<int>(200, 28 + dxSoz.length()));
+        if (D.var) dxPoz(SQ_KONUS, std::min<int>(40, 8 + dxSoz.length() / 4)), dxPoz(dxSozSon, std::min<int>(200, 28 + dxSoz.length()));
         else dxKoy(DO_BEKLE, 0, std::min<int>(240, 36 + dxSoz.length()));
         dxSet(DS_SOZ, 0);
       }
@@ -318,14 +325,14 @@ static void dxYerles() {
   D.asili = g, D.var = !g, D.lamba = !g, D.kapi = D.adam = false, D.ton = g ? DT_SONUK : DT_NORMAL;
   D.x4 = 170 * 4, D.yon = -1, D.an = GA_NEFES, D.k = 0;
 }
-static void dxShow(bool on) {
+static void dxShow(bool on, int top = AT_Y) {  // top: şeridin yeri (ana ekran, sohbet)
   static bool ilk = true;
   dxYukle();
   uint32_t ms = millis();
   if (on && !dxVar && (ilk || ms - dxGizliAt > 60000UL)) dxYerles(), ilk = false;
   if (!on && dxVar) dxGizliAt = ms;
   dxVar = on, dxBasili = dxSarj = 0;
-  if (on) dxTop = AT_Y;
+  if (on) dxTop = top;
 }
 static void dxPomoDone() {  // bir odak bitti: duvarda bir tüy yanar, 8'den sonra 1'e döner
   dxYukle();
@@ -337,6 +344,7 @@ static void dxPomoDone() {  // bir odak bitti: duvarda bir tüy yanar, 8'den son
     prefs.end();
   }
   dxOdulBek = true;
+  dxOlayYaz(DE_ODAK);
 }
 // Hata hareketi: neden 0 Wi-Fi, 1 SD, 2 cevap gelmedi; aynı neden 10 dakikada bir
 static void dxHata(uint8_t neden) {
@@ -408,11 +416,13 @@ static bool dxTouch(uint8_t ev, int x, int y) {
   if (dxSarj) {  // bırakınca tuttuğu kadar büyük çatlak
     dxYumruk = 15 + dxSarj * 85 / 100;
     dxSarj = 0, dxDokBek = 2;
+    dxOlayYaz(DE_YUMRUK);
     return true;
   }
   dxDok[2] = dxDok[1], dxDok[1] = dxDok[0], dxDok[0] = ms | 1;
   dxDokBek = 1;
-  if (dxDok[2] && ms - dxDok[2] < 4000) dxDok[0] = dxDok[1] = dxDok[2] = 0, dxDokBek = 2, dxYumruk = 10;
+  if (dxGece() && !dxSozMod) dxOlayYaz(DE_GECE);
+  if (dxDok[2] && ms - dxDok[2] < 4000) dxDok[0] = dxDok[1] = dxDok[2] = 0, dxDokBek = 2, dxYumruk = 10, dxOlayYaz(DE_YUMRUK);
   return true;
 }
 // Yeniden başlatma: kaskın ışığı ve lamba söner (en çok 2 saniye)
@@ -428,3 +438,4 @@ static void dxKapan() {
     delay(100);
   }
 }
+#include "soz.h"

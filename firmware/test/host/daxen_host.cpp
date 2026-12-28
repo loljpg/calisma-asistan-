@@ -446,6 +446,8 @@ static void testUzun(int saat) {
   CHECK(olc.px.back() <= 320 * AT_H * 5 / 4 && olc.isler.size() >= 7);
 }
 
+#include "daxen_soz.h"
+
 // --- görüntüler ---
 static void seri(const char* ad, int n, int her) {
   for (int i = 0; i < n; i++) {
@@ -491,6 +493,9 @@ int main(int argc, char** argv) {
   testSoz();
   testPaketsiz();
   testBildirim();
+  testSozCekirdek();
+  testPlan();
+  testSohbet();
   testUzun(getenv("UZUN") ? atoi(getenv("UZUN")) : 10);
   printf("%d geçti, %d başarısız\n", g_pass, g_fail);
   return g_fail ? 1 : 0;

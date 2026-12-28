@@ -5,12 +5,21 @@
 #include "../os/shell.h"
 #include <SD.h>
 
-enum SetPage : uint8_t { SP_MAIN, SP_WIFI, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY, SP_ELAB };
+#ifdef DX_DAXEN
+#define SET_N 9
+#define SET_EK(...) , __VA_ARGS__  // Daxen'in satırı; öbür yazılımlarda liste eskisi gibi
+#define SET_BOY 23
+#else
+#define SET_N 8
+#define SET_EK(...)
+#define SET_BOY 26
+#endif
+enum SetPage : uint8_t { SP_MAIN, SP_WIFI, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY, SP_ELAB SET_EK(SP_DAXEN) };
 static uint8_t setPage = SP_MAIN;
 static bool setDirect = false;  // doğrudan bir sayfadan açıldı (geri: uygulamadan çık)
 static int wifiFirst = 0;
-static const int SET_ROW = 26;
-static const char* const SET_TITLES[] = {"Ayarlar", "Wi-Fi", "Ekran", "Bulut hesabı", "Depolama", "Güncelleme", "Sistem", "Güvenlik", "El Laboratuvarı"};
+static const int SET_ROW = SET_BOY;
+static const char* const SET_TITLES[] = {"Ayarlar", "Wi-Fi", "Ekran", "Bulut hesabı", "Depolama", "Güncelleme", "Sistem", "Güvenlik", "El Laboratuvarı" SET_EK("Daxen")};
 
 // --- Ana liste ---
 struct SetRow {
@@ -23,7 +32,7 @@ static const SetRow SET_MAIN[] = {{DX_SEL(I_HEADPHONES, I_WIFI), DX_SEL("Kulakl�
                                   {DX_SEL(I_TERMINAL, I_HEADPHONES), "Oturum"},
                                   {I_DISPLAY, "Ekran"},
                                   {I_CLOUD, "Bulut hesabı"},
-                                  {I_SD, "Depolama"},      {I_UPDATE, "Güncelleme"}, {I_CHIP, "Sistem"},  {I_LOCK, "Güvenlik"}};
+                                  {I_SD, "Depolama"},      {I_UPDATE, "Güncelleme"}, {I_CHIP, "Sistem"},  {I_LOCK, "Güvenlik"} SET_EK({I_DAXEN, "Daxen"})};
 
 static String setMainValue(int i) {
 #ifdef DX_MUSIC
@@ -45,12 +54,15 @@ static String setMainValue(int i) {
     case 4: return sdOk ? String("SD kart takılı") : String("SD kart yok");
     case 5: return "fw-" + String(FW_BUILD);
     case 7: return !authHasPin() ? String("PIN yok") : cfg.lockOn ? String("Kilit açık") : String("PIN var");
+#ifdef DX_DAXEN
+    case 8: return zkVar ? String("Konuşuyor") : String("Anahtar yok");
+#endif
     default: return "";
   }
 }
 
 static void setDrawMain() {
-  for (int i = 0; i < 8; i++) listRow(HDR_H + i * SET_ROW, SET_ROW, SET_MAIN[i].icon, SET_MAIN[i].title, "", setMainValue(i), true);
+  for (int i = 0; i < SET_N; i++) listRow(HDR_H + i * SET_ROW, SET_ROW, SET_MAIN[i].icon, SET_MAIN[i].title, "", setMainValue(i), true);
 }
 
 // --- Wi-Fi ---
@@ -513,6 +525,9 @@ static void setTapSecurity(int y) {
   }
 }
 
+#ifdef DX_DAXEN
+#include "settings_daxen.h"
+#endif
 static void setDrawPage() {
   switch (setPage) {
     case SP_MAIN: setDrawMain(); break;
@@ -524,6 +539,9 @@ static void setDrawPage() {
     case SP_SYSTEM: setDrawSystem(); break;
     case SP_SECURITY: setDrawSecurity(); break;
     case SP_ELAB: setDrawElab(); break;
+#ifdef DX_DAXEN
+    case SP_DAXEN: setDrawDaxen(); break;
+#endif
   }
 }
 
@@ -558,7 +576,7 @@ static void setTap(int x, int y) {
   switch (setPage) {
     case SP_MAIN: {
       int i = (y - HDR_H) / SET_ROW;
-      const uint8_t pages[] = {SP_WIFI, SP_MAIN, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY};
+      const uint8_t pages[] = {SP_WIFI, SP_MAIN, SP_DISPLAY, SP_ACCOUNT, SP_STORAGE, SP_UPDATE, SP_SYSTEM, SP_SECURITY SET_EK(SP_DAXEN)};
       if (i == 1) return ssAppOpen();
 #ifdef DX_MUSIC
       if (i == 0) return playerOpenBt();
@@ -566,7 +584,7 @@ static void setTap(int x, int y) {
         return alertBox("Bulut hesabı", "Bulut bağlantısı Araçlar oturumunda. Çalışma kayıtların SD kartta bekler; Araçlar'a "
                                          "geçince gönderilir.");
 #endif
-      if (i >= 0 && i < 8) setGo(pages[i]);
+      if (i >= 0 && i < SET_N) setGo(pages[i]);
       break;
     }
     case SP_WIFI: {
@@ -678,6 +696,11 @@ static void setTap(int x, int y) {
     case SP_SECURITY:
       setTapSecurity(y);
       break;
+#ifdef DX_DAXEN
+    case SP_DAXEN:
+      setTapDaxen(y);
+      break;
+#endif
     case SP_SYSTEM:
       if (y < HDR_H + 44 && x < 130) {  // Project VANE: logoya 5 kez dokun
         static uint8_t n = 0;

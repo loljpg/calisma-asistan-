@@ -71,12 +71,18 @@ static void noticeSave() {
 }
 
 // Açılışta yeni sürüme geçildiyse bildirir (NVS'deki son sürümle karşılaştırır)
+#ifdef DX_DAXEN
+static bool noticeFwYeni = false;  // bu açılışta yeni sürüm var (os/soz.h)
+#endif
 static void noticeBootCheck() {
   Lock l;
   prefs.begin("cs", false);
   uint32_t last = prefs.getUInt("lastfw", 0);
   if (last != FW_BUILD) prefs.putUInt("lastfw", FW_BUILD);
   prefs.end();
+#ifdef DX_DAXEN
+  noticeFwYeni = last && last != FW_BUILD;
+#endif
   if (last && last != FW_BUILD) notify(I_UPDATE, "Yazılım güncellendi: fw-v" + String(FW_BUILD));
 }
 

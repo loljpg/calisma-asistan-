@@ -1,0 +1,109 @@
+#pragma once
+// DAXEN VANE sistem katmanı · Daxen'in ağ işleri: soru doğrudan Google'a gider (core/zeka.h isteği kurar), konuşma,
+// planlar ve ölçümler Firebase'de durur (docs/daxen/plan.md "Beyin"). main.cpp'den net.h'den sonra eklenir;
+// işler ağ görevinde yapılır.
+
+// Asıl model, olmazsa yedek. İkisi de ücretsiz uçta; sınırlar garanti değil
+static const char* const ZK_MODEL[] = {"gemma-4-26b-a4b-it", "gemini-3.5-flash-lite"};
+#define ZK_ADRES "https://generativelanguage.googleapis.com/v1beta/models/"
+
+static void zkBitir(uint8_t hata, int kod, const String& metin) {
+  {
+    Lock l;
+    zkI.metin = metin;
+  }
+  zkI.hata = hata, zkI.kod = kod, zkI.sure = millis() - zkI.bas;
+  zkI.d = ZK_GELDI;
+}
+
+static void zkNetPump() {
+  if (zkI.d != ZK_BEKLER || (netHold & HOLD_GAME)) return;
+  zkI.d = ZK_GIDIYOR;
+  netPhase = "Daxen";
+  String anahtar = zkAnahtar();
+  if (!anahtar.length()) return zkBitir(ZH_ANAHTAR, 0, "");
+  bool sina = zkI.tur == ZT_SINA;
+  String govde = sina ? String() : zkGovde();
+  // Şifreli bağlantı tek parça ~38 KB ister: yetmiyorsa bulutun canlı akışı kapanır, sonra kendiliğinden açılır
+  if (live.c && ESP.getMaxAllocHeap() < 48000) {
+    liveClose();
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+  int kod = 0;
+  uint8_t hata = ZH_BAGLANTI;
+  String metin;
+  for (const char* m : ZK_MODEL) {
+    uint32_t t0 = millis();
+    String r = httpsRequest(sina ? "GET" : "POST", String(ZK_ADRES) + m + (sina ? "" : ":generateContent"), govde, kod, "application/json",
+                            "x-goog-api-key", &anahtar);
+    hata = sina && kod == 200 ? (uint8_t)ZH_YOK : zkYanit(kod, r, metin);
+    sysLog("daxen", String(sina ? "anahtar denemesi" : "soru") + ": HTTP " + String(kod) + ", " + String(millis() - t0) + " ms, " + m);
+    if (hata == ZH_YOK || hata == ZH_ANAHTAR || hata == ZH_BELLEK || hata == ZH_BAGLANTI || hata == ZH_ENGEL || millis() - zkI.bas > 15000) break;
+  }
+  zkBitir(hata, kod, metin);
+}
+
+// --- Ortak hafıza (Firebase) ---
+static void ajAjandaGeldi(const String& json) {  // telefonun takvimi: bellekte ve SD'de
+  static uint32_t son = 0;
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < json.length(); i++) h = (h ^ (uint8_t)json[i]) * 16777619u;
+  if (h == son || !ajTakvimOku(json)) return;
+  son = h;
+  if (sdOk) {
+    if (!SD.exists("/daxen")) SD.mkdir("/daxen");
+    if (!SD.exists("/daxen/sys")) SD.mkdir("/daxen/sys");
+    File f = SD.open(AJ_DOSYA, FILE_WRITE);
+    if (f) f.print(json), f.close();
+  }
+  dataDirty = true;
+}
+static void zkBulutPump() {
+  static uint32_t sonra = 0, ajandaAt = 0;
+  static bool sordu = false;
+  if (sonra && (int32_t)(millis() - sonra) < 0) return;
+  sonra = 0;
+  int kod = 0;
+  auto oldu = [&]() {
+    if (kod == 200) return true;
+    if (kod == 401) idToken = "";
+    sonra = (millis() + 60000) | 1;
+    return false;
+  };
+  ajYukle();
+  if (ajGonder) {
+    netPhase = "plan";
+    ajGonder = false;
+    httpsRequest("PUT", fbUrl("device/plan"), ajBulut(), kod);
+    if (!oldu()) ajGonder = true;
+    return;
+  }
+  // Telefonun takvimi: değişince canlı akış haber verir (liveApply), yoksa 15 dakikada bir sorulur
+  if (ajIste || !ajandaAt || millis() - ajandaAt > 900000UL) {
+    ajIste = false;
+    ajandaAt = millis() | 1;
+    netPhase = "ajanda";
+    String r = httpsRequest("GET", fbUrl("device/ajanda"), "", kod);
+    if (oldu() && r != "null") ajAjandaGeldi(r);
+    return;
+  }
+  if (!sordu && zkMYuklu && zkVar) {  // SD'de konuşma yoksa buluttaki sürer
+    sordu = true;
+    bool bos;
+    {
+      Lock l;
+      bos = zkM.empty();
+    }
+    if (bos && !zkGonder) {
+      String r = httpsRequest("GET", fbUrl("kart/sohbet"), "", kod);
+      if (oldu()) zkBuluttan(r);
+      return;
+    }
+  }
+  if (zkGonder && zkI.d == ZK_BOS) {
+    zkGonder = false;
+    netPhase = "konuşma";
+    httpsRequest("PUT", fbUrl("kart/sohbet"), zkBulut(), kod);
+    if (!oldu()) zkGonder = true;
+  }
+}

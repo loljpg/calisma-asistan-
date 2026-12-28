@@ -252,7 +252,7 @@ static void webPage() {
                      "<button>Oluştur</button></form></div>");
   web->sendContent("<div class=box><form method=post action='/mkdir?d=" + webUrlEnc(dir) +
                    "'><b>Yeni klasör</b><input type=text name=n placeholder='Klasör adı'><button>Oluştur</button></form></div>"
-                   "<p class=mut><a href='/gorunum'>Görünüm ve Wi-Fi &#8594;</a> &nbsp; <a href='/yapilacak'>Yapılacaklar &#8594;</a> &nbsp; <a href='/hesap'>Bulut hesabı bilgileri &#8594;</a></p>"
+                   "<p class=mut><a href='/gorunum'>Görünüm ve Wi-Fi &#8594;</a> &nbsp; <a href='/yapilacak'>Yapılacaklar &#8594;</a> &nbsp; <a href='/hesap'>Bulut hesabı bilgileri &#8594;</a> &nbsp; <a href='/zeka'>Yapay zekâ &#8594;</a></p>"
                    "</main></body></html>");
   web->sendContent("");
 }
@@ -590,6 +590,32 @@ static void webAccountPage() {
   web->send(200, "text/html; charset=utf-8", h);
 }
 
+// Daxen'in yapay zekâ anahtarı (core/zeka.h). Sayfaya geri yazılmaz, günlüğe girmez
+static void webZekaPage(const String& msg) {
+  if (!webGate()) return;
+  zkYukle();
+  String h = String(FPSTR(WEB_HEAD)) + "<h2>Yapay zekâ</h2>";
+  if (msg.length()) h += "<div class=box>" + webEsc(msg) + "</div>";
+  h += "<p>Anahtar: <b>" + String(zkVar ? "kayıtlı" : "yok") + "</b></p><div class=box><b>Dikkat:</b> bu sayfa şifresizdir (http). Anahtarı yalnız "
+       "evindeki, sana ait bir Wi-Fi'de gir; okul, kafe gibi ortak ağlarda girme.</div>"
+       "<form method=post action='/zeka' class=box>Google AI Studio anahtarı (AIza… ya da AQ.…)<input type=password name=k autocomplete=off "
+       "spellcheck=false><button>Kaydet</button></form><p class=mut>Yalnız kartta saklanır; yedeğe, günlüğe ve buluta yazılmaz. Silmek için "
+       "kartta Ayarlar &#8594; Daxen &#8594; Yapay zekâ. Kart kaybolursa anahtarı AI Studio'dan sil.</p><p><a href='/'>&#8592; Dosyalar</a></p></main></body></html>";
+  web->sendHeader("Cache-Control", "no-store");
+  web->send(200, "text/html; charset=utf-8", h);
+}
+static void webZekaPost() {
+  if (!webGate()) return;
+  String k = web->arg("k");
+  k.trim();
+  if (!zkAnahtarOk(k)) return webZekaPage("Kaydedilmedi: anahtar AIza ile başlar ve 39 harftir, ya da AQ. ile başlar.");
+  zkAnahtarYaz(k);
+  sysLog("web", "yapay zekâ anahtarı kaydedildi");
+  zkBasla(ZT_SINA);
+  dataDirty = true;
+  webZekaPage("Kaydedildi. Kart şimdi deniyor; sonucu ekranında yazar.");
+}
+
 // Sunucu süreci: istekleri işler; uzun bir yükleme sürerken yalnızca bu süreç meşguldür
 static void webProc(Proc* p) {
   webProcP = p;
@@ -790,6 +816,8 @@ static bool webStart() {
     dataDirty = true;
     web->send(200, "text/html; charset=utf-8", String(FPSTR(WEB_HEAD)) + "<p>Kaydedildi. Kart buluta bağlanmayı deniyor.</p><p><a href='/'>Dosyalar</a></p></main></body></html>");
   });
+  web->on("/zeka", HTTP_GET, []() { webZekaPage(""); });
+  web->on("/zeka", HTTP_POST, webZekaPost);
   web->on("/gorunum", HTTP_GET, webLookPage);
   web->on("/gorunum.json", HTTP_GET, webLookJson);
   web->on("/gorunum", HTTP_POST, webLookPost);
