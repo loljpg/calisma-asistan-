@@ -397,7 +397,8 @@ static void testSohbet() {
   tap(12, 12), tap(12, 12);
   CHECK(shScreen == SH_HOME && homeInfoKind == HI_PLAN);
   openApp(AID_CALC);
-  notices.clear();  // önceki sınamaların SD'de bıraktığı liste dolu olabilir
+  noticeLoad();  // önceki sınamaların SD'de bıraktığı liste şimdi yüklensin, sayımı bozmasın
+  notices.clear();
   size_t bn = notices.size();
   setClock(2027, 1, 4, 16, 0);
   kabuk(1100);
