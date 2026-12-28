@@ -61,7 +61,7 @@ static void sbDrawKonusma() {
   sbKay = constrain(sbKay, 0, std::max(0, sbToplam - n));
   if (!sbToplam) {
     fillBg(0, y0, SCR_W, y1 - y0);
-    auto ls = wrapText(zkVar ? "Yaz kutusuna dokun, Daxen cevap versin. Soru da sorabilirsin, plan da yazdırabilirsin."
+    auto ls = wrapText(zkVar ? "Yaz kutusuna dokun, Daxen cevap versin: soru sor, plan yazdır, alarm kurdur, kartı ona yönettir."
                              : "Yapay zekâ anahtarı yok, Daxen susuyor. Ayarlar → Daxen'den girilince konuşur. Planlar anahtarsız da çalışır.",
                        F_SM, 292, 4);
     int y = y0 + (y1 - y0 - (int)ls.size() * SB_SAT) / 2;

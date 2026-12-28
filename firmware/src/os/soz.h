@@ -200,7 +200,7 @@ static void zkElTick() {
     std::vector<String> eski;
     ndDrain(eski);
   }
-  sysLog("daxen", "komut: " + ad + (c && c->sub ? " " + String(c->sub) : String()));  // argümanı yazılmaz
+  if (c) sysLog("daxen", "komut: " + String(c->name) + (c->sub ? " " + String(c->sub) : String()));  // argümanı yazılmaz
   o = termExec(s);
   if (c && (c->bay & CB_AG) && ndBusy()) {
     zkE.o = o, zkE.d = EL_AG, zkE.bas = ms;
