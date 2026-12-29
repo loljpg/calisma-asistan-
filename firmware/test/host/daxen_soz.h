@@ -61,7 +61,10 @@ static void testSozCekirdek() {
   for (unsigned i = 0; i < tam.length(); i++) CHECK(zkYanit(200, tam.substring(0, i), m) == ZH_BOS);
   CHECK(zkYanit(400, "{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\",\"status\":\"INVALID_ARGUMENT\"}}", m) == ZH_ANAHTAR);
   CHECK(zkYanit(400, "{\"error\":{\"message\":\"Thinking level is not supported\"}}", m) == ZH_SUNUCU && zkYanit(403, "", m) == ZH_ANAHTAR);
-  CHECK(zkYanit(429, "{}", m) == ZH_SINIR && zkYanit(503, "<html>", m) == ZH_SUNUCU && zkYanit(-2, "", m) == ZH_BELLEK && zkYanit(-11, "", m) == ZH_BAGLANTI);
+  CHECK(zkYanit(429, "{}", m) == ZH_SINIR && zkYanit(503, "<html>", m) == ZH_SUNUCU && zkYanit(NET_BELLEK, "", m) == ZH_BELLEK && zkYanit(-8, "", m) == ZH_BELLEK);
+  CHECK(zkYanit(-1, "", m) == ZH_BAGLANTI && zkYanit(0, "", m) == ZH_BAGLANTI && zkYanit(-11, "", m) == ZH_GEC);
+  for (int k : {-2, -3, -4, -5, -6, -7, -9, -10}) CHECK(zkYanit(k, "", m) == ZH_KOPTU);
+  CHECK(zkHataYazi(ZH_KOPTU, -5) == "Bağlantı koptu (-5)" && zkHataYazi(ZH_GEC, -11) == "Google geç kaldı");
   CHECK(zkYanit(200, "{\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}", m) == ZH_ENGEL && zkYanit(200, "{\"candidates\":[{\"finishReason\":\"SAFETY\"}]}", m) == ZH_ENGEL);
   CHECK(zkYanit(200, cevapJson("ruh: sakin\nBirinci cümle tamam. İkinci cümle yarı", "MAX_TOKENS"), m) == ZH_YOK && m.endsWith("tamam."));
   // ayıklama
@@ -227,7 +230,7 @@ static void testSohbet() {
   shot("x-sohbet-cevap");
   CHECK(googleGovde.indexOf("{AD}") < 0 && googleGovde.indexOf("Kartı Çırak yazıyor") > 0 && googleGovde.indexOf(ornekAnahtar()) < 0);
   CHECK(googleGovde.indexOf("KART: şu an 2027-01-04 14:0") > 0 && googleGovde.indexOf("Planlar: yok.\\nYarın 18:30'da") > 0);
-  CHECK(googleGovde.indexOf("\"maxOutputTokens\":400") > 0 && googleGovde.indexOf("\"thinkingLevel\":\"minimal\"") > 0);
+  CHECK(googleGovde.indexOf("\"maxOutputTokens\":300") > 0 && googleGovde.indexOf("\"thinkingLevel\":\"minimal\"") > 0);
   auto say = [](const String& s, const char* a) {
     int n = 0;
     for (int i = -1; (i = s.indexOf(a, i + 1)) >= 0;) n++;

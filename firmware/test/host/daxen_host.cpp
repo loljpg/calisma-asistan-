@@ -472,6 +472,7 @@ static void testUzun(int saat) {
 #include "daxen_soz.h"
 #include "daxen_el.h"
 #include "daxen_not.h"
+#include "daxen_ag.h"
 
 // --- görüntüler ---
 static void seri(const char* ad, int n, int her) {
@@ -526,6 +527,7 @@ int main(int argc, char** argv) {
   testNot();
   testDoktor();
   testUzun(getenv("UZUN") ? atoi(getenv("UZUN")) : 10);
+  testAg();  // en sonda: saati dakikalarca ileri alır, kart doktoru bunu donma sayardı
   printf("%d geçti, %d başarısız\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }

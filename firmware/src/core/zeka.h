@@ -368,7 +368,7 @@ static String zkGovde() {
     }
   }
   o += rol ? "\"}]}],\"generationConfig\":{\"maxOutputTokens\":" : "],\"generationConfig\":{\"maxOutputTokens\":";
-  o += olay && !clDe ? "120" : "400";
+  o += olay && !clDe ? "120" : "300";  // kısa cevap erken biter, süre sınırına takılmaz
   o += ",\"temperature\":1,\"thinkingConfig\":{\"thinkingLevel\":\"minimal\"}}}";
   return o;
 }
@@ -443,12 +443,15 @@ static String zkAyikla(const String& ham, uint8_t& ruh, std::vector<ZkEmir>& emi
   return zkHarf(soz);
 }
 
-enum : uint8_t { ZH_YOK, ZH_WIFI, ZH_BELLEK, ZH_BAGLANTI, ZH_ANAHTAR, ZH_SINIR, ZH_SUNUCU, ZH_BOS, ZH_MESGUL, ZH_ENGEL };
+enum : uint8_t { ZH_YOK, ZH_WIFI, ZH_BELLEK, ZH_BAGLANTI, ZH_ANAHTAR, ZH_SINIR, ZH_SUNUCU, ZH_BOS, ZH_MESGUL, ZH_ENGEL, ZH_GEC, ZH_KOPTU, ZH_N };
+static const int NET_BELLEK = -20;  // sys/net.h httpsRequest: bellek yetmedi. -1…-11 HTTPClient'ın kendi kodları
 static String zkHataYazi(uint8_t h, int kod) {
   switch (h) {
     case ZH_WIFI: return "Wi-Fi bağlı değil";
     case ZH_BELLEK: return "Bellek yetmedi";
     case ZH_BAGLANTI: return "Google'a bağlanılamadı";
+    case ZH_GEC: return "Google geç kaldı";
+    case ZH_KOPTU: return "Bağlantı koptu (" + String(kod) + ")";
     case ZH_ANAHTAR: return "Anahtar kabul edilmedi";
     case ZH_SINIR: return "Ücretsiz sınır doldu";
     case ZH_SUNUCU: return "Google yanıt vermedi (" + String(kod) + ")";
@@ -461,8 +464,9 @@ static String zkHataYazi(uint8_t h, int kod) {
 // Sunucunun yanıtı → modelin metni ya da hatanın türü. Yanıt gövdesi günlüğe yazılmaz
 static uint8_t zkYanit(int kod, const String& body, String& metin) {
   metin = "";
-  if (kod == -2) return ZH_BELLEK;
-  if (kod <= 0) return ZH_BAGLANTI;
+  if (kod == NET_BELLEK || kod == -8) return ZH_BELLEK;
+  if (kod == -11) return ZH_GEC;  // bağlandı, soru gitti, süresinde cevap gelmedi
+  if (kod <= 0) return kod < -1 ? ZH_KOPTU : ZH_BAGLANTI;
   String hata, son, engel, parca;
   bool dusunce = false;
   auto bitir = [&]() {  // bir parça tamam: düşünme parçaları görünmez
@@ -495,6 +499,25 @@ static uint8_t zkYanit(int kod, const String& body, String& metin) {
   t.trim();
   if (t.length()) return ZH_YOK;
   return engel.length() || son == "SAFETY" || son == "PROHIBITED_CONTENT" ? ZH_ENGEL : ZH_BOS;
+}
+
+// Bir denemeden sonra ne yapılır (sys/zeka.h zkNetPump): dur, aynı modeli bir kez daha dene, yedek modele geç
+enum : uint8_t { ZD_DUR, ZD_AYNI, ZD_YEDEK };
+static const int ZK_DENEME = 3;                 // bir soruda en çok
+static const uint32_t ZK_DENEME_SURE = 30000;   // ilk denemeden bu kadar sonra yenisi başlamaz (ms)
+static uint8_t zkSonraki(uint8_t hata, int n, bool ayni, bool yedekte, uint32_t gecen) {
+  if (n >= ZK_DENEME || gecen >= ZK_DENEME_SURE) return ZD_DUR;
+  if (hata == ZH_BAGLANTI || hata == ZH_KOPTU) return ayni ? ZD_DUR : ZD_AYNI;
+  if (hata == ZH_GEC || hata == ZH_SINIR || hata == ZH_SUNUCU || hata == ZH_BOS) return yedekte ? ZD_DUR : ZD_YEDEK;
+  return ZD_DUR;
+}
+static uint16_t zkSay[ZH_N];  // açılıştan beri denemelerin sonucu (ağ görevi yazar)
+static String zkSayYaz() {
+  static const char* const AD[ZH_N] = {"tamam", "", "bellek", "bağlanamadı", "anahtar", "sınır", "sunucu", "boş", "", "engel", "geç", "koptu"};
+  String s;
+  for (int i = 0; i < ZH_N; i++)
+    if (zkSay[i]) s += (s.length() ? ", " : "") + String(zkSay[i]) + " " + AD[i];
+  return s;
 }
 
 // --- Arayüz ile ağ görevi arasındaki iş ---

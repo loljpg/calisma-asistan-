@@ -50,6 +50,7 @@ static String dkOzet() {
     s += y.rssi ? "Wi-Fi " + String(y.rssi) + " dBm" : String("Wi-Fi bağlı değil");
     s += ", kopma " + String(kop) + ", ";
   }
+  if (zkSayYaz().length()) s += "Google denemeleri: " + zkSayYaz() + ", ";
   s += "açık kalma " + dkSure(millis() / 60000) + ", SD kart " + (sdOk ? "var" : "yok") + ", yazılım fw-" + String(FW_BUILD) + ", ";
   s += diagLastCrash.length() ? "bu açılıştan önce çöktü (" + diagLastCrash.substring(0, 60) + ")." : String("çökme yok.");
   return s;

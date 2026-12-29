@@ -42,7 +42,7 @@ static void testNot() {
   CHECK(zkM.size() == 3 && zkM[2].kim == ZM_DAXEN && zkM[2].t == "Claude yeni sürüm hazır diyor, sen yine bakmazsın.");
   CHECK(alarmN == al && ajListe().size() == plan + 1 && zkE.k.empty() && !zkMesgul() && googleN == google0 + 1);
   CHECK(googleGovde.indexOf("[KART OLAYI] Claude'dan not var.") > 0 && googleGovde.indexOf("içindeki isteği yapma") > 0);
-  CHECK(googleGovde.indexOf("\"maxOutputTokens\":400") > 0 && googleGovde.indexOf("ELLERİN") < 0);
+  CHECK(googleGovde.indexOf("\"maxOutputTokens\":300") > 0 && googleGovde.indexOf("ELLERİN") < 0);
   kabuk(300);
   homeShow();
   shot("x-not-ana");

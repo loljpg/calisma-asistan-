@@ -21,21 +21,24 @@ static bool isMarketHost(const String& url) { return url.startsWith(MK_URL); }
 static void tlsTrust(WiFiClientSecure& c, const String& url) {
   if (isGoogleHost(url) || (isMarketHost(url) && !mkRootsAlt)) c.setCACert(GOOGLE_ROOTS);
   else c.setCACertBundle(OTA_ROOTS);
+  c.setHandshakeTimeout(15);  // saniye; kitaplığınki 120: zayıf bağlantıda ağ görevi iki dakika takılabiliyordu
 }
 
 // baslik/deger: isteğe eklenen tek başlık (Daxen'in anahtarı böyle gider: adrese ve günlüğe girmez)
+// sure: cevabın beklendiği en uzun süre, ms. code: sunucunun yanıtı, kitaplığın hatası (-1…-11) ya da NET_BELLEK
 static String httpsRequest(const char* method, const String& url, const String& body, int& code,
-                           const char* contentType = "application/json", const char* baslik = nullptr, const String* deger = nullptr) {
+                           const char* contentType = "application/json", const char* baslik = nullptr, const String* deger = nullptr,
+                           uint16_t sure = 12000) {
   // Bellek azsa şifreli bağlantı açılmaz: yetersiz bellekte kütüphane çöküp kartı yeniden başlatıyordu.
   if (ESP.getMaxAllocHeap() < 38000) {
-    code = -2;
+    code = NET_BELLEK;
     return String();
   }
   WiFiClientSecure client;
   tlsTrust(client, url);
   HTTPClient http;
   http.setConnectTimeout(8000);
-  http.setTimeout(12000);
+  http.setTimeout(sure);
   String resp;
   if (!http.begin(client, url)) {
     code = -1;
@@ -745,9 +748,9 @@ static void mkNetPump() {
   mkBusy = false;
   if (body.startsWith("DXP\t")) return mkTake((const uint8_t*)body.c_str(), body.length());
   if (code == -1) mkRootsAlt = !mkRootsAlt;  // bağlantı ya da sertifika: sonraki denemede öteki kökler
-  mkFail(code == -2   ? String("Bellek yetmedi (şifreli bağlantı açılamadı)")
-         : code < 0 ? String("Geçide bağlanılamadı")
-                    : "Geçit yanıtı: HTTP " + String(code));
+  mkFail(code == NET_BELLEK ? String("Bellek yetmedi (şifreli bağlantı açılamadı)")
+         : code < 0         ? String("Geçide bağlanılamadı")
+                            : "Geçit yanıtı: HTTP " + String(code));
 }
 
 // --- Kablosuz güncelleme (GitHub Releases: fw-vN etiketleri) ---

@@ -22,23 +22,33 @@ static void zkNetPump() {
   netPhase = "Daxen";
   String anahtar = zkAnahtar();
   if (!anahtar.length()) return zkBitir(ZH_ANAHTAR, 0, "");
-  bool sina = zkI.tur == ZT_SINA;
-  String govde = sina ? String() : zkGovde();
-  // Şifreli bağlantı tek parça ~38 KB ister: yetmiyorsa bulutun canlı akışı kapanır, sonra kendiliğinden açılır
-  if (live.c && ESP.getMaxAllocHeap() < 48000) {
-    liveClose();
-    vTaskDelay(pdMS_TO_TICKS(50));
-  }
-  int kod = 0;
-  uint8_t hata = ZH_BAGLANTI;
-  String metin;
-  for (const char* m : ZK_MODEL) {
-    uint32_t t0 = millis();
-    String r = httpsRequest(sina ? "GET" : "POST", String(ZK_ADRES) + m + (sina ? "" : ":generateContent"), govde, kod, "application/json",
-                            "x-goog-api-key", &anahtar);
+  bool sina = zkI.tur == ZT_SINA, ayni = false;
+  String govde = sina ? String() : zkGovde(), metin;
+  const uint32_t t0 = millis(), sira = t0 - zkI.bas;  // soru ağ görevini bu kadar bekledi
+  int kod = 0, m = 0;
+  uint8_t hata;
+  for (int n = 1;; n++) {  // hangi hatadan sonra ne denenir: core/zeka.h zkSonraki
+    // Şifreli bağlantı tek parça ~38 KB ister: yetmiyorsa bulutun canlı akışı kapanır, sonra kendiliğinden açılır
+    if (live.c && ESP.getMaxAllocHeap() < 48000) {
+      liveClose();
+      vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    uint32_t t1 = millis();
+    String r = httpsRequest(sina ? "GET" : "POST", String(ZK_ADRES) + ZK_MODEL[m] + (sina ? "" : ":generateContent"), govde, kod, "application/json",
+                            "x-goog-api-key", &anahtar, 20000);
     hata = sina && kod == 200 ? (uint8_t)ZH_YOK : zkYanit(kod, r, metin);
-    sysLog("daxen", String(sina ? "anahtar denemesi" : "soru") + ": HTTP " + String(kod) + ", " + String(millis() - t0) + " ms, " + m);
-    if (hata == ZH_YOK || hata == ZH_ANAHTAR || hata == ZH_BELLEK || hata == ZH_BAGLANTI || hata == ZH_ENGEL || millis() - zkI.bas > 15000) break;
+    zkSay[hata]++;
+    sysLog("daxen", String(sina ? "anahtar denemesi " : "soru, deneme ") + String(n) + ": HTTP " + String(kod) + ", " + String(millis() - t1) + " ms, " +
+                        ZK_MODEL[m] + ", " + String(wifiRssi()) + " dBm, sırada " + String(sira) + " ms");
+    uint8_t s = zkSonraki(hata, n, ayni, m > 0, millis() - t0);
+    if (s == ZD_DUR || (netHold & HOLD_GAME)) break;
+    ayni = s == ZD_AYNI;
+    if (ayni) vTaskDelay(pdMS_TO_TICKS(700));  // bağlantı toparlansın
+    else m = 1;
+    if (!wifiConnected()) {
+      hata = ZH_WIFI;
+      break;
+    }
   }
   zkBitir(hata, kod, metin);
 }
@@ -94,10 +104,14 @@ static void zkBulutPump() {
   if (clIste) {  // canlı akış taştı ya da kapalı: not ayrıca sorulur
     clIste = false;
     netPhase = "not";
-    String r = httpsRequest("GET", fbUrl("device/claude"), "", kod);
-    JsonDocument d;
+    String r = httpsRequest("GET", fbUrl("device/claude"), "", kod), y;
+    uint32_t n = 0;
     if (!oldu()) clIste = true;
-    else if (!deserializeJson(d, r)) clJson(d.as<JsonVariantConst>());
+    else if (jsGez(r, [&](const String& a, const String& d) {
+               if (a == "n") n = strtoul(d.c_str(), nullptr, 10);
+               else if (a == "y") y = d;
+             }))
+      clGeldi(n, y);
     return;
   }
   ajYukle();
