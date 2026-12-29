@@ -118,6 +118,12 @@ def main():
     print(f"toplam flaş (kod+veri): {grand} B")
     for lib, d in rows[:top]:
         print(f"{total(d, flash):>9} B  kod {d['flaş kod']:>8}  veri {d['flaş veri']:>7}  iram {d['IRAM']:>6}  {lib}")
+    if "--nesne" in sys.argv:  # bu kütüphanelerin içindeki nesneler tek tek (en az 200 B)
+        want = sys.argv[sys.argv.index("--nesne") + 1].split(",")
+        print("\n== Nesneler (" + ", ".join(want) + ") ==")
+        for key, d in sorted(by_obj.items(), key=lambda kv: -total(kv[1], flash)):
+            if key.split(":")[0] in want and total(d, flash) >= 200:
+                print(f"{total(d, flash):>8} B  kod {d['flaş kod']:>7}  veri {d['flaş veri']:>6}  {key}")
     print("\n== main.cpp.o içinde en büyük 60 bölüm (bizim kodumuz) ==")
     for (cur, sec), size in sorted(ours.items(), key=lambda kv: -kv[1])[:60]:
         print(f"{size:>8} B  {cur:<10} {sec}")
