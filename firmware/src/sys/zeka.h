@@ -85,6 +85,21 @@ static void zkBulutPump() {
     sonra = (millis() + 60000) | 1;
     return false;
   };
+  if (uint32_t n = clOkundu) {  // Claude'un notu okundu: numarası yazılır, olmazsa bir dakika sonra yeniden
+    netPhase = "not";
+    httpsRequest("PUT", fbUrl("kart/claude"), String(n), kod);
+    if (oldu() && clOkundu == n) clOkundu = 0;
+    return;
+  }
+  if (clIste) {  // canlı akış taştı ya da kapalı: not ayrıca sorulur
+    clIste = false;
+    netPhase = "not";
+    String r = httpsRequest("GET", fbUrl("device/claude"), "", kod);
+    JsonDocument d;
+    if (!oldu()) clIste = true;
+    else if (!deserializeJson(d, r)) clJson(d.as<JsonVariantConst>());
+    return;
+  }
   ajYukle();
   if (ajGonder) {
     netPhase = "plan";
@@ -97,6 +112,7 @@ static void zkBulutPump() {
   if (ajIste || !ajandaAt || millis() - ajandaAt > 900000UL) {
     ajIste = false;
     ajandaAt = millis() | 1;
+    if (!liveOn) clIste = true;  // akış kapalı (bellek dar): not da sorularak gelir
     netPhase = "ajanda";
     String r = httpsRequest("GET", fbUrl("device/ajanda"), "", kod);
     if (oldu()) ajAjandaGeldi(r);

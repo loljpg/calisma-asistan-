@@ -44,8 +44,10 @@ users/{uid}/
     elab          Cihaz yazar: El Laboratuvarı'nın güncel kimlik belgesi
     plan          Cihaz yazar: kartta eklenen (ve silinen) planlar; telefon takvime işler
     ajanda        Telefon yazar: takvimin 7 günü; cihaz okur ve hatırlatır
+    claude        Hesaptaki betik yazar: Claude'un karta notu; cihaz okur
   kart/           Canlı akışın dışında: cihaz bağlanınca her seferinde inmesin
     sohbet        Cihaz yazar: Daxen ile son konuşma (başka kartta ya da SD değişince sürer)
+    claude        Cihaz yazar: okuduğu son notun numarası
     olcum/o{0-199} Cihaz yazar: 5 dakikada bir ve uygulama değişince bir satır ölçüm; son 200
     sina          Cihaz yazar: Ayarlar → Sistem → Kendini sına'nın son raporu
     cokme         Cihaz yazar: önceki açılışın çökme özeti
@@ -135,6 +137,28 @@ Android eklentisi (`app/native/java`) ikisini eşler: uygulama açıkken hemen, 
 `{ "m": [ { "k": 0, "r": 0, "at": 1795580000, "t": "…" } ] }`: `k` 0 kişi, 1 Daxen, 2 kart olayı, 3 bilgi, 4 komut (ilk satırı komut, altı
 maskelenmiş çıktısı); `r` ruh.
 Kartta konuşma yokken okunur. Ayarlar → Daxen → Konuşmayı sil ikisini de siler. Yapay zekâ anahtarı buluta **yazılmaz**.
+
+### device/claude ve kart/claude (Claude ile yazışma)
+
+Claude kartın veritabanına doğrudan bağlanmaz: notunu kullanıcının "Daxen" takvimine yazar, kullanıcının hesabındaki
+betik oradan buraya taşır. Veritabanının adresi, uid ve takvimin kimliği yalnız o betikte durur, depoya yazılmaz.
+
+```json
+// device/claude (betik yazar)
+{ "n": 1798560000, "y": "Yeni sürüm hazır, Ayarlar → Sistem'den bak." }
+// kart/claude (kart yazar)
+1798560000
+```
+
+- `n` notun numarası (Unix saniyesi), `y` düz metin, en çok 400 bayt (uzunu harf bölünmeden kesilir). Aynı anda tek not
+  durur: yenisi, kart `kart/claude`'a öncekinin `n`'sini yazdıktan sonra konmalı.
+- Kart notu canlı akıştan alır; akış taşarsa bir kez, akış kapalıysa (bellek dar) 15 dakikada bir `GET device/claude` ile
+  sorar. Okuduğu son numarayı NVS'te
+  (`golge`/`claude`) tutar: aynı `n` yeniden gelirse mesaj yinelenmez, yalnız `kart/claude` yeniden yazılır. Yazılamazsa bir
+  dakika sonra yeniden denenir.
+- Not sohbete "Claude: …" diye, bildirimlere de girer. Daxen meşgulken, oyunda ya da ağ aracı açıkken bekler. Anahtar ve
+  bağlantı varsa Daxen kendi ağzıyla iletir; o cevaptaki `KOMUT|`, `PLAN|`, `SIL|` satırları çalışmaz.
+- Karşı yön: sohbette "Claude'a:" ile başlayan satır. Ayrı bir yazma yok, `kart/sohbet` zaten gidiyor.
 
 ### kart/olcum, kart/sina, kart/cokme (kart doktoru)
 

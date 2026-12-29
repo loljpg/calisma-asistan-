@@ -148,6 +148,7 @@ static void testEller() {
   // istemde yazılı her komut gerçekten var
   String el = DX_ELLER;
   el = el.substring(el.indexOf("numaradır:") + 11);
+  el = el.substring(0, el.indexOf("\n\nCLAUDE\n"));  // ardından Claude'a yazma kuralı gelir
   el.trim();
   el.replace("\n", ", ");
   int say = 0;

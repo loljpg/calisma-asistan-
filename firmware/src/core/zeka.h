@@ -26,6 +26,12 @@ static volatile bool zkGonder = false;    // konuşma buluta yazılacak (kart/so
 static uint16_t zkSur = 0;                // konuşma değişti (sohbet ekranı)
 static uint16_t dxUyku = 1320, dxKalk = 420;  // uyku ve kalkış saati, günün dakikası (os/atolye_is.h okur ve yazar)
 static String zkAd;                       // Daxen'in seslendiği ad; boşsa "Usta"
+static uint32_t clSon = 0;                // Claude'un okunan son notunun numarası (NVS golge/claude)
+
+static String zkKes(String s, unsigned n) {  // en çok n bayt, harf bölünmez
+  while (s.length() > n) s = utf8Pop(s.substring(0, n + 1));
+  return s;
+}
 
 // --- Anahtar ---
 static bool zkAnahtarOk(const String& k) {
@@ -51,21 +57,23 @@ static bool zkAnahtarYaz(const String& k) {  // boş: sil
 static void zkAdYaz(const String& s) {
   String a = s;
   a.trim();
-  while (a.length() > 24) a = utf8Pop(a);
+  a = zkKes(a, 24);
   Lock l;
   zkAd = a;
   prefs.begin("golge", false);
   prefs.putString("ad", a);
   prefs.end();
 }
-static void zkYukle() {
+static void zkYukle() {  // iki görevden de çağrılır
   if (zkYuklu) return;
-  zkYuklu = true;
   Lock l;
+  if (zkYuklu) return;
   prefs.begin("golge", true);
   zkAd = prefs.getString("ad", "");
   zkVar = prefs.getString("anahtar", "").length() > 0;
+  clSon = prefs.getUInt("claude", 0);
   prefs.end();
+  zkYuklu = true;
 }
 // SD kökündeki anahtar.txt: okunur, NVS'e yazılır, dosya silinir. 0 dosya yok, 1 kaydedildi, -1 anahtar değil
 static int zkAnahtarSd() {
@@ -150,8 +158,7 @@ static void zkMOku() {
 }
 static void zkMEkle(uint8_t kim, const String& t, uint8_t ruh = 0) {
   zkMOku();
-  String s = t;
-  while (s.length() > (unsigned)ZK_BOY) s = utf8Pop(s.substring(0, ZK_BOY + 1));
+  String s = zkKes(t, ZK_BOY);
   {
     Lock l;
     zkM.push_back({kim, ruh, timeOk() ? (uint32_t)time(nullptr) : 0, s});
@@ -211,6 +218,22 @@ static void zkBuluttan(const String& json) {  // SD boşsa (yeni kart, silinen S
   if (!zkM.empty() || v.empty()) return;
   zkM.swap(v);
   zkSur++;
+}
+
+// --- Claude'un notu (device/claude → sohbet → kart/claude; docs/firebase.md) ---
+// Ağ görevi notu tek yuvaya koyar, kabuk meşgul değilken alır (os/soz.h clTick)
+static const unsigned CL_BOY = 400;
+static volatile uint32_t clN = 0;       // bekleyen notun numarası, 0 yok; metniyle birlikte Lock ile
+static String clY;
+static volatile uint32_t clOkundu = 0;  // buluta yazılacak: okunan notun numarası
+static volatile bool clIste = false;    // canlı akış taştı ya da kapalı: not ayrıca sorulur
+static bool clDe = false;               // Daxen'in şu anki sözü o nota: cevabındaki gizli satırlar çalışmaz
+static void clGeldi(uint32_t n, const String& y) {
+  if (!n || !y.length()) return;
+  zkYukle();
+  Lock l;
+  if (n == clSon) clOkundu = n;  // zaten söylendi: yalnız okundu bilgisi yeniden gider
+  else clY = zkKes(y, CL_BOY), clN = n;
 }
 
 // --- İstek ---
@@ -345,7 +368,7 @@ static String zkGovde() {
     }
   }
   o += rol ? "\"}]}],\"generationConfig\":{\"maxOutputTokens\":" : "],\"generationConfig\":{\"maxOutputTokens\":";
-  o += olay ? "120" : "400";
+  o += olay && !clDe ? "120" : "400";
   o += ",\"temperature\":1,\"thinkingConfig\":{\"thinkingLevel\":\"minimal\"}}}";
   return o;
 }

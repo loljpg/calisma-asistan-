@@ -55,6 +55,17 @@ düğmesiyle de bulunur.
 - **Google'a giden çıktı:** ağ adları, e-posta, IP, MAC ve anahtara benzeyen uzun diziler silinmiş olarak, komut başına en
   çok 600 bayt. Yazdığın iş, plan ve alarm adları olduğu gibi gider.
 
+### Claude ile yazışma
+
+- **Claude → kart:** Claude'un bıraktığı not sohbete "Claude: …" diye, bildirimlere de düşer; Daxen meşgulse ya da oyundaysan
+  bekler. Aynı not bir kez gösterilir, kart yeniden açılsa da. Anahtar ve internet varsa Daxen notu kendi ağzıyla söyler;
+  bunun için not da Google'a gider. Yoksa yalnız not görünür.
+- **Not iş yaptıramaz:** Daxen'in nota verdiği cevaptan komut çalışmaz, plan eklenmez, silinmez. Notta istenen bir şeyi
+  yapmasını istersen Daxen'e kendin yaz.
+- **Kart → Claude:** Daxen kartta bir eksik ya da hata yakalarsa ya da sen istersen sohbete "Claude'a: …" satırı yazar.
+  Satır sana da görünür; Claude onu Firebase'deki konuşma kopyasından okur.
+- Yolun geri kalanı kartın dışında: "Daxen" takvimi ve hesabındaki betik. Veri biçimi [firebase.md](firebase.md)'de.
+
 ### Anahtar
 
 Ayarlar → Daxen → **Yapay zekâ**. Anahtar Google AI Studio'dan alınır. Üç giriş yolu:
@@ -120,7 +131,7 @@ odağın 25 dakikadan kısa sürmesi de düzeldi. Mağaza'daki Deneme uygulamas�
 | `src/os/atolye_is.h` | Ne yapacağının sırası, dokunma, olaylar |
 | `src/os/soz.h`, `src/apps/daxen.h` | Sözü isteme ve yerine koyma, komutları çalıştırma; sohbet ve plan ekranları |
 | `src/apps/komut.h`, `terminal.h`, `src/core/cmd.h` | Gündelik komutlar, komut tablosu, yorumlayıcı |
-| `src/core/zeka.h`, `kisilik.h`, `src/sys/zeka.h` | İstek ve cevap (saf), kişilik metni, ağ işleri |
+| `src/core/zeka.h`, `kisilik.h`, `src/sys/zeka.h` | İstek ve cevap (saf), kişilik metni, ağ işleri; Claude'un notu (`cl…`) |
 | `src/core/ajanda.h` | Planlar, hatırlatma, telefonla eşleşme |
 | `src/core/doktor.h`, `src/os/doktor.h` | Ölçümler ve Kendini sına |
 | `src/apps/settings_daxen.h`, `src/apps/odak.h` | Ayar satırları; Odak uygulaması |
@@ -129,4 +140,4 @@ odağın 25 dakikadan kısa sürmesi de düzeldi. Mağaza'daki Deneme uygulamas�
 
 Hepsi `DX_DAXEN` altındadır; müzik yazılımının kodu değişmez. Çizim: saniyede 8 adım, yalnız değişen kutular, var olan
 264×52'lik ara bellekte kurulup basılır. Benzetimde adım başına ortalama ~2.400 piksel, %95'i ~4.100'ün altında.
-Testler: `test/host/daxen_host.cpp`, `daxen_soz.h`, `daxen_el.h`; telefon tarafı `app/tests/takvim.test.mjs`.
+Testler: `test/host/daxen_host.cpp`, `daxen_soz.h`, `daxen_el.h`, `daxen_not.h`; telefon tarafı `app/tests/takvim.test.mjs`.

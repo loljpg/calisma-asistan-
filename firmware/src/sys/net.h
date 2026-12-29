@@ -500,6 +500,9 @@ static void takeGesture(JsonVariantConst v, bool snapshot) {
   gestPush(v["g"] | "", v["rev"] | 0LL, v["at"] | 0LL, snapshot, v["x"] | -1.0f, v["y"] | -1.0f);
 }
 
+#ifdef DX_DAXEN
+static void clJson(JsonVariantConst v) { clGeldi(v["n"].as<uint32_t>(), v["y"] | ""); }  // Claude'un notu
+#endif
 static void liveApply(bool patch, const String& path, JsonVariantConst v) {
   if (path == "/") {
     if (patch) {
@@ -509,6 +512,9 @@ static void liveApply(bool patch, const String& path, JsonVariantConst v) {
     applyView(v["view"]);
     takeRemoteTimer(v["timer"]);
     takeGesture(v["gesture"], true);
+#ifdef DX_DAXEN
+    clJson(v["claude"]);
+#endif
     return;
   }
   if (path == "/view") {
@@ -529,6 +535,12 @@ static void liveApply(bool patch, const String& path, JsonVariantConst v) {
     ajAjandaGeldi(s);
   } else if (path.startsWith("/ajanda")) {
     ajIste = true;
+#ifdef DX_DAXEN
+  } else if (path == "/claude" && !patch) {
+    clJson(v);
+  } else if (path.startsWith("/claude")) {
+    clIste = true;
+#endif
   }
   // events ve status bizim yazdıklarımız; yok sayılır.
 }
@@ -560,11 +572,17 @@ static void liveDispatch() {
   }
   if (overflow) {  // çok büyük mesaj: ayrı ayrı sorulur
     wantView = wantTimer = ajIste = true;
+#ifdef DX_DAXEN
+    clIste = true;
+#endif
     return;
   }
   JsonDocument d;
   if (deserializeJson(d, data)) {
     wantView = wantTimer = true;
+#ifdef DX_DAXEN
+    clIste = true;
+#endif
     return;
   }
   liveApply(type == "patch", String((const char*)(d["path"] | "/")), d["data"].as<JsonVariantConst>());

@@ -416,9 +416,20 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   (`core/zeka.h` zkAyikla), `os/soz.h` zkElTick `termExec` ile çalıştırır, çıktı `zkMaske`'den geçip modele döner (en çok 3
   komut, 3 tur). Gündelik komutlar `apps/komut.h`, tablo `apps/terminal.h`. İzin isteyenler `CB_SOR`/`CB_AG` ile işaretli. İstem
   metni `core/kisilik.h` DX_ELLER; yeni komut eklersen oraya da yaz (test denetler). PIN ve onay pencerelerini Daxen geçemez.
-- **Araçlar'ın yuvası dolu:** fw-v227'nin `firmware-*.bin` dosyası 1.961.264 / 1.966.080 bayt, **yalnız 4,8 KB boş** (CI'daki "Flash"
-  satırı 11 KB der, dosyanın baş ve hizalama paylarını saymaz; yuvaya sığan dosyanın boyudur). Yeni özellikten önce yer aç. Müzik ikilisi 4 bayt büyüdü: `core/auth.h`, `core/cmd.h`'yi içerdiği için işlevlerin sırası değişti;
-  bilgisayar derlemesinde 1309 işlevin gövdesi 2367242 ile aynı.
+- **Araçlar'ın yuvası:** asıl ölçü `firmware-*.bin` dosyasının boyudur (CI "Dosyaları hazırla" adımının listesi); "Flash" satırı ~6,6 KB az söyler.
+  fw-v227'de 4.816 bayt boştu; ba3c615 ile (çalışma 229) 1.892.960 / 1.966.080, **73.120 bayt boş**. Nasıl: tek sıralama
+  işlevi (`core/sirala.h`; Araçlar'da `std::sort` yazma, `sirala` kullan), kütüphanenin büyük parçaları yerine küçükleri
+  (`core/miniprint.h` + `sys/libtrim.h`, platformio.ini `[daxen]` `--wrap`: `_vfprintf_r`, `_vfiprintf_r`, `_svfiprintf_r`, `mbedtls_strerror`,
+  `esp_err_to_name`, `strerror`, `strptime`). `tools/size_report.py --nesne` kütüphaneleri nesne nesne listeler.
+  Yedekte, yapılmadı: yığın koruması (−47 KB, güvenlikten verir: önce sor), libstdc++ istisna metinleri (~11 KB).
+- fw-v227'de müzik ikilisi 4 bayt büyüdü: `core/auth.h`, `core/cmd.h`'yi içerdiği için işlevlerin sırası değişti; bilgisayar derlemesinde
+  1309 işlevin gövdesi 2367242 ile aynı.
+- **Claude ile yazışma** (dev/daxen, 29.12.2026, kart onayıyla; "main'e gönderme ve yayınlama yok"): not `device/claude` {n, y} →
+  sohbet ve bildirim → `kart/claude` = n; karşı yön sohbetteki "Claude'a:" satırı (docs/firebase.md). Kod: `core/zeka.h` clGeldi, `os/soz.h`
+  clTick, `sys/zeka.h` zkBulutPump, `sys/net.h` liveApply. Nota verilen cevapta gizli satırlar atılır (`clDe`). Tariften fazlası: akış
+  kapalıyken 15 dakikada bir sorulur; anahtar artık açılışta okunuyor (önceden sohbet ya da ayar açılana kadar Daxen
+  olaylara ses çıkarmıyordu). Takvimden Firebase'e taşıyan betik kullanıcının hesabında, depoda değil; **veritabanı adresi, uid ve
+  takvim kimliği depoya yazılmaz**.
 - Sonraya kalan: telefonsuz Google Takvim eşitlemesi (hesapta bir kez kurulum ister; gizli adres koda, nota, günlüğe yazılmaz).
 - "Eski YKS verilerini kaldırabiliriz" dedi; silinmedi: karttaki üç kaydı da müzik oturumundaki YKS okuyor. Silmek istenirse
   neyin silineceği tek tek yazılıp onay alınır.

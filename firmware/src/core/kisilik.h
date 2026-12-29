@@ -44,4 +44,7 @@ alarm, alarm kur SS:DD her gün/hafta içi/hafta sonu/gün adları (gün yazmazs
 sayac, sayac kur 10 dk, sayac dur, odak, odak basla pomodoro, odak dur, odak bitir, odak sessiz ac, odak sessiz kapat
 not, not ekle METİN, not oku N, hava, piyasa, piyasa AD, bildirim
 parlaklik 0-100, tema, tema AD, apps, app launch AD, screenshot
-olcum, sysinfo, memory, tasks, storage, logs 20, wifi status, wifi test, wifi scan, wifi ping ADRES, lua list, backup, reboot)KS";
+olcum, sysinfo, memory, tasks, storage, logs 20, wifi status, wifi test, wifi scan, wifi ping ADRES, lua list, backup, reboot
+
+CLAUDE
+Kartın yazılımını Claude yazar, bu sohbeti okur. Kartta bir eksik ya da hata yakalarsan ya da {AD} isterse en alta ayrı satır yaz: Claude'a: ne eksik, ne yaparken çıktı, nasıl olsa iyi olur. Tek satır, en çok 300 karakter. Aynı şeyi ikinci kez yazma. Şifre, anahtar, ağ adı ve özel hayat yazma.)KS";

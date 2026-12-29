@@ -471,6 +471,7 @@ static void testUzun(int saat) {
 
 #include "daxen_soz.h"
 #include "daxen_el.h"
+#include "daxen_not.h"
 
 // --- görüntüler ---
 static void seri(const char* ad, int n, int her) {
@@ -522,6 +523,7 @@ int main(int argc, char** argv) {
   testSohbet();
   testKomutlar();
   testEller();
+  testNot();
   testDoktor();
   testUzun(getenv("UZUN") ? atoi(getenv("UZUN")) : 10);
   printf("%d geçti, %d başarısız\n", g_pass, g_fail);
