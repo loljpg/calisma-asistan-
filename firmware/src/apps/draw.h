@@ -1041,7 +1041,7 @@ static bool drBack() {
     }
     if (!drCloseEditor()) {
       dialog("Çizim kaydedilemedi", sdOk && !sdSupheli ? "SD kart dolu ya da yazılamıyor." : "SD kart takılı değil. Takınca yeniden dene.",
-             {"Kaydetmeden çık", "Çizime dön"}, [](int c) {
+             {"Kaydetme", "Çizime dön"}, [](int c) {
                if (c) return;
                drBirak();
                drLoadList();

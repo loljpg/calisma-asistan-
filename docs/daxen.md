@@ -128,7 +128,7 @@ son ölçümleri düz metin olarak verir.
 Notlar, el yazısı, çizimler ve gönderilecek kayıtların kuyruğu önce geçici dosyaya bütünüyle yazılır, boyu denetlenir, sonra
 eskisinin yerine geçer (`src/core/sdyaz.h`). Kart dolarsa, çıkarsa ya da elektrik giderse eskisi durur.
 
-- Kaydedilemeyen not ya da çizim kapanmaz: "Nota dön" ya da "Kaydetmeden çık". Uygulamadan çıkarsan bellekte bekler (kart kapanırsa
+- Kaydedilemeyen not ya da çizim kapanmaz: "Nota dön" ya da "Kaydetme". Uygulamadan çıkarsan bellekte bekler (kart kapanırsa
   gider), Notlar'ı açınca karşına gelir.
 - Kuyruk yenilenemezse gönderilenler yalnız bellekte işaretlenir. Dolu karta yazılamayan kayıt NVS'ye düşer (en çok 40) ve oradan gider.
 - **Kart çalışırken çıkarsa** birkaç saniyede "SD kart çıktı" der, yerleşik yazı tipine döner (Türkçe harfler sadeleşir). Geri

@@ -703,7 +703,7 @@ static bool ntsBack() {
 #ifdef DX_DAXEN
     if (!ntsCloseEditor()) {
       dialog("Not kaydedilemedi", sdOk && !sdSupheli ? "SD kart dolu ya da yazılamıyor." : "SD kart takılı değil. Takınca yeniden dene.",
-             {"Kaydetmeden çık", "Nota dön"}, [](int c) {
+             {"Kaydetme", "Nota dön"}, [](int c) {
                if (c) return;
                ntsBirak();
                ntsLoad();

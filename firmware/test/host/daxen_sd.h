@@ -305,7 +305,7 @@ static void testKartTak() {
   CHECK(sdOk && packOk && !sdGeldi && notices.size() == n0 + 2 && ntsMode == 0 && !edDirty && sdOku(p) == "eski ve yeni");
   CHECK(outbox.empty() && queueCount() == 1 && sdOku(SD_QUEUE) == satir(1) + "\n");
 
-  // dolu kart: not açık kalır, "Kaydetmeden çık" eskisini bozmaz
+  // dolu kart: not açık kalır, "Kaydetme" eskisini bozmaz
   appOpen(&APP_NOTES);
   CHECK(ntsMode == 0);
   edOpen(p);
