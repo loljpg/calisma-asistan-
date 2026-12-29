@@ -4682,6 +4682,86 @@ static void testInterface() {
   }
 }
 
+// core/sirala.h (std::sort yerine) ve core/miniprint.h (kütüphanenin büyük parçaları yerine)
+static int yazF(FILE* f, const char* fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  int n = miniVfprintf(f, fmt, ap);
+  va_end(ap);
+  return n;
+}
+static void testKucuk() {
+  group("yer tutmayan sıralama: std::stable_sort ile aynı sonuç");
+  struct Kayit {
+    String ad;
+    int no;
+    uint8_t d;
+  };
+  uint32_t r = 12345;
+  auto rnd = [&](uint32_t n) { return (r = r * 1103515245u + 12345u) / 65536u % n; };
+  bool ayni = true;
+  size_t enCok = 0, karsi = 0;
+  for (int tur = 0; tur < 60; tur++) {
+    int n = tur < 6 ? tur : rnd(tur % 10 == 0 ? 400 : 40);
+    std::vector<Kayit> a;
+    std::vector<uint8_t> k;
+    std::vector<float> f;
+    for (int i = 0; i < n; i++) {
+      String s;  // kısa (yapının içinde) ve uzun (yığında) adlar karışık
+      for (int j = rnd(4) ? rnd(6) : 20 + rnd(20); j >= 0; j--) s += (char)('a' + rnd(5));
+      a.push_back({s, i, (uint8_t)rnd(3)}), k.push_back(rnd(200)), f.push_back((float)rnd(1000) / 7);
+    }
+    auto b = a;
+    auto k2 = k;
+    auto f2 = f;
+    auto once = [&](const Kayit& x, const Kayit& y) {
+      karsi++;
+      return x.d != y.d ? x.d < y.d : x.ad < y.ad;
+    };
+    std::stable_sort(b.begin(), b.end(), once);
+    karsi = 0;
+    sirala(a, once);
+    if (karsi > enCok) enCok = karsi;
+    for (int i = 0; i < n; i++) ayni &= a[i].no == b[i].no && a[i].ad == b[i].ad;
+    std::stable_sort(k2.begin(), k2.end(), [](uint8_t x, uint8_t y) { return x > y; });
+    sirala(k.data(), k.size(), [](uint8_t x, uint8_t y) { return x > y; });
+    std::sort(f2.begin(), f2.end());
+    sirala(f, [](float x, float y) { return x < y; });
+    ayni &= k == k2 && f == f2;
+  }
+  CHECK(ayni);
+  CHECK(enCok < 400 * 11);  // karşılaştırma n·log n'de kalır
+
+  group("kütüphane yerine geçen küçük parçalar");
+  std::string uzun(700, 'x'), beklenen;
+  FILE* f = tmpfile();
+  CHECK(f != nullptr);
+  int n = yazF(f, "%s=%d %.2f|", "ısı", -7, 3.14159);
+  beklenen = "ısı=-7 3.14|";
+  CHECK(n == (int)beklenen.size());
+  CHECK(yazF(f, "%s", uzun.substr(0, 127).c_str()) == 127 && yazF(f, "%s", uzun.substr(0, 128).c_str()) == 128);
+  CHECK(yazF(f, "[%s]\n", uzun.c_str()) == 703 && yazF(f, "%s", "") == 0);
+  beklenen += uzun.substr(0, 255) + "[" + uzun + "]\n";
+  std::string okunan(beklenen.size() + 10, 0);
+  rewind(f);
+  okunan.resize(fread(&okunan[0], 1, okunan.size(), f));
+  fclose(f);
+  CHECK(okunan == beklenen);
+  char b[80];
+  CHECK(!strcmp(miniEspErr(0, b, sizeof b), "ESP_OK") && !strcmp(miniEspErr(-1, b, sizeof b), "ESP_FAIL"));
+  CHECK(!strcmp(miniEspErr(0x1503, b, sizeof b), "ESP_ERR_OTA_VALIDATE_FAILED") && !strcmp(miniEspErr(0x3004, b, sizeof b), "hata 0x3004"));
+  CHECK(!strcmp(miniErrno(2, b, sizeof b), strerror(2)) && !strcmp(miniErrno(28, b, sizeof b), strerror(28)));
+  CHECK(!strcmp(miniErrno(95, b, sizeof b), "errno 95") && !strcmp(miniErrno(0, b, sizeof b), "errno 0"));
+  miniTlsErr(-0x2700, b, sizeof b);
+  CHECK(!strcmp(b, "sertifika doğrulanamadı (-0x2700)"));
+  miniTlsErr(-0x50, b, sizeof b);
+  CHECK(!strcmp(b, "bağlantı koptu (-0x0050)"));
+  miniTlsErr(-0x3b00 - 0x62, b, sizeof b);
+  CHECK(!strcmp(b, "TLS hatası -0x3b62"));
+  miniTlsErr(-0x7f00, b, 8);
+  CHECK(strlen(b) == 7);
+}
+
 int main() {
   setupState();
   testCalib();
@@ -4719,6 +4799,7 @@ int main() {
   testFetch();
   testPrep();
   testSatoshi();
+  testKucuk();
   testElab();  // en sonda: esp_random dizisini kaydırır
   group("kalıcı ayarlar");
   CHECK(Preferences::misuse() == 0);  // her kullanım begin()/end() içinde

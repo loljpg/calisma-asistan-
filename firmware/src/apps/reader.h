@@ -179,7 +179,7 @@ static void rdOpen() {
       SD.mkdir(BOOKS_DIR);
     }
     rdScan(BOOKS_DIR);
-    std::sort(rdList.begin(), rdList.end());
+    sirala(rdList, [](const String& a, const String& b) { return a < b; });
   }
 }
 

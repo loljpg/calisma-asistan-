@@ -97,20 +97,9 @@ jobs:
           MAP=$(find . -name 'cyd.map' -not -path './node_modules/*' | head -n 1)
           [ -n "$MAP" ] || MAP=$(find .pio/build/cyd -name '*.map' | head -n 1)
           echo "döküm: $MAP"
-          python3 tools/size_report.py "$MAP" --top 60 --why libesp32-camera.a,libwifi_provisioning.a,libespcoredump.a,libesp_local_ctrl.a,libprotocomm.a,libc.a,libm.a,libstdc++.a,libesp_common.a,libsmartconfig.a,libFrameworkArduino.a --nesne libc.a,libm.a,libstdc++.a,libmbedcrypto.a,libmbedtls_2.a,libdriver.a,libFrameworkArduino.a,liblwip.a,libesp_common.a,libnvs_flash.a,liblua.a,libesp_system.a,libwpa_supplicant.a
+          python3 tools/size_report.py "$MAP" --top 60 --why libesp32-camera.a,libwifi_provisioning.a,libespcoredump.a,libesp_local_ctrl.a,libprotocomm.a,libc.a,libstdc++.a --nesne libc.a,libm.a,libstdc++.a,libmbedcrypto.a,libmbedtls_2.a,libdriver.a,libFrameworkArduino.a,liblwip.a,libesp_common.a
           MMAP=$(find . -name 'muzik_cyd.map' -not -path './node_modules/*' | head -n 1)
           if [ -n "$MMAP" ]; then echo "--- müzik oturumu ($MMAP)"; python3 tools/size_report.py "$MMAP" --top 30; fi
-
-      - name: Boy deneyi (geçici)
-        if: github.ref != 'refs/heads/main'
-        working-directory: firmware
-        continue-on-error: true
-        env:
-          PLATFORMIO_BUILD_FLAGS: -DFW_BUILD=${{ github.run_number }}
-        run: |
-          pio run -e cyd -t compiledb >/dev/null
-          ls -la compile_commands.json
-          python3 tools/boy_deney.py compile_commands.json
 
       - name: Müzik oturumunun durağan belleği (en büyük değişkenler; yığından yer alır)
         working-directory: firmware

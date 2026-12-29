@@ -171,8 +171,7 @@ static std::vector<Plan> ajListe(bool gecen = false) {
   for (auto& p : ajTakvim)
     if (p.at + (p.tur == AJ_G ? 86400 : 0) > su + (gecen && p.tur == AJ_G ? 1 : 0)) v.push_back(p);
   for (auto& p : v) p.bitti = ajBittiMi(p);
-  for (size_t i = 1; i < v.size(); i++)  // araya sokarak sırala: liste kısa, std::stable_sort ~3 KB flaş
-    for (size_t j = i; j && v[j].at < v[j - 1].at; j--) std::swap(v[j], v[j - 1]);
+  sirala(v, [](const Plan& a, const Plan& b) { return a.at < b.at; });
   return v;
 }
 // Bilgi satırı ve Daxen'in penceresi: "Bugün 18:30 Dişçi", "Yarın …", "Per 09:00 …"

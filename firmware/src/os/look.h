@@ -44,7 +44,12 @@ static void lkLoadDir() {
     if (e.dir || lkImgExt(e.name)) lkFiles.push_back(e);
   }
   d.close();
+#ifdef DX_DAXEN
+  int ust = lkDir != "/" ? 1 : 0;
+  sirala(lkFiles.data() + ust, lkFiles.size() - ust, [](const LkFile& a, const LkFile& b) {
+#else
   std::sort(lkFiles.begin() + (lkDir != "/" ? 1 : 0), lkFiles.end(), [](const LkFile& a, const LkFile& b) {
+#endif
     if (a.dir != b.dir) return a.dir;
     return a.name < b.name;
   });

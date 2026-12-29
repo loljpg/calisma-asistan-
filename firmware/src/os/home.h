@@ -342,7 +342,11 @@ static std::vector<int> lnOrdered() {
       }
     r.push_back({rank, i});
   }
+#ifdef DX_DAXEN
+  sirala(r, [](const std::pair<int, int>& a, const std::pair<int, int>& b) { return a.first < b.first; });
+#else
   std::stable_sort(r.begin(), r.end());
+#endif
   std::vector<int> v;
   for (auto& p : r) v.push_back(p.second);
   return v;

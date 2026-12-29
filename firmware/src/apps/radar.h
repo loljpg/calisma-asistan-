@@ -53,7 +53,7 @@ static std::vector<int> agOrder() {
   auto& d = agDevices();
   std::vector<int> o(d.size());
   for (size_t i = 0; i < d.size(); i++) o[i] = i;
-  std::sort(o.begin(), o.end(), [&](int a, int b) {
+  sirala(o, [&](int a, int b) {
     int ra = d[a].self ? 0 : d[a].gateway ? 1 : d[a].away ? 3 : 2, rb = d[b].self ? 0 : d[b].gateway ? 1 : d[b].away ? 3 : 2;
     if (ra != rb) return ra < rb;
     int sa = d[a].rssi ? d[a].rssi : -127, sb = d[b].rssi ? d[b].rssi : -127;
@@ -71,7 +71,7 @@ static void agLayout(std::vector<int16_t>& px, std::vector<int16_t>& py) {
   std::vector<int> o;
   for (size_t i = 0; i < d.size(); i++)
     if (!d[i].self) o.push_back(i);
-  std::sort(o.begin(), o.end(), [&](int a, int b) {
+  sirala(o, [&](int a, int b) {
     int ka = d[a].gateway ? -1 : radKind(d[a]), kb = d[b].gateway ? -1 : radKind(d[b]);
     if (ka != kb) return ka < kb;
     return memcmp(d[a].mac, d[b].mac, 6) < 0;

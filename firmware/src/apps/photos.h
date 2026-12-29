@@ -233,7 +233,7 @@ static void phOpen() {
   if (!sdOk) return;
   if (phOpenPath.length()) {  // Dosyalar'dan: o klasördeki resimler
     phScan(dirName(phOpenPath), 0);
-    std::sort(phList.begin(), phList.end());
+    sirala(phList, [](const String& a, const String& b) { return a < b; });
     for (size_t i = 0; i < phList.size(); i++)
       if (phList[i] == phOpenPath) phIdx = i;
     phOpenPath = "";
@@ -243,7 +243,7 @@ static void phOpen() {
   for (auto d : dirs)
     if (SD.exists(d)) phScan(d, 2);
   phScan("/", 0);
-  std::sort(phList.begin(), phList.end(), [](const String& a, const String& b) { return trLower(a) < trLower(b); });
+  sirala(phList, [](const String& a, const String& b) { return trLower(a) < trLower(b); });
 }
 
 static void phTap(int x, int y) {

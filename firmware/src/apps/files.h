@@ -47,7 +47,7 @@ static void fLoad() {
     fList.push_back(e);
   }
   d.close();
-  std::sort(fList.begin(), fList.end(), [](const FEntry& a, const FEntry& b) {
+  sirala(fList, [](const FEntry& a, const FEntry& b) {
     if (a.dir != b.dir) return a.dir;
     return trLower(a.name) < trLower(b.name);
   });

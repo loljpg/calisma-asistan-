@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include "sirala.h"
 
 // --- CSI genlikleri ----------------------------------------------------------
 // ESP32 LLTF tamponu: 64 alt taşıyıcı × (sanal, gerçel) int8. 0..31 pozitif, 32..63 negatif frekans.
@@ -109,10 +110,10 @@ struct Hampel7 {
     if (n < 5) return x;
     float s[7], dv[7];
     for (int i = 0; i < n; i++) s[i] = w[i];
-    std::sort(s, s + n);
+    sirala(s, n, [](float a, float b) { return a < b; });
     float med = s[n / 2];
     for (int i = 0; i < n; i++) dv[i] = std::fabs(s[i] - med);
-    std::sort(dv, dv + n);
+    sirala(dv, n, [](float a, float b) { return a < b; });
     float lim = std::max(3 * 1.4826f * dv[n / 2], 0.25f * med);
     return std::fabs(x - med) > lim ? med : x;
   }
@@ -292,10 +293,10 @@ struct MotionDet {
   void floorSigma() { sigma = std::max(sigma, std::max(0.12f * mu, minSig)); }
   void finishLearn() {
     std::vector<float> s(buf, buf + n);
-    std::sort(s.begin(), s.end());
+    sirala(s, [](float a, float b) { return a < b; });
     mu = s[n / 2];
     for (auto& x : s) x = std::fabs(x - mu);
-    std::sort(s.begin(), s.end());
+    sirala(s, [](float a, float b) { return a < b; });
     sigma = s[n / 2] * 1.4826f;
     floorSigma();
     ema = mu;

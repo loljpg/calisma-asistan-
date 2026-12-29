@@ -123,8 +123,7 @@ static std::vector<String> zkGizli() {  // komut çıktısından modele gitmeyec
   for (auto& w : wifiKnown) v.push_back(w.ssid), v.push_back(w.pass);
   for (auto& w : wifiNets) v.push_back(w.ssid);
   for (auto& w : wifiAps) v.push_back(w.ssid);
-  for (size_t i = 1; i < v.size(); i++)  // uzun ad önce: kısası içinden geçebilir
-    for (size_t j = i; j && v[j].length() > v[j - 1].length(); j--) std::swap(v[j], v[j - 1]);
+  sirala(v, [](const String& a, const String& b) { return a.length() > b.length(); });  // uzun ad önce: kısası içinden geçebilir
   return v;
 }
 static void zkElBitti(const CmdOut& o) {  // sıradaki komut bitti: konuşmaya komut ve çıktısı yazılır

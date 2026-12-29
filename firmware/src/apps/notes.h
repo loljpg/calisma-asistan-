@@ -77,7 +77,11 @@ static void ntsLoad() {
     f.close();
   }
   d.close();
+#ifdef DX_DAXEN
+  sirala(ntsList, [](const NoteEntry& a, const NoteEntry& b) { return a.at > b.at; });
+#else
   std::sort(ntsList.begin(), ntsList.end(), [](const NoteEntry& a, const NoteEntry& b) { return a.at > b.at; });
+#endif
 }
 
 static String ntsNewName(const char* ext) {

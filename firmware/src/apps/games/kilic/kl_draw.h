@@ -1162,7 +1162,7 @@ static void klBuild(const KlGame& g, bool frozen) {
   }
   // uzaktan yakına sıra
   for (int i = 0; i < G.drN; i++) G.order[i] = (uint8_t)i;
-  std::sort(G.order, G.order + G.drN, [&](uint8_t a, uint8_t b) { return G.dr[a].depth > G.dr[b].depth; });
+  sirala(G.order, G.drN, [&](uint8_t a, uint8_t b) { return G.dr[a].depth > G.dr[b].depth; });
 }
 
 static void klDrawRow(const KlDraw& d, int y, int x0, int x1, uint16_t* out) {

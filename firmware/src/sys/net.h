@@ -859,7 +859,7 @@ static void wifiDoScan() {
       if (uint8_t* b = WiFi.BSSID(i)) memcpy(a.bssid, b, 6);
       aps.push_back(a);
     }
-    std::sort(aps.begin(), aps.end(), [](const WifiAp& x, const WifiAp& y) { return x.rssi > y.rssi; });
+    sirala(aps, [](const WifiAp& x, const WifiAp& y) { return x.rssi > y.rssi; });
     Lock l;
     wifiAps.swap(aps);
   }
@@ -883,7 +883,7 @@ static void wifiDoScan() {
     list.push_back(w);
   }
   WiFi.scanDelete();
-  std::sort(list.begin(), list.end(), [](const WifiNet& a, const WifiNet& b) { return a.rssi > b.rssi; });
+  sirala(list, [](const WifiNet& a, const WifiNet& b) { return a.rssi > b.rssi; });
   {
     Lock l;
     for (auto& w : list)

@@ -223,8 +223,8 @@ static void webPage() {
     d.close();
   }
   auto byName = [](const std::pair<String, uint32_t>& a, const std::pair<String, uint32_t>& b) { return trLower(a.first) < trLower(b.first); };
-  std::sort(dirs.begin(), dirs.end(), byName);
-  std::sort(files.begin(), files.end(), byName);
+  sirala(dirs, byName);
+  sirala(files, byName);
   for (auto& e : dirs) {
     String p = joinPath(dir, e.first);
     web->sendContent("<div class=row>&#128193;<span><a href='/?d=" + webUrlEnc(p) + "'>" + webEsc(e.first) + "</a></span>" +

@@ -153,7 +153,7 @@ static void luaScan() {
     f.close();
   }
   d.close();
-  std::sort(luaApps.begin(), luaApps.end(), [](const LuaAppInfo& a, const LuaAppInfo& b) { return trLower(a.name) < trLower(b.name); });
+  sirala(luaApps, [](const LuaAppInfo& a, const LuaAppInfo& b) { return trLower(a.name) < trLower(b.name); });
 }
 
 static int luaAppCount() {

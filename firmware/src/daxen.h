@@ -4,6 +4,9 @@
 #include "core/types.h"
 #include "core/state.h"
 #include "core/util.h"
+#ifndef DX_MUSIC
+#include "core/sirala.h"
+#endif
 #include "core/clockcalc.h"  // elle saat ayarı, pilli saat (DS3231) biçimi
 #include "core/fwmark.h"  // yazılım dosyalarındaki sürüm işareti
 #include "core/sysapi.h"
@@ -14,6 +17,9 @@
 #include "core/satcalc.h"  // Satoshi: SHA-256d, stratum işi, zorluk, adres doğrulama
 #include "core/netcalc.h"
 #include "core/miniscan.h"
+#ifndef DX_MUSIC
+#include "core/miniprint.h"
+#endif
 #include "ui/theme.h"
 #include "ui/icons.h"
 #include "ui/widgets.h"

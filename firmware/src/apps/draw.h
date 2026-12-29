@@ -821,7 +821,7 @@ static void drLoadList() {
     f.close();
   }
   d.close();
-  std::sort(v.begin(), v.end(), [](const std::pair<uint32_t, String>& a, const std::pair<uint32_t, String>& b) {
+  sirala(v, [](const std::pair<uint32_t, String>& a, const std::pair<uint32_t, String>& b) {
     return a.first != b.first ? a.first > b.first : a.second > b.second;
   });
   for (auto& e : v) drList.push_back(e.second);
