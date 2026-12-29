@@ -411,13 +411,13 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
 - Telefon: takvim eklentisi `app/native/java/…`, `app/native/kur.mjs` Capacitor eşitlemesinden sonra kopyalar ve izinleri ekler.
 - Yayın notu artık `firmware/YAYIN-NOTU.md`: **her yayından önce yeniden yaz**, iş akışı genel kurulum metnini altına ekler.
 - İlk Daxen sürümü 2367242 → **fw-v224** yayınlandı (telefon uygulaması v14); kartın verdiği izin onunla bitti.
-- **İkinci sürüm (dev/daxen, yayın için ayrıca "yayınla" gerekir):** Daxen'in terminal erişimi ve telefonsuz plan. Kullanıcının sözü: "terminale
+- **İkinci sürüm dbb1616 → fw-v227** (29.12.2026, kart onayıyla; izin onunla bitti, sonraki yayın yine ayrı istenir): Daxen'in terminal erişimi ve telefonsuz plan. Kullanıcının sözü: "terminale
   doğrudan erişimi olsun", "telefonum olmasa da planlamamı her şeyimi onunla yapabileyim". Model gizli `KOMUT|` satırı yazar
   (`core/zeka.h` zkAyikla), `os/soz.h` zkElTick `termExec` ile çalıştırır, çıktı `zkMaske`'den geçip modele döner (en çok 3
   komut, 3 tur). Gündelik komutlar `apps/komut.h`, tablo `apps/terminal.h`. İzin isteyenler `CB_SOR`/`CB_AG` ile işaretli. İstem
   metni `core/kisilik.h` DX_ELLER; yeni komut eklersen oraya da yaz (test denetler). PIN ve onay pencerelerini Daxen geçemez.
-- İkinci sürüm adec033, çalışma 226 yeşil: Araçlar 1.954.689 / 1.966.080 bayt (%99,4), **yalnız ~11 KB boş**. Araçlar'a yeni özellik
-  eklemeden önce yer açılmalı. Müzik ikilisi 4 bayt büyüdü: `core/auth.h`, `core/cmd.h`'yi içerdiği için işlevlerin sırası değişti;
+- **Araçlar'ın yuvası dolu:** fw-v227'nin `firmware-*.bin` dosyası 1.961.264 / 1.966.080 bayt, **yalnız 4,8 KB boş** (CI'daki "Flash"
+  satırı 11 KB der, dosyanın baş ve hizalama paylarını saymaz; yuvaya sığan dosyanın boyudur). Yeni özellikten önce yer aç. Müzik ikilisi 4 bayt büyüdü: `core/auth.h`, `core/cmd.h`'yi içerdiği için işlevlerin sırası değişti;
   bilgisayar derlemesinde 1309 işlevin gövdesi 2367242 ile aynı.
 - Sonraya kalan: telefonsuz Google Takvim eşitlemesi (hesapta bir kez kurulum ister; gizli adres koda, nota, günlüğe yazılmaz).
 - "Eski YKS verilerini kaldırabiliriz" dedi; silinmedi: karttaki üç kaydı da müzik oturumundaki YKS okuyor. Silmek istenirse
