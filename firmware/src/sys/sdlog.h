@@ -40,6 +40,190 @@ static bool sdBegin() {
   return true;
 }
 
+#ifdef DX_DAXEN
+// --- Kuyruk (Araçlar) ---
+// Kuyruk dosyası ancak yenisi bütünüyle yazılınca değişir (core/sdyaz.h). Yazılamıyorsa gönderilen satırlar
+// dosyada kalır, bellekte atlanır; kart yeniden başlarsa bir kez daha gider, telefon aynı olayı anahtarından tanır.
+// SD'ye yazılamayan kayıt NVS'ye düşer ve oradan gönderilir: dolu kart kaydı yutmaz.
+#include "../core/sdyaz.h"
+static int sdAtla = 0;        // gönderildi ama dosyadan silinemedi: baştaki bu kadar dolu satır atlanır
+static bool sdYarim = false;  // dosyanın son satırı yarım (elektrik gitti ya da kart doldu): ek yeni satırda başlar
+
+// Dolu satırları sırayla verir. readStringUntil kullanılmaz: kart çıkınca her satırda bir saniye bekler, hiç bitmez.
+struct SdSatir {
+  File& f;
+  size_t kalan;
+  int n = 0, i = 0;
+  uint32_t yer = 0;                  // verilen satırın bittiği yer (bayt)
+  bool hata = false, yarim = false;  // okunamadı; son satırın sonu yok
+  uint8_t b[256];
+  explicit SdSatir(File& d) : f(d), kalan(d.size()) {}
+  bool sonraki(String* s) {  // s boşsa satır yalnız sayılır
+    bool dolu = false;
+    if (s) *s = "";
+    for (;; yer++) {
+      if (i >= n) {
+        i = 0, n = kalan ? (int)f.read(b, std::min(sizeof b, kalan)) : 0;
+        if (n <= 0) {
+          n = 0, hata = kalan > 0;
+          yarim |= !hata && dolu;
+          return !hata && dolu;
+        }
+        kalan -= n;
+      }
+      char c = b[i++];
+      if (c == '\n') {
+        if (dolu) return yer++, true;
+      } else if (c != '\r' && (dolu || c != ' ')) {
+        dolu = true;
+        if (s) *s += c;
+      }
+    }
+  }
+};
+
+// Baştaki n satırı siler (daha önce silinemeyenlerle birlikte)
+static void sdDropLines(int n) {
+  int hepsi = n + sdAtla, kalan = 0;
+  uint32_t yer = 0;
+  if (sdBoy(SD_QUEUE) == SD_YOK && !sdKurtar(SD_QUEUE)) {
+    sdQueueCount = sdAtla = 0;
+    return;
+  }
+  bool ok = false;
+  if (File in = SD.open(SD_QUEUE, FILE_READ)) {
+    SdSatir r(in);
+    for (int k = 0; r.sonraki(nullptr); k++)
+      if (k < hepsi) yer = r.yer;
+      else kalan++;
+    in.close();
+    ok = !r.hata;
+  }
+  SdSonuc s = SY_OLMADI;
+  if (ok && !kalan) {
+    s = SD.remove(SD_QUEUE) ? SY_TAMAM : SY_OLMADI;
+    if (s) sdYarim = false;
+  } else if (ok) {
+    s = sdYaz(SD_QUEUE, [yer](SdYazar& y) {
+      File in = SD.open(SD_QUEUE, FILE_READ);
+      size_t k = in ? in.size() - yer : 0;
+      if (!k || !in.seek(yer)) y.ok = false;
+      uint8_t b[256];
+      while (k && y.ok) {
+        size_t m = in.read(b, std::min(sizeof b, k));
+        if (m) y.yaz(b, m), k -= m;
+        else y.ok = false;
+      }
+      if (in) in.close();
+    });
+  }
+  if (s != SY_OLMADI) {
+    sdQueueCount = kalan, sdAtla = 0;
+    return;
+  }
+  if (!sdAtla) sysLog("sd", "kuyruk yenilenemedi, gönderilen " + String(hepsi) + " kayıt bellekte işaretli");
+  sdAtla = hepsi, sdQueueCount = std::max(0, sdQueueCount - n);
+  sdSupheli = true;
+}
+
+// Kuyruğun sonuna ekler; dosya yazılan kadar uzamadıysa olmamıştır (dolu kart hatayı kapanışta gizler)
+static bool sdEkle(const String& satirlar) {
+  int32_t once = sdBoy(SD_QUEUE);
+  if (once == SD_YOK) sdYarim = false, once = sdKurtar(SD_QUEUE) ? sdBoy(SD_QUEUE) : 0;
+  if (once < 0) return false;
+  File f = SD.open(SD_QUEUE, FILE_APPEND);
+  if (!f) return false;
+  String y = sdYarim ? "\n" + satirlar : satirlar;
+  bool ok = f.print(y) == y.length();
+  f.close();
+  int32_t simdi = sdBoy(SD_QUEUE);
+  ok = ok && simdi == once + (int32_t)y.length();
+  if (ok) sdYarim = false;
+  else if (simdi != once) sdYarim = true;
+  return ok;
+}
+
+static void queueAppend(const String& line) {
+  Lock l;
+  if (sdOk) {
+    if (sdEkle(line + "\n")) {
+      if (++sdQueueCount > QUEUE_MAX_SD) sdDropLines(sdQueueCount - QUEUE_MAX_SD);
+      return;
+    }
+    sdSupheli = true;
+  }
+  outbox.push_back(line);
+  while ((int)outbox.size() > QUEUE_MAX_NVS) outbox.erase(outbox.begin());
+  saveOutboxNvs();
+}
+
+// nvs verilirse kayıtlar tek yerden gelir (SD'den, orada yoksa NVS'den) ve nereden geldiği yazılır: gönderen
+// aynı yerden siler. Verilmezse ikisi birden (ekrana işlemek için).
+static std::vector<String> queuePeek(int max, bool* nvs = nullptr) {
+  Lock l;
+  std::vector<String> out;
+  if (sdOk && sdQueueCount > 0) {
+    if (sdBoy(SD_QUEUE) == SD_YOK && !sdKurtar(SD_QUEUE)) {
+      sdQueueCount = sdAtla = 0;
+    } else if (File f = SD.open(SD_QUEUE, FILE_READ)) {
+      SdSatir r(f);
+      String s;
+      for (int atla = sdAtla; (int)out.size() < max && r.sonraki(&s);)
+        if (atla) atla--;
+        else out.push_back(s);
+      f.close();
+      if (r.hata) sdSupheli = true;
+      else if (out.empty()) sdQueueCount = 0;
+    } else {
+      sdSupheli = true;
+    }
+  }
+  if (nvs) *nvs = out.empty();
+  if (nvs && !out.empty()) return out;
+  for (auto& e : outbox) {
+    if ((int)out.size() >= max) break;
+    out.push_back(e);
+  }
+  return out;
+}
+
+static void queueDrop(int n, bool nvs) {
+  Lock l;
+  if (!nvs) return sdDropLines(n);
+  outbox.erase(outbox.begin(), outbox.begin() + std::min((int)outbox.size(), n));
+  saveOutboxNvs();
+}
+
+static int queueCount() {
+  Lock l;
+  return (sdOk ? sdQueueCount : 0) + (int)outbox.size();
+}
+
+// Kart takılınca: yarım kalmış yenileme toparlanır, satırlar sayılır, NVS'de kalan kayıtlar SD'ye taşınır.
+static void queueMigrate() {
+  Lock l;
+  sdAtla = sdQueueCount = 0;
+  sdYarim = false;
+  for (const char* g : {SD_QUEUE ".tmp", SD_QUEUE_TMP}) {  // ikincisi fw-v227'ye kadarki ad
+    int32_t b = sdBoy(SD_QUEUE), t = sdBoy(g);
+    if (b == SD_YOK && t > 0) SD.rename(g, SD_QUEUE);
+    else if (b >= 0 && t >= 0) SD.remove(g);
+  }
+  if (File f = SD.open(SD_QUEUE, FILE_READ)) {
+    SdSatir r(f);
+    while (r.sonraki(nullptr)) sdQueueCount++;
+    sdYarim = r.yarim;
+    f.close();
+  }
+  if (outbox.empty()) return;
+  String s;
+  for (auto& e : outbox) s += e + "\n";
+  if (!sdEkle(s)) return;  // olmadıysa NVS'de kalır, oradan gönderilir
+  sdQueueCount += outbox.size();
+  outbox.clear();
+  saveOutboxNvs();
+}
+#else
 static int sdCountLines(const char* path) {
   File f = SD.open(path, FILE_READ);
   if (!f) return 0;
@@ -153,6 +337,7 @@ static void queueMigrate() {
   outbox.clear();
   saveOutboxNvs();
 }
+#endif
 
 // Gönderilmiş ama telefonun planına henüz yansımamış olaylar. Kart yeniden başlarsa ekranda
 // kaybolmasınlar diye saklanır; telefonun planı bunları gösterince silinir.
@@ -217,6 +402,18 @@ static void sentLoad() {
   }
 }
 
+#ifdef DX_DAXEN
+// Kuyruğun başındaki olaylar gönderildi: kuyruktan çıkar, "gönderildi" listesine al.
+static void queueDropSent(const std::vector<String>& giden, bool nvs) {
+  {
+    Lock l;
+    for (auto& h : giden) sentLines.push_back(h);
+    while (sentLines.size() > 40) sentLines.erase(sentLines.begin());
+  }
+  queueDrop(giden.size(), nvs);
+  sentSave();
+}
+#else
 // Kuyruğun başındaki n olay gönderildi: kuyruktan çıkar, "gönderildi" listesine al.
 static void queueDropSent(int n) {
   std::vector<String> head = queuePeek(n);
@@ -228,6 +425,7 @@ static void queueDropSent(int n) {
   queueDrop(n);
   sentSave();
 }
+#endif
 
 static void sentPrune(long long updatedAt, const String& date) {
   bool changed = false;

@@ -3,6 +3,9 @@
 // Notlar SD kartta /daxen/notlar klasöründedir; bilgisayarda da açılabilir (.txt).
 #include "../os/shell.h"
 #include <SD.h>
+#ifdef DX_DAXEN
+#include "../core/sdyaz.h"
+#endif
 
 #define NOTES_DIR "/daxen/notlar"
 
@@ -46,6 +49,9 @@ static String fmtDate(time_t t) {
 static void ntsLoad() {
   ntsList.clear();
   if (!ensureDir(NOTES_DIR)) return;
+#ifdef DX_DAXEN
+  std::vector<String> yarim;  // kaydı yarıda kesilmiş notlar (core/sdyaz.h)
+#endif
   File d = SD.open(NOTES_DIR);
   for (File f = d.openNextFile(); f && ntsList.size() < 200; f = d.openNextFile()) {
     String n = baseName(f.name());
@@ -74,10 +80,14 @@ static void ntsLoad() {
       }
       ntsList.push_back(ne);
     }
+#ifdef DX_DAXEN
+    else if (n.endsWith(".txt.tmp") || n.endsWith(".el.tmp")) yarim.push_back(n);
+#endif
     f.close();
   }
   d.close();
 #ifdef DX_DAXEN
+  if (sdToparla(NOTES_DIR, yarim)) return ntsLoad();
   sirala(ntsList, [](const NoteEntry& a, const NoteEntry& b) { return a.at > b.at; });
 #else
   std::sort(ntsList.begin(), ntsList.end(), [](const NoteEntry& a, const NoteEntry& b) { return a.at > b.at; });
@@ -203,6 +213,12 @@ static void edDrawAll() {
   if (edKb) kbDraw(edKbd);
 }
 
+#ifdef DX_DAXEN
+static bool edSave() {
+  if (edDirty) edDirty = sdYaz(ntsPath, [](SdYazar& y) { y.yaz(edText.c_str(), edText.length()); }) != SY_TAMAM;
+  return !edDirty;
+}
+#else
 static bool edSave() {
   if (!edDirty) return true;
   File f = SD.open(ntsPath, FILE_WRITE);
@@ -212,6 +228,7 @@ static bool edSave() {
   edDirty = false;
   return true;
 }
+#endif
 
 static void edOpen(const String& path) {
   ntsPath = path;
@@ -229,8 +246,14 @@ static void edOpen(const String& path) {
     edText.reserve(n + 64);
     edText = f.readString();
     f.close();
+#ifdef DX_DAXEN
+    if (edText.length() < n) return edText = String(), toast("Not açılamadı (SD kart?)");  // boş açılırsa çıkışta silinirdi
+#endif
     edText.replace("\r", "");
   }
+#ifdef DX_DAXEN
+  else return toast("Not açılamadı (SD kart?)");
+#endif
   edCur = edText.length();
   edTop = 0;
   edKb = !edText.length();
@@ -339,6 +362,21 @@ static void hwDrawHeader() {
   tft.fillRect(x + 22, 20, hwPen + 1, hwPen + 1, !hwEraser ? C_ACC : C_TEXT2);
 }
 
+#ifdef DX_DAXEN
+static bool hwSave() {
+  if (hwDirty)
+    hwDirty = sdYaz(ntsPath, [](SdYazar& y) {
+                uint8_t hdr[7] = {'D', 'X', 'E', 'L', 1, (uint8_t)(hwStrokes.size() & 255), (uint8_t)(hwStrokes.size() >> 8)};
+                y.yaz(hdr, 7);
+                for (auto& s : hwStrokes) {
+                  uint8_t h[3] = {s.w, (uint8_t)(s.n & 255), (uint8_t)(s.n >> 8)};
+                  y.yaz(h, 3);
+                  y.yaz(&hwPts[s.start * 2], s.n * 4);
+                }
+              }) != SY_TAMAM;
+  return !hwDirty;
+}
+#else
 static bool hwSave() {
   if (!hwDirty) return true;
   File f = SD.open(ntsPath, FILE_WRITE);
@@ -354,6 +392,7 @@ static bool hwSave() {
   hwDirty = false;
   return true;
 }
+#endif
 
 // Çizim dosyasını okur (Notlar, Çizim ve Fotoğraflar kullanır)
 static bool hwLoadFile(const String& path, std::vector<HwStroke>& st, std::vector<int16_t>& pts, std::vector<uint16_t>* cols = nullptr) {
@@ -394,7 +433,11 @@ static bool hwLoadFile(const String& path, std::vector<HwStroke>& st, std::vecto
 
 static void hwOpen(const String& path) {
   ntsPath = path;
+#ifdef DX_DAXEN
+  if (!hwLoadFile(path, hwStrokes, hwPts) && sdBoy(path) != SD_YOK) return toast("Not açılamadı (SD kart?)");
+#else
   hwLoadFile(path, hwStrokes, hwPts);
+#endif
   hwDirty = false;
   hwEraser = false;
   ntsMode = 2;
@@ -499,6 +542,26 @@ static void ntsDraw(bool full) {
   ntsDrawList();
 }
 
+#ifdef DX_DAXEN
+static void ntsBirak() {  // düzenleyiciyi kapatır, belleği bırakır
+  edText = String();
+  std::vector<HwStroke>().swap(hwStrokes);
+  std::vector<int16_t>().swap(hwPts);
+  edDirty = hwDirty = false;
+  ntsMode = 0;
+}
+// Kaydedip kapatır. Kaydedilemezse false: yazılan bellekte, düzenleyici açık kalır.
+static bool ntsCloseEditor() {
+  bool bos = ntsMode == 1 ? !edText.length() : hwStrokes.empty();
+  if (bos ? !SD.remove(ntsPath) && sdBoy(ntsPath) >= 0 : !(ntsMode == 1 ? edSave() : hwSave())) return false;  // boş not kalmasın
+  ntsBirak();
+  return true;
+}
+// Uygulama kapanırken kaydedilemeyen not, SD kart geri gelince (sys/sdtak.h)
+static void ntsBekleyen() {
+  if (ntsMode && !(shScreen == SH_APP && curApp && !strcmp(curApp->name, "Notlar")) && ntsCloseEditor()) toast("Bekleyen not kaydedildi");
+}
+#else
 static void ntsCloseEditor() {
   bool ok = ntsMode == 1 ? edSave() : hwSave();
   if (!ok) toast("Kaydedilemedi (SD kart?)");
@@ -511,6 +574,7 @@ static void ntsCloseEditor() {
   hwPts.shrink_to_fit();
   ntsMode = 0;
 }
+#endif
 
 static void ntsTap(int x, int y) {
   if (ntsMode == 1) {
@@ -554,6 +618,9 @@ static void ntsTap(int x, int y) {
           String p = ntsNewName(".txt");
           File f = SD.open(p, FILE_WRITE);
           if (f) f.close();
+#ifdef DX_DAXEN
+          else return toast("Not açılamadı (SD kart?)");
+#endif
           edOpen(p);
         } else if (c == 1) {
           String p = ntsNewName(".el");
@@ -633,7 +700,20 @@ static void ntsTick() {
 
 static bool ntsBack() {
   if (ntsMode != 0) {
+#ifdef DX_DAXEN
+    if (!ntsCloseEditor()) {
+      dialog("Not kaydedilemedi", sdOk && !sdSupheli ? "SD kart dolu ya da yazılamıyor." : "SD kart takılı değil. Takınca yeniden dene.",
+             {"Kaydetmeden çık", "Nota dön"}, [](int c) {
+               if (c) return;
+               ntsBirak();
+               ntsLoad();
+               ntsDraw(true);
+             });
+      return true;
+    }
+#else
     ntsCloseEditor();
+#endif
     ntsLoad();
     ntsDraw(true);
     return true;
@@ -642,13 +722,20 @@ static bool ntsBack() {
 }
 
 static void ntsOpen() {
+#ifdef DX_DAXEN
+  if (ntsMode) return;  // kaydedilememiş not bellekte duruyor: ona dönülür
+#endif
   ntsMode = 0;
   ntsFirst = 0;
   ntsLoad();
 }
 
 static void ntsClose() {
+#ifdef DX_DAXEN
+  if (ntsMode && !ntsCloseEditor()) uiToast("Not kaydedilemedi, Notlar'da açık duruyor");
+#else
   if (ntsMode != 0) ntsCloseEditor();
+#endif
 }
 
 static const App APP_NOTES = {"Notlar", "Notlar", I_NOTES, ntsOpen, ntsDraw, ntsTap, ntsHold, ntsSwipe, ntsRaw, ntsTick, ntsBack, ntsClose};

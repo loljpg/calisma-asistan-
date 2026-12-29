@@ -430,6 +430,15 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   kapalıyken 15 dakikada bir sorulur; anahtar artık açılışta okunuyor (önceden sohbet ya da ayar açılana kadar Daxen
   olaylara ses çıkarmıyordu). Takvimden Firebase'e taşıyan betik kullanıcının hesabında, depoda değil; **veritabanı adresi, uid ve
   takvim kimliği depoya yazılmaz**.
+- **Bağlantı ve veri kaybı düzeltmeleri** (dev/daxen, 29.12.2026, kart onayıyla; "main'e gönderme ve yayınlama yok, yayın ayrıca istenecek"):
+  soruların ~%35'i cevapsızdı. `core/zeka.h` zkSonraki neyin ardından ne deneneceğini söyler, `sys/zeka.h` zkNetPump uygular; `NET_BELLEK`
+  (-20) bizim, -1…-11 HTTPClient'ın kodu. Neden henüz bilinmiyor: kart günlüğü görülmedi (en olası 12 sn'lik okuma sınırıydı, sonra zayıf
+  Wi-Fi). Önce "soru, deneme" satırlarına ve "Google denemeleri" sayısına bak; akışlı cevap bilerek yapılmadı.
+- **SD'ye kayıt** Araçlar'da `core/sdyaz.h` sdYaz ile: doğrudan `FILE_WRITE` ile kullanıcı verisinin üstüne yazma. Dolu kart hatası yazarken değil
+  kapanışta çıkar (4 KB tampon), bu yüzden boy denetlenir. `SD.exists` çıkmış kartta da "yok" der: `sdBoy` ayırır. `readStringUntil`
+  çıkmış kartta sonsuza dek döner: kuyruk `SdSatir` ile okunur. Çıkma/takılma `sys/sdtak.h`. Sahte kart arızaları `test/host/shim/FS.h` Ariza.
+  Müzik oturumunun kuyruk ve not kodu eski yolda kaldı (`#else` dalları, sdlog.h ve notes.h): davranışı değişmesin istendi.
+  Doğrudan yazmayı sürdürenler: sohbet, ajanda önbelleği, plan önbelleği, "gönderildi" listesi, Lua `yaz`.
 - Sonraya kalan: telefonsuz Google Takvim eşitlemesi (hesapta bir kez kurulum ister; gizli adres koda, nota, günlüğe yazılmaz).
 - "Eski YKS verilerini kaldırabiliriz" dedi; silinmedi: karttaki üç kaydı da müzik oturumundaki YKS okuyor. Silmek istenirse
   neyin silineceği tek tek yazılıp onay alınır.

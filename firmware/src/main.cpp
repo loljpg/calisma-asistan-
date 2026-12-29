@@ -55,6 +55,7 @@ static const char FW_MARKER[] = "CSFW:" FW_VARIANT ":" STR(FW_BUILD) ";";
 #include "sys/ota_roots.h"
 #include "sys/google_roots.h"
 #include "sys/assets.h"  // varlık paketini indirme
+#include "sys/sdtak.h"   // SD kartın çalışırken çıkması, takılması
 #include "sys/market.h"  // piyasa verisi (Wi-Fi'den)
 #include "sys/local.h"   // ağsız ortak işler (iki oturumda da)
 #include "sys/net.h"
@@ -226,6 +227,7 @@ void setup() {
 
   Serial.println(FW_MARKER);
   sdOk = sdBegin();
+  sdTakHazir();
   packOpen();  // yazı tipleri ve logo SD'deki varlık paketinden (ui/font.h)
   uiSplash(sdOk ? "SD kart denetleniyor…" : "SD kart yok");
   diagStart();  // günlük (RAM + SD), önceki çökmenin özeti
@@ -363,7 +365,8 @@ static void svcTouch() {  // 10 ms: BOOT tuşu ve dokunmatik
   shellTouch(t, tx, ty);
 }
 
-static void svcData() {  // 50 ms: buluttan gelen kronometre, plan ve el hareketleri
+static void svcData() {  // 50 ms: SD kart yerinde mi; buluttan gelen kronometre, plan ve el hareketleri
+  sdTak();
   applyRemoteTimer();
   applyRemoteGestures();
   if (dataDirty) {

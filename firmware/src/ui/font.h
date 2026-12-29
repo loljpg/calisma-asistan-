@@ -10,6 +10,9 @@
 //  - Paket yoksa ya da bozuksa ekran kitaplığının yerleşik yazısı kullanılır (yalnız ASCII: ç → c,
 //    ğ → g …); Wi-Fi ayarlanabilsin, paket inebilsin diye arayüz yine çalışır.
 #include "../core/varlik.h"
+#ifdef DX_DAXEN
+#include "../core/sdyaz.h"
+#endif
 
 #define ASSET_PATH "/daxen/sys/varlik.bin"
 
@@ -49,7 +52,14 @@ static bool packOpen() {
 static bool packRead(uint32_t off, void* buf, size_t n) {
   if (!packOk) return false;
   PackLock l;
+#ifdef DX_DAXEN
+  if (packF.seek(off) && packF.read((uint8_t*)buf, n) == n) return true;
+  // Kart çıktıysa her okuma ~0,3 sn bekler, her harf ayrı okumadır: hemen bırakılır, sys/sdtak.h karta bakar
+  if (off + n <= ASSET_LEN) sdSupheli = true, packOk = false;
+  return false;
+#else
   return packF.seek(off) && packF.read((uint8_t*)buf, n) == n;
+#endif
 }
 
 static void fontsReset();

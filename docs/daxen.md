@@ -32,6 +32,12 @@ hazır cümle yoktur: söz o an üretilir, internet ya da anahtar yoksa susar.
 
 - Soru karttan doğrudan Google'a gider: `gemma-4-26b-a4b-it`, olmazsa `gemini-3.5-flash-lite`. İkisi de ücretsiz uçta;
   sınırları garanti değil. **Google ücretsiz uçta yazılanları ürün geliştirmede kullanabilir:** şifre, kart numarası yazma.
+- Cevap gelmezse nedeni yazılır: "Google geç kaldı" (20 saniyede yanıt yok), "Bağlantı koptu (kod)", "Google'a bağlanılamadı",
+  "Bellek yetmedi". Bağlanamayınca ya da kopunca aynı model bir kez daha denenir; geç kalınca, 429, 5xx ve boş cevapta yedek
+  modele geçilir. Bir soruda en çok 3 deneme, ilkinden 30 saniye sonra yenisi başlamaz.
+- Her deneme günlüğe yazılır: sonuç, süre, model, Wi-Fi gücü (dBm), sorunun ağ görevini beklediği süre. Açılıştan beri sayılar
+  ölçüm özetinde: "Google denemeleri: 12 tamam, 2 geç, 1 koptu".
+- Cevap en çok 300 parça (olaylarda 120).
 - Giden: kişilik ve komut metni (`src/core/kisilik.h`), son 8 mesaj, tarih ve saat, bugünden sonraki planlar, bitmemiş ilk 8
   yapılacak, çalıştırdığı komutların çıktısı. Kartın kendisi
   sorulunca ("neden kasıyor?") son ölçümlerin özeti. Ağ adı ve IP gitmez.
@@ -117,6 +123,20 @@ kare, Wi-Fi gücü ve kopmaları, açık uygulama. Son 200 satır senin Firebase
 Rapor SD'ye (`/daxen/sys/sina.txt`) ve buluta yazılır. Telefon uygulamasında Ayarlar → **Kart raporu → Paylaş** raporu ve
 son ölçümleri düz metin olarak verir.
 
+## SD kart ve kayıtlar
+
+Notlar, el yazısı, çizimler ve gönderilecek kayıtların kuyruğu önce geçici dosyaya bütünüyle yazılır, boyu denetlenir, sonra
+eskisinin yerine geçer (`src/core/sdyaz.h`). Kart dolarsa, çıkarsa ya da elektrik giderse eskisi durur.
+
+- Kaydedilemeyen not ya da çizim kapanmaz: "Nota dön" ya da "Kaydetmeden çık". Uygulamadan çıkarsan bellekte bekler (kart kapanırsa
+  gider), Notlar'ı açınca karşına gelir.
+- Kuyruk yenilenemezse gönderilenler yalnız bellekte işaretlenir. Dolu karta yazılamayan kayıt NVS'ye düşer (en çok 40) ve oradan gider.
+- **Kart çalışırken çıkarsa** birkaç saniyede "SD kart çıktı" der, yerleşik yazı tipine döner (Türkçe harfler sadeleşir). Geri
+  takınca 10-20 saniyede kendiliğinden sürer, bekleyen kayıtlar ve not karta yazılır. O arada en çok bir saniyelik iki duraklama olur.
+- **Açılışta kart yoksa** sonradan takılan kart kullanılmaz, "yeniden başlat" der: bağlamak tek parça ~27 KB ister ve şifreli
+  bağlantının belleğini böler.
+- Müzik oturumu eski kayıt yolunu kullanır; notlar orada hâlâ doğrudan yazılır.
+
 ## Araçlar'dan çıkanlar
 
 YKS (plan, soru sayacı, denemeler, geri sayım) ve eski kahraman Araçlar'da yok; ikisi de müzik oturumunda duruyor.
@@ -140,4 +160,5 @@ odağın 25 dakikadan kısa sürmesi de düzeldi. Mağaza'daki Deneme uygulamas�
 
 Hepsi `DX_DAXEN` altındadır; müzik yazılımının kodu değişmez. Çizim: saniyede 8 adım, yalnız değişen kutular, var olan
 264×52'lik ara bellekte kurulup basılır. Benzetimde adım başına ortalama ~2.400 piksel, %95'i ~4.100'ün altında.
-Testler: `test/host/daxen_host.cpp`, `daxen_soz.h`, `daxen_el.h`, `daxen_not.h`; telefon tarafı `app/tests/takvim.test.mjs`.
+Testler: `test/host/daxen_host.cpp`, `daxen_soz.h`, `daxen_el.h`, `daxen_not.h`, `daxen_ag.h`
+(yeniden deneme), `daxen_sd.h` (dolu, açılamayan, çıkan kart; her adımda kesilen elektrik); telefon tarafı `app/tests/takvim.test.mjs`.

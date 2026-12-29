@@ -14,6 +14,7 @@
 // Liste 1 KB'lık adımlarla büyür; her adımda 18 KB taban denetlenir (docs/bellek.md).
 #include "../os/shell.h"
 #include "../core/drawcalc.h"
+#include "../core/sdyaz.h"
 #include <SD.h>
 #include <climits>
 
@@ -329,28 +330,21 @@ static bool drLoad(const String& path, DrDoc& d) {
   return true;
 }
 
-// Görünen öğeleri yazar (geçici dosyaya, sonra adını değiştirir: yarım kayıt eskisini bozmaz)
+// Görünen öğeleri yazar (geçici dosyaya, sonra adını değiştirir: yarım kayıt eskisini bozmaz; core/sdyaz.h)
 static bool drWrite(const String& path, const DrDoc& d) {
-  String tmp = path + ".tmp";
-  File f = SD.open(tmp, FILE_WRITE);
-  if (!f) return false;
-  uint16_t n = 0;
-  for (auto& it : d.it) n += !it.hid;
-  uint8_t h[10] = {'D', 'X', 'E', 'L', 3, (uint8_t)(d.paper & 255), (uint8_t)(d.paper >> 8), d.flags, (uint8_t)(n & 255),
-                   (uint8_t)(n >> 8)};
-  bool ok = f.write(h, 10) == 10;
-  for (auto& it : d.it) {
-    if (it.hid || !ok) continue;
-    uint8_t b[6] = {it.kind, it.w, (uint8_t)(it.col & 255), (uint8_t)(it.col >> 8), (uint8_t)(it.n & 255), (uint8_t)(it.n >> 8)};
-    ok = f.write(b, 6) == 6 && f.write((const uint8_t*)drP(d, it), it.n * 4) == (size_t)it.n * 4;
-  }
-  f.close();
-  if (!ok) {
-    SD.remove(tmp);
-    return false;
-  }
-  SD.remove(path);
-  return SD.rename(tmp, path);
+  return sdYaz(path, [&d](SdYazar& y) {
+           uint16_t n = 0;
+           for (auto& it : d.it) n += !it.hid;
+           uint8_t h[10] = {'D', 'X', 'E', 'L', 3, (uint8_t)(d.paper & 255), (uint8_t)(d.paper >> 8), d.flags, (uint8_t)(n & 255),
+                            (uint8_t)(n >> 8)};
+           y.yaz(h, 10);
+           for (auto& it : d.it) {
+             if (it.hid) continue;
+             uint8_t b[6] = {it.kind, it.w, (uint8_t)(it.col & 255), (uint8_t)(it.col >> 8), (uint8_t)(it.n & 255), (uint8_t)(it.n >> 8)};
+             y.yaz(b, 6);
+             y.yaz(drP(d, it), it.n * 4);
+           }
+         }) == SY_TAMAM;
 }
 
 static bool drSave() {
@@ -814,13 +808,16 @@ static void drLoadList() {
   drList.clear();
   if (!sdOk || !ensureDir(DRAW_DIR)) return;
   std::vector<std::pair<uint32_t, String>> v;
+  std::vector<String> yarim;  // kaydı yarıda kesilmiş çizimler
   File d = SD.open(DRAW_DIR);
   for (File f = d.openNextFile(); f && v.size() < 300; f = d.openNextFile()) {
     String n = baseName(f.name());
     if (!f.isDirectory() && extOf(n) == "cizim") v.push_back({(uint32_t)f.getLastWrite(), n});
+    else if (n.endsWith(".cizim.tmp")) yarim.push_back(n);
     f.close();
   }
   d.close();
+  if (sdToparla(DRAW_DIR, yarim)) return drLoadList();
   sirala(v, [](const std::pair<uint32_t, String>& a, const std::pair<uint32_t, String>& b) {
     return a.first != b.first ? a.first > b.first : a.second > b.second;
   });
@@ -1020,16 +1017,20 @@ static void drTick() {
   }
 }
 
-static void drCloseEditor() {
-  if (!drSave()) toast("Kaydedilemedi");
-  bool empty = true;
-  for (auto& it : drDoc.it) empty &= it.hid;
-  if (empty) SD.remove(drPath);
+static void drBirak() {
   drDoc = DrDoc();  // bellek bırakılır
   std::vector<DrOp>().swap(drOps);
   drOpPos = 0;
-  drEditing = drDown = false;
+  drEditing = drDown = drDirty = false;
   drPanel = 0;
+}
+// Kaydedip kapatır. Kaydedilemezse false: çizim bellekte, düzenleyici açık kalır.
+static bool drCloseEditor() {
+  bool empty = true;
+  for (auto& it : drDoc.it) empty &= it.hid;
+  if (empty ? !SD.remove(drPath) && sdBoy(drPath) >= 0 : !drSave()) return false;
+  drBirak();
+  return true;
 }
 
 static bool drBack() {
@@ -1038,7 +1039,16 @@ static bool drBack() {
       drClosePanel();
       return true;
     }
-    drCloseEditor();
+    if (!drCloseEditor()) {
+      dialog("Çizim kaydedilemedi", sdOk && !sdSupheli ? "SD kart dolu ya da yazılamıyor." : "SD kart takılı değil. Takınca yeniden dene.",
+             {"Kaydetmeden çık", "Çizime dön"}, [](int c) {
+               if (c) return;
+               drBirak();
+               drLoadList();
+               drDraw(true);
+             });
+      return true;
+    }
     drLoadList();
     drDraw(true);
     return true;
@@ -1047,12 +1057,12 @@ static bool drBack() {
 }
 
 static void drOpen() {
-  drEditing = false;
+  if (drEditing) return;  // kaydedilememiş çizim bellekte duruyor: ona dönülür
   drPage = 0;
   drLoadList();
 }
 static void drClose() {
-  if (drEditing) drCloseEditor();
+  if (drEditing && !drCloseEditor()) uiToast("Çizim kaydedilemedi, Çizim'de açık duruyor");
   std::vector<String>().swap(drList);
 }
 

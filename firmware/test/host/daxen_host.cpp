@@ -14,6 +14,7 @@
 #include <sys/time.h>
 #include <signal.h>
 #include "fake_clock.h"
+#define HOST_KUYRUK
 #include "host_sys.h"
 #include "market_sample.h"
 namespace ref {  // başvuru okuyucusu (docs/daxen/kart)
@@ -473,6 +474,7 @@ static void testUzun(int saat) {
 #include "daxen_el.h"
 #include "daxen_not.h"
 #include "daxen_ag.h"
+#include "daxen_sd.h"
 
 // --- görüntüler ---
 static void seri(const char* ad, int n, int her) {
@@ -527,6 +529,9 @@ int main(int argc, char** argv) {
   testNot();
   testDoktor();
   testUzun(getenv("UZUN") ? atoi(getenv("UZUN")) : 10);
+  testSdYaz();
+  testKuyruk();
+  testKartTak();
   testAg();  // en sonda: saati dakikalarca ileri alır, kart doktoru bunu donma sayardı
   printf("%d geçti, %d başarısız\n", g_pass, g_fail);
   return g_fail ? 1 : 0;

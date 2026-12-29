@@ -35,8 +35,30 @@ std::string g_sdroot = getenv("DAXEN_SD") ? getenv("DAXEN_SD") : "/tmp/sdroot";
 std::string g_outdir = getenv("DAXEN_OUT") ? getenv("DAXEN_OUT") : "out";
 namespace fs {
 std::string hostPath(const char* p) { std::string s = g_sdroot; if (!p || p[0] != '/') s += "/"; s += p ? p : ""; return s; }
+Ariza ariza;
+int hostStat(const char* p, struct stat* st) {
+  if (ariza.yok) return errno = EIO, -1;
+  return stat(hostPath(p).c_str(), st);
+}
+size_t hostYaz(FILE* f, const uint8_t* b, size_t n) {
+  if (ariza.yok) return ariza.gizli ? n : 0;
+  size_t k = n;
+  if (ariza.kes == 0) return n;            // elektrik gitti: yazılım bilmez, karta ulaşmaz
+  if (ariza.kes == 1) k = (n + 1) / 2;     // tam bu yazmanın ortasında gidiyor
+  if (ariza.yer >= 0) k = std::min<size_t>(k, ariza.yer), ariza.yer -= k;
+  ariza.degis();
+  k = fwrite(b, 1, k, f);
+  return ariza.gizli || ariza.kes == 0 ? n : k;
+}
 File FS::open(const char* path, const char* mode, bool) {
   std::string hp = hostPath(path);
+  if (ariza.yok) return File();
+  if (*mode != 'r') {
+    if (ariza.acilmaz > 0) return ariza.acilmaz--, File();
+    if (ariza.kes == 0) return File(path, fopen("/dev/null", "wb"), nullptr);
+    struct stat v;
+    if (*mode == 'w' || stat(hp.c_str(), &v)) ariza.degis();  // dosya oluşturma ya da boşaltma da bir değişikliktir
+  }
   struct stat st;
   if (!strcmp(mode, "r") && stat(hp.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) return File(path, nullptr, opendir(hp.c_str()));
   FILE* f = fopen(hp.c_str(), !strcmp(mode, "w") ? "wb" : (!strcmp(mode, "a") ? "ab" : "rb"));

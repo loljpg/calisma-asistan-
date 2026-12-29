@@ -291,7 +291,8 @@ static void fbFlushOutbox() {
     struct Done {
       ~Done() { fbFlushing = false; }
     } done;
-    std::vector<String> batch = queuePeek(20);
+    bool nvs;
+    std::vector<String> batch = queuePeek(20, &nvs);
     if (batch.empty()) return;
     String body = "{";
     int valid = 0;
@@ -314,12 +315,12 @@ static void fbFlushOutbox() {
       }
       if (code != 200 && code != 400) return;  // 400: bozuk paket, takılı kalmasın diye atlanır
       if (code == 200) {
-        queueDropSent(batch.size());
+        queueDropSent(batch, nvs);
         wantView = true;
         continue;
       }
     }
-    queueDrop(batch.size());
+    queueDrop(batch.size(), nvs);
     wantView = true;
   }
 }
@@ -944,6 +945,7 @@ static void netTask(void*) {
   uint32_t downSince = 0, lastAuto = 0;
   bool viewOnce = false, statusOnce = false, wasConn = false;
   for (;;) {
+    sdTakAg();  // çıkarılmış SD kart geri takıldı mı (sys/sdtak.h)
     if (rcSafe || wifiOff) {  // güvenli başlatma (sys/recovery.h) ya da Wi-Fi kapalı: ağ görevi boşta bekler
       netPhase = wifiOff ? "Wi-Fi kapalı (Ayarlar)" : "güvenli başlatma: Wi-Fi kapalı";
       vTaskDelay(pdMS_TO_TICKS(1000));
@@ -952,7 +954,7 @@ static void netTask(void*) {
     netBusy = false;
     netPhase = live.c ? "canlı akış açık" : "boşta";
     static uint32_t lastAsset = 0;  // varlık paketi eksikse dakikada bir indirmeyi dener (sys/assets.h)
-    if (!packOk && sdOk && WiFi.status() == WL_CONNECTED && (!lastAsset || millis() - lastAsset > 60000) &&
+    if (!packOk && sdOk && !sdSupheli && WiFi.status() == WL_CONNECTED && (!lastAsset || millis() - lastAsset > 60000) &&
         sysHeapMaxAlloc() > 45000) {
       lastAsset = millis();
       netPhase = "varlık paketi";

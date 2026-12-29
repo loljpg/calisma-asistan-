@@ -218,10 +218,8 @@ static void cNot(const std::vector<String>&, CmdOut& o) {
 }
 static void cNotEkle(const std::vector<String>& a, CmdOut& o) {
   if (!sdOk || !ensureDir(NOTES_DIR)) return o.add("SD kart takılı değil");
-  File f = SD.open(ntsNewName(".txt"), FILE_WRITE);
-  if (!f) return o.add("Not yazılamadı");
-  f.print(a[0] + "\n");
-  f.close();
+  String s = a[0] + "\n";
+  if (sdYaz(ntsNewName(".txt"), [&s](SdYazar& y) { y.yaz(s.c_str(), s.length()); }) != SY_TAMAM) return o.add("Not yazılamadı (SD kart dolu olabilir)");
   o.ok("Not yazıldı: " + a[0]);
 }
 static void cNotOku(const std::vector<String>& a, CmdOut& o) {

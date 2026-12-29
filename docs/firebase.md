@@ -79,7 +79,8 @@ kronometre için 10 sn'de bir sorar.
 
 Cihaz olayları `PATCH …/device/events.json` ile 20'şerli paketlerle gönderir. Anahtar olayın
 içeriğinden üretilir (`c` + 16 hane), böylece yeniden denenen paket çift kayıt oluşturmaz.
-İnternet yokken olaylar SD kartta (`/calisma/kuyruk.txt`), kart yoksa cihazın hafızasında (en fazla 40) bekler.
+İnternet yokken olaylar SD kartta (`/calisma/kuyruk.txt`), kart yoksa ya da doluysa cihazın hafızasında (en fazla 40) bekler.
+Gönderildiği halde SD'den silinemeyen satır yeniden başlatmadan sonra bir kez daha gidebilir; anahtarı aynıdır.
 
 | type | Alanlar | Anlamı |
 | --- | --- | --- |
