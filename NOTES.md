@@ -439,6 +439,9 @@ Ayrıntılı tasarım ve kurallar: `docs/golge-kilici.md`.
   çıkmış kartta sonsuza dek döner: kuyruk `SdSatir` ile okunur. Çıkma/takılma `sys/sdtak.h`. Sahte kart arızaları `test/host/shim/FS.h` Ariza.
   Müzik oturumunun kuyruk ve not kodu eski yolda kaldı (`#else` dalları, sdlog.h ve notes.h): davranışı değişmesin istendi.
   Doğrudan yazmayı sürdürenler: sohbet, ajanda önbelleği, plan önbelleği, "gönderildi" listesi, Lua `yaz`.
+- **Üçüncü Daxen sürümü 1997a38 → fw-v233** (30.12.2026, kart onayıyla; izin onunla bitti, sonraki yayın yine ayrı istenir): yer açma,
+  Claude yazışması, bağlantı düzeltmesi, SD kayıtları. 1.902.384 / 1.966.080, 63.696 bayt boş. Onay commit'in kendisi içindi: yeni yayın
+  notu main'e girmedi, sürüm sayfasının metni yayından sonra elle değiştirildi. Notu yayın onayı istenmeden önce yaz.
 - Sonraya kalan: telefonsuz Google Takvim eşitlemesi (hesapta bir kez kurulum ister; gizli adres koda, nota, günlüğe yazılmaz).
 - "Eski YKS verilerini kaldırabiliriz" dedi; silinmedi: karttaki üç kaydı da müzik oturumundaki YKS okuyor. Silmek istenirse
   neyin silineceği tek tek yazılıp onay alınır.

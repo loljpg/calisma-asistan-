@@ -1,25 +1,22 @@
-## Daxen'in elleri (28 Aralık 2026)
+## Daxen: bağlantı, yazışma ve kayıt düzeltmeleri (30 Aralık 2026)
 
-Daxen artık kartın terminalini kendisi kullanıyor. Ayrıntı: [docs/daxen.md](https://github.com/loljpg/calisma-asistan-/blob/main/docs/daxen.md)
-
-- **İşini söyle, yapsın:** "sabah yediye alarm kur", "10 dakika say", "fatura işini bitirdim", "not al: …", "dolar kaç", "internet neden
-  yavaş". Çalışan komut ve sonucu sohbette görünür.
-- **Senin onayın kalır:** not okuma, yedek alma ve bir adrese ping gibi işlerde önce ekranda sorar. Yeniden başlatma, silme ve PIN
-  isteyen işleri Daxen kendi başına geçemez.
-- **Google'a giden çıktıda** ağ adı, e-posta, IP, MAC ve anahtar silinir.
-- **Telefonsuz plan:** planlara dokunup **Bitti** diyebilirsin, vakti geçenler o gün listede kalır, Yapılacaklar aynı ekranda. İnternet
-  yokken başlıkta "çevrimdışı" yazar, planlar çalışır.
-- Terminal'e aynı gündelik komutlar geldi (`help`). `screenshot 5` artık gerçekten 5 saniye bekliyor.
-- Müzik oturumunun çalışan kodu değişmedi.
+- **Daxen'in Google bağlantısı:** cevap için 12 yerine 20 saniye bekler. Bağlantı koparsa bir kez daha dener; Google geç kalırsa ya da
+  hata verirse yedek modele geçer. Cevap gelmezse nedenini yazar: "Google geç kaldı", "Bağlantı koptu", "Google'a bağlanılamadı".
+- **Daxen artık kart açılınca hazır:** önceki sürümde yeniden başlatmadan sonra sohbet açılana kadar olaylara ve hatırlatmalara ses çıkarmıyordu.
+- **Claude ile Daxen yazışabiliyor:** Claude'un bıraktığı not karta düşer, Daxen iletir. Ters yönde "Claude'a: …" satırı
+  sohbetten okunur. Hesap bilgileri girilmiş olmalı.
+- **Kayıtlar:** notlar, el yazısı, çizimler ve gönderilecek kayıtlar önce yeni dosyaya yazılıp denetlenir, eskisi ondan sonra
+  silinir. SD dolu ya da çıkmışsa not kapanmaz, sana sorar.
+- **SD kart çalışırken çıkarsa** kart haber verir; geri takınca yeniden başlatmadan sürer.
+- Yazılım yuvasında yer açıldı, özellik eksilmedi. Müzik oturumunun kodu değişmedi.
 
 ### Kartta denenmedi
-Hiçbiri gerçek kartta çalıştırılmadı. Google'a gerçek bir soru da sorulmadı: modelin komutları doğru yazıp yazmadığı ancak senin
-anahtarınla anlaşılır.
+Hiçbiri gerçek kartta çalıştırılmadı. Cevapsız kalan soruların asıl nedeni de henüz bilinmiyor: onu bu sürümün günlüğü gösterecek.
 
 ### İlk neye bakılacak
-1. Anahtar girili, Wi-Fi bağlıyken "10 dakikalık sayaç kur" yaz: altta mavi `> sayac kur 10 dk` satırı çıkmalı ve Saat'te sayaç işlemeli.
-2. "Hava nasıl" yaz: önce `> hava`, birkaç saniye sonra Daxen'in sözü gelmeli. İki istek attığı için ilk cevaptan yavaştır.
-3. "Yeniden başlat" yaz: kart kendi onay penceresini açmalı.
-4. Komut yerine yalnız laf ediyorsa ya da ekranda `KOMUT` yazısı görünüyorsa ekran görüntüsünü gönder.
+1. Daxen'e 10-15 soru sor. Cevapsız kalırsa sohbette yazan nedene, sonra günlükteki "soru, deneme" satırlarına bak.
+2. Not, el yazısı ve çizim kaydet, sonra yeniden aç.
+3. Kart açıkken SD'yi çıkar: birkaç saniyede "SD kart çıktı" demeli, kart donmamalı. Geri tak: 10-20 saniyede "SD kart yeniden takıldı" demeli.
+4. SD'siz aç, sonra tak: "Kullanmak için yeniden başlat" demeli.
 
 ---
